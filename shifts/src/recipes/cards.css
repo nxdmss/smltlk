@@ -372,3 +372,41 @@ main.frame.library {
   .dose.sum-row {font-size:1.03rem}
   .heat {font-size:.85rem}
 }
+
+@media (min-width:1181px) {
+  .shifts-head .head {
+    height:var(--header-height);
+    font-size:var(--desktop-size);
+    gap:2.2em;
+  }
+  .shifts-head .brand svg {width:calc(2.4 * var(--desktop-size))}
+  .shifts-head nav {gap:1.75em}
+  .shifts-head nav button {font-size:1.05em}
+  .shifts-head .account {gap:1em}
+  .shifts-head .who b {font-size:1em;max-width:12em}
+  .site-header.shifts-head .user .who small {font-size:.75em}
+  .shifts-head .logout {font-size:.94em}
+  .shifts-head .account svg,.shifts-head nav svg {width:1.26em;height:1.26em}
+  .shifts-head .bell {width:2.25em;height:2.25em}
+  .shifts-head .bell i {width:.6em;height:.6em;right:.3em;top:.27em}
+  .shifts-head .divider {height:1.6em}
+  main.frame.library {
+    font-size:var(--desktop-size);
+    --sheet-gap:var(--desktop-size);
+    --inset:calc(.88 * var(--desktop-size));
+  }
+  .sheet-search input[type="search"],.sheet-groups button,.recipe-sizes button {
+    font-size:.96em;
+    min-height:2.55em;
+  }
+  .menu-sheet h2 {font-size:1.62em}
+  .menu-cell {font-size:.96em}
+  .menu-cell .cell-caption {font-size:1.1em;padding-block:.62em}
+  .cell-recipe {gap:.4em;padding-block:.85em}
+  .recipe-page {max-width:58em}
+  .recipe-heading h1 {font-size:2.4em}
+  .recipe-heading p,.sheet-note,.advice,.heat,.recipe-tools button {font-size:.95em}
+  .recipe-body {font-size:1.04em}
+  .recipe-sub h2 {font-size:1.32em}
+  .dose.sum-row {font-size:1.12em}
+}

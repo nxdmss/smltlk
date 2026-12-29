@@ -655,3 +655,36 @@ dialog:has(.member-overview) {
     font-size: 0.88rem;
   }
 }
+
+@media (min-width: 1181px) {
+  .crew-toolbar,
+  .crew-grid,
+  .payroll {
+    font-size: var(--desktop-size);
+  }
+  .crew-heading h1 {
+    font-size: 1.95em;
+  }
+  .crew-grid {
+    grid-template-columns: repeat(auto-fill, minmax(7.85em, 1fr));
+    gap: .6em;
+  }
+  .crew-tile b,
+  .crew-heading > span,
+  .crew .month-bar h2 {
+    font-size: 1.02em;
+  }
+  .crew-tile .staff-status {
+    font-size: .82em;
+  }
+  .crew-toolbar :is(.primary, .search input, .view-switch button) {
+    font-size: .9em;
+    min-height: 2.25em;
+  }
+  .crew-toolbar .search {
+    width: 13em;
+  }
+  .crew .pending-staff {
+    font-size: calc(.84 * var(--desktop-size));
+  }
+}

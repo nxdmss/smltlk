@@ -805,3 +805,50 @@ dialog:has(.publish-reminder),
     font-size: .88rem;
   }
 }
+
+@media (min-width: 1181px) {
+  .week-columns,
+  .wk-toolbar,
+  .location-layout,
+  .sheet-month {
+    font-size: min(var(--desktop-size), max(1rem, 1.95dvh));
+  }
+  .week-columns {
+    --date-width: 10.4em;
+    --tile-gap: .24em;
+    --tile-pad: .74em;
+    --day-pad: clamp(7px, .7dvh, 14px);
+    --row-height: clamp(39px, 4.55dvh, 86px);
+  }
+  .wk-toolbar h1,
+  .sheet-month .month-bar h2 {
+    font-size: 1.95em;
+  }
+  .wk-toolbar h1 button {
+    line-height: 1.22;
+  }
+  .wk-toolbar .week-more {
+    margin-right: 0;
+  }
+  .location-tabs button,
+  .week-spot,
+  .day-label {
+    font-size: .98em;
+    border-radius: 0;
+  }
+  .day-label strong {
+    font-size: 1.34em;
+  }
+  .wk-toolbar :is(.release-btn, .state-text, .week-copy),
+  .sheet-month .primary {
+    font-size: .92em;
+    min-height: 2.4em;
+  }
+  .location-layout .view-switch button {
+    font-size: .87em;
+    min-height: 2em;
+  }
+  .week-spot .staff-status {
+    font-size: .75em;
+  }
+}

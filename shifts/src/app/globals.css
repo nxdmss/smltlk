@@ -129,8 +129,14 @@ h3 {
   letter-spacing: -0.025em;
 }
 .frame {
-  width: min(calc(100% - 112px), 1184px);
+  width: min(92%, 2720px);
   margin-inline: auto;
+}
+@media (min-width: 1181px) {
+  .frame {
+    --desktop-size: clamp(1rem, .375rem + .8vw, 1.75rem);
+    --header-height: clamp(60px, 7dvh, 108px);
+  }
 }
 main.frame {
   padding: 42px 0 64px;

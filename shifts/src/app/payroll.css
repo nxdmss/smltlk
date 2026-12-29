@@ -391,3 +391,24 @@ dialog .pay-period .month-bar .icon {
     padding-inline: 5px;
   }
 }
+
+@media (min-width: 1181px) {
+  .pay-summary span,
+  .pay-caption,
+  .pay-table,
+  .pay-table thead th {
+    font-size: .93em;
+  }
+  .pay-summary strong {
+    font-size: 1.65em;
+  }
+  .pay-table thead th {
+    height: 2.75em;
+  }
+  .pay-table thead th:nth-child(2) {
+    width: 8.6em;
+  }
+  .profile-link .staff-status {
+    font-size: .8em;
+  }
+}
