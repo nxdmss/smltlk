@@ -46,14 +46,13 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
   const layout = useTableView("staff");
   const [shared, setShared] = useState(false),
     [filter, setFilter] = useState("");
-  const [pop, setPop] = useState<Duty | "calendar" | "totals" | null>(null);
+  const [pop, setPop] = useState<Duty | "calendar" | "day" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
   const { pay, time, periods, planPay } = employeeMonth(view.people[0], view, month, view.now);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);
   const mine = shifts.filter((s) => startOfMonth(s.day) === month);
   const pub = (d: string) => view.published.includes(monday(d));
-  const select = (day: string) => setFocus(day);
   const range = monthDays(focus),
     offset = dow(month),
     cells = days(add(month, -offset), Math.ceil((range.length + offset) / 7) * 7);
@@ -92,90 +91,49 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
             </>
           )}
         </button>
-        <button
-          type="button"
-          className="monthly-hours"
-          onClick={() => setPop("totals")}
-          aria-label={
-            "Часы и зарплата за " +
-            monthTitle(month).toLowerCase() +
-            (pay ? ", " + money(pay.earned) : ", ставка не указана")
-          }
-        >
-          <span className="hours-caption">{monthTitle(focus)}</span>
-          <span className="hour-numbers">
-            <span>
-              <small>Смен</small>
-              <strong>{mine.length}</strong>
-            </span>
-            <span>
-              <small>По плану</small>
-              <strong>{duration(time.plan)}</strong>
-            </span>
-            <span>
-              <small>Отработано</small>
-              <strong>{duration(time.actual)}</strong>
-            </span>
-          </span>
-          <span className="earned">
-            <span>
-              Зарплата за месяц
-              {pay && (
-                <span className="own-rate">
-                  {duration(time.actual)}
-                  {pay.rate !== undefined ? " × " + money(pay.rate) + "/ч" : " · разные ставки"}
-                </span>
-              )}
-            </span>
-            {pay ? <b>{money(pay.earned)}</b> : <small>Ставка не указана</small>}
-          </span>
-          <ChevronRight />
-        </button>
-      </div>
-      <div className="staff-controls">
-        <div className="staff-period">
-          <MonthBar {...{ focus, setFocus, today }} />
-          <button
-            type="button"
-            className="icon calendar-export"
-            aria-label="Добавить в календарь"
-            title="Добавить в календарь"
-            onClick={() => setPop("calendar")}
-          >
-            <CalendarPlus />
-          </button>
-        </div>
-        <div className="staff-switch">
-          <div className="segments">
+        <div className="staff-controls">
+          <div className="staff-period">
+            <MonthBar {...{ focus, setFocus, today }} />
             <button
               type="button"
-              className={!shared ? "active" : ""}
-              aria-pressed={!shared}
-              onClick={() => setShared(false)}
+              className="icon calendar-export"
+              aria-label="Добавить в календарь"
+              title="Добавить в календарь"
+              onClick={() => setPop("calendar")}
             >
-              Мои смены
-            </button>
-            <button
-              type="button"
-              className={shared ? "active" : ""}
-              aria-pressed={shared}
-              onClick={() => setShared(true)}
-            >
-              Общий график
+              <CalendarPlus />
             </button>
           </div>
-          {shared && (
-            <div className="staff-layout">
-              <BranchPicker value={filter} choose={setFilter} />
-              <ViewSwitch {...layout} />
+          <div className="staff-switch">
+            <div className="segments">
+              <button
+                type="button"
+                className={!shared ? "active" : ""}
+                aria-pressed={!shared}
+                onClick={() => setShared(false)}
+              >
+                Мои смены
+              </button>
+              <button
+                type="button"
+                className={shared ? "active" : ""}
+                aria-pressed={shared}
+                onClick={() => setShared(true)}
+              >
+                Общий график
+              </button>
             </div>
-          )}
+            {shared && (
+              <div className="staff-layout">
+                <BranchPicker value={filter} choose={setFilter} />
+                <ViewSwitch {...layout} />
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-      {shared ? (
-        <Board table={layout.table} {...{ view, focus, setFocus, filter }} />
-      ) : (
-        <>
+        {shared ? (
+          <Board table={layout.table} {...{ view, focus, setFocus, filter }} />
+        ) : (
           <div className="own-month">
             {weekNames.map((n) => (
               <div key={n} className="day-head">
@@ -189,8 +147,9 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                 <button
                   key={day}
                   onClick={() => {
-                    select(day);
-                    if (!outside && list.length === 1) setPop(list[0]);
+                    setFocus(day);
+                    if (list.length === 1) setPop(list[0]);
+                    else if (list.length > 1) setPop("day");
                   }}
                   className={[
                     day === today ? "today" : "",
@@ -241,28 +200,63 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
               );
             })}
           </div>
-          <section className={"selected-day " + (selected.length > 1 ? "multiple" : "")}>
-            <h3>{prettyDay(focus, today)}</h3>
-            {!selected.length ? (
-              <p className="soft">{pub(focus) ? "Выходной" : "График пока не опубликован"}</p>
-            ) : (
-              selected.map((s) => (
-                <button key={s.id} className="daily" onClick={() => setPop(s)}>
-                  <Phase s={s} pair={view.patterns?.[monday(s.day)]?.[s.shop]} />
-                  <div>
-                    <b>
-                      {hoursLabel(s)} · {locationName(s.shop)}
-                    </b>
-                    {job(s, true) && <small>{job(s, true)}</small>}
-                  </div>
-                  <ChevronRight />
-                </button>
-              ))
-            )}
-          </section>
-        </>
-      )}
-      {pop === "totals" ? (
+        )}
+        <button
+          type="button"
+          className="monthly-hours"
+          onClick={() => setPop("totals")}
+          aria-label={
+            "Часы и зарплата за " +
+            monthTitle(month).toLowerCase() +
+            (pay ? ", " + money(pay.earned) : ", ставка не указана")
+          }
+        >
+          <span className="hours-caption">{monthTitle(focus)}</span>
+          <span className="hour-numbers">
+            <span>
+              <small>Смен</small>
+              <strong>{mine.length}</strong>
+            </span>
+            <span>
+              <small>По плану</small>
+              <strong>{duration(time.plan)}</strong>
+            </span>
+            <span>
+              <small>Отработано</small>
+              <strong>{duration(time.actual)}</strong>
+            </span>
+          </span>
+          <span className="earned">
+            <span>
+              Зарплата за месяц
+              {pay && (
+                <span className="own-rate">
+                  {duration(time.actual)}
+                  {pay.rate !== undefined ? " × " + money(pay.rate) + "/ч" : " · разные ставки"}
+                </span>
+              )}
+            </span>
+            {pay ? <b>{money(pay.earned)}</b> : <small>Ставка не указана</small>}
+          </span>
+          <ChevronRight />
+        </button>
+      </div>
+      {pop === "day" ? (
+        <Modal title={prettyDay(focus, today)} small onClose={closeDuty}>
+          {selected.map((s) => (
+            <button key={s.id} className="daily" onClick={() => setPop(s)}>
+              <Phase s={s} pair={view.patterns?.[monday(s.day)]?.[s.shop]} />
+              <div>
+                <b>
+                  {hoursLabel(s)} · {locationName(s.shop)}
+                </b>
+                {job(s, true) && <small>{job(s, true)}</small>}
+              </div>
+              <ChevronRight />
+            </button>
+          ))}
+        </Modal>
+      ) : pop === "totals" ? (
         <Modal live title="Мои часы и зарплата" onClose={() => setPop(null)}>
           <div className="pay-period">
             <MonthBar
