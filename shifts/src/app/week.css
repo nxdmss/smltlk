@@ -137,6 +137,7 @@
 }
 /* Each date spans the two positions. Keep the gaps within a day narrower than the day break. */
 .week-columns {
+  --week-rule: #c8cdca;
   --date-width: 165px;
   --tile-gap: 4px;
   --tile-pad: 13px;
@@ -150,7 +151,7 @@
   padding-block: var(--day-pad);
 }
 .week-day + .week-day {
-  border-top: 1px solid #c8cdca;
+  border-top: 1px solid var(--week-rule);
 }
 .day-label {
   background: var(--soft);
@@ -890,14 +891,15 @@ dialog:has(.publish-reminder),
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   column-gap: var(--point-gap);
+  padding-block: 0;
 }
 .week-heading {
+  --day-pad: .38em;
   position: sticky;
   top: 0;
   z-index: 2;
   background: white;
-  padding-block: .38em;
-  border-bottom: 1px solid #c8cdca;
+  border-bottom: 1px solid var(--week-rule);
   font-weight: 690;
   letter-spacing: -.025em;
   text-align: center;
@@ -906,7 +908,25 @@ dialog:has(.publish-reminder),
   color: var(--mute);
   font-weight: 530;
 }
+.week-heading > span,
+.week-matrix .day-tiles {
+  padding-block: var(--day-pad);
+}
+/* Leave the day column alone. Center each rule in the gap between locations. */
+.week-matrix :is(.week-heading, .week-day) > :nth-child(n + 3) {
+  position: relative;
+}
+.week-matrix :is(.week-heading, .week-day) > :nth-child(n + 3)::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc((var(--point-gap) + 1px) / -2);
+  width: 1px;
+  background: var(--week-rule);
+  pointer-events: none;
+}
 .week-matrix .day-label {
+  margin-block: var(--day-pad);
   flex-direction: column;
   justify-content: center;
   gap: 4px;
@@ -937,7 +957,7 @@ dialog:has(.publish-reminder),
     --tile-gap: 3px;
   }
   .week-heading {
-    padding-block: .2em;
+    --day-pad: .2em;
   }
 }
 @media (max-width: 1180px) {
