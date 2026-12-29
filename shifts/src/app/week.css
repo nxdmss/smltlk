@@ -852,3 +852,106 @@ dialog:has(.publish-reminder),
     font-size: .75em;
   }
 }
+
+/* One weekly board on wide screens. Extra height is shared by the seven dates. */
+.workspace.frame:has(.week-matrix) {
+  --week-top: clamp(4px, .9dvh, 16px);
+  --week-bottom: clamp(10px, 1.4dvh, 24px);
+  padding-block: var(--week-top) var(--week-bottom);
+}
+.desk:has(.week-matrix) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - var(--header-height, 68px) - var(--week-top) - var(--week-bottom));
+}
+.wk-toolbar .view-switch,
+.wk-toolbar .view-switch button {
+  border-radius: 0;
+}
+.wk-toolbar .view-switch button {
+  font-size: .87em;
+  min-height: 2em;
+}
+.week-matrix {
+  --date-width: clamp(68px, 7.8vw, 196px);
+  --point-gap: clamp(8px, .85vw, 24px);
+  --tile-pad: clamp(5px, .51vw, 15px);
+  --tile-gap: clamp(3px, .23vw, 6px);
+  --day-pad: clamp(3px, .56dvh, 14px);
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: max-content;
+}
+.week-heading,
+.week-matrix .week-day {
+  display: grid;
+  grid-template-columns: var(--date-width);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: var(--point-gap);
+}
+.week-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: white;
+  padding-block: .38em;
+  border-bottom: 1px solid #c8cdca;
+  font-weight: 690;
+  letter-spacing: -.025em;
+  text-align: center;
+}
+.week-heading :first-child {
+  color: var(--mute);
+  font-weight: 530;
+}
+.week-matrix .day-label {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 0;
+  font-size: clamp(.75rem, .9vw, 1.5rem);
+}
+.week-matrix .day-label strong {
+  font-size: 1.55em;
+}
+.week-matrix .day-tiles {
+  grid-auto-rows: 1fr;
+  min-width: 0;
+}
+.week-matrix .week-spot {
+  min-height: clamp(30px, 3.8dvh, 72px);
+  font-size: clamp(.78rem, 1.06vw, min(1.7rem, 1.93dvh));
+  gap: .22em;
+  padding-block: 2px;
+  border-radius: 0;
+}
+.week-matrix .week-spot .staff-status {
+  font-size: max(.67rem, .77em);
+}
+@media (max-height: 700px) {
+  .week-matrix {
+    --day-pad: 3px;
+    --tile-gap: 3px;
+  }
+  .week-heading {
+    padding-block: .2em;
+  }
+}
+@media (max-width: 1180px) {
+  .wk-toolbar:has(.view-switch) {
+    gap: 9px;
+  }
+  .wk-toolbar:has(.view-switch) h1 {
+    font-size: 1.65rem;
+  }
+  .wk-toolbar:has(.view-switch) .state-text,
+  .week-matrix .day-full {
+    display: none;
+  }
+  .week-matrix .day-abbr {
+    display: block;
+  }
+}

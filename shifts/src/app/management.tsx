@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   Check,
   Clock3,
@@ -63,11 +63,19 @@ type Popup =
   | { type: "publishMonth" }
   | { type: "publish" | "discard" | "copy" | "menu" | "jump" };
 
+const wideWeek = globalThis.matchMedia?.("(min-width: 1000px)");
+function watchWidth(change: () => void) {
+  wideWeek?.addEventListener("change", change);
+  return () => wideWeek?.removeEventListener("change", change);
+}
+
 export function Management({ view, focus, setFocus, mutate, busy, team }: Props) {
   const layout = useTableView("admin");
+  const wide = useSyncExternalStore(watchWidth, () => wideWeek?.matches ?? false);
+  const columns = wide && !layout.table;
   const [tileShop, tilePoint] = useState(0);
   const [sheetShop, sheetPoint] = useState(-1);
-  const branch = layout.table ? sheetShop : tileShop;
+  const branch = layout.table ? sheetShop : columns ? -1 : tileShop;
   const point = layout.table ? sheetPoint : tilePoint;
   const monthChanges = layout.table && editedDates(view, focus).size > 0;
   const [pop, setPop] = useState<Popup | null>(null),
@@ -255,6 +263,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                 </button>
               </h1>
               <Arrows unit="неделя" onChange={(i) => jump(add(focus, i * 7))} />
+              {columns && <ViewSwitch {...layout} />}
               <div className="week-actions">
                 {draft ? (
                   <>
@@ -276,21 +285,25 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
               </button>
             </div>
           )}
-          <div className="location-layout">
-            <div className="location-tabs" aria-label="Точки" role="group">
-              {shops.map((b, i) => (
-                <button type="button" aria-pressed={i === branch} key={b.id} onClick={() => point(i)}>
-                  {locationName(i)}
+          {!columns && (
+            <div className="location-layout">
+              <div className="location-tabs" aria-label="Точки" role="group">
+                {shops.map((b, i) => (
+                  <button type="button" aria-pressed={i === branch} key={b.id} onClick={() => point(i)}>
+                    {locationName(i)}
+                  </button>
+                ))}
+                <button type="button" aria-pressed={all} onClick={() => point(-1)}>
+                  Все<span> точки</span>
                 </button>
-              ))}
-              <button type="button" aria-pressed={all} onClick={() => point(-1)}>
-                Все<span> точки</span>
-              </button>
+              </div>
+              <ViewSwitch {...layout} />
             </div>
-            <ViewSwitch {...layout} />
-          </div>
+          )}
           {layout.table ? (
             <MonthSheet view={view} focus={focus} branch={branch} busy={busy} onEdit={choose} />
+          ) : columns ? (
+            <WeekGrid {...{ view, rows, all, busy }} week={w} shop={branch} onChoose={choose} />
           ) : (
             <>
               {!draft && canCopy && <div className="copy-mobile">{copy}</div>}

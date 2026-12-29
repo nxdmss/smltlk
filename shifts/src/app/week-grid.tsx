@@ -4,8 +4,7 @@ import { Plus, Pencil } from "lucide-react";
 import {
   type View,
   type Shift,
-  days,
-  monday,
+  within,
   fullDay,
   locationName,
   weekNames,
@@ -16,8 +15,9 @@ import {
   hoursLabel,
   different,
 } from "@/lib/schedule";
-import { hoursFor, periodSlots } from "@/lib/weekly";
-import { duties, attendanceLabel, roleChange, roleLabel, partsOf, type Duty } from "@/lib/full-shifts";
+import type { periodSlots } from "@/lib/weekly";
+import { weekGrid } from "@/lib/week-grid";
+import { attendanceLabel, roleChange, roleLabel, partsOf, type Duty } from "@/lib/full-shifts";
 
 type Props = {
   view: View;
@@ -32,29 +32,26 @@ type Props = {
 const periods = ["Утро", "Вечер"];
 
 export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props) {
-  const pair = hoursFor(view, week, shop),
-    today = view.now.slice(0, 10),
-    place = locationName(shop);
+  const today = view.now.slice(0, 10);
+  const matrix = shop < 0;
+  const { locations, dates } = weekGrid(view, week, rows, shop);
   const staff = new Map(view.people.map((p) => [p.id, p]));
-  const before = new Map(
-    view.live.filter((s) => s.shop === shop && monday(s.day) === week).map((s) => [s.id, s]),
-  );
-  const shifts = rows.filter((s) => s.shop === shop);
-  const full = duties(shifts, view).filter((s) => s.full);
-  const fullIds = new Set(full.flatMap(partsOf).map((s) => s.id));
+  const live = within(view.live, week);
+  const before = new Map(live.map((s) => [s.id, s]));
+  const published = new Set(live.map((s) => s.shop));
 
   function tile(s: Duty, period?: number) {
     const { name = "Сотрудник", job: status } = staff.get(s.who) ?? {};
     const job = { mark: s.mark, switchAt: roleChange(s) };
     const correction = attendanceLabel(s);
     const changed =
-      before.size > 0 &&
+      published.has(s.shop) &&
       partsOf(s).some((part) => {
         const prev = before.get(part.id);
         return !prev || different(part, prev);
       });
     const label = [
-      place,
+      locationName(s.shop),
       fullDay(s.day),
       period === undefined ? "Полная смена" : periods[period],
       name,
@@ -81,8 +78,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
     );
   }
 
-  function period(day: string, k: number) {
-    const { items, empty: slots } = periodSlots(shifts, shop, day, k, pair, fullIds);
+  function period({ items, empty: slots }: ReturnType<typeof periodSlots>, k: number) {
     function empty(mark: "Э" | "К") {
       const slot = slots.find((s) => s.mark === mark);
       if (!slot) return null;
@@ -91,7 +87,9 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
           key={mark}
           type="button"
           className="week-spot vacant"
-          aria-label={["Назначить", place, fullDay(day), periods[k], station(mark)].join(" · ")}
+          aria-label={[
+            "Назначить", locationName(slot.shop), fullDay(slot.day), periods[k], station(mark),
+          ].join(" · ")}
           disabled={busy}
           onClick={() => onChoose(slot)}
         >
@@ -110,24 +108,37 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
   }
 
   return (
-    <section className="weekly-place" aria-label={"Неделя · " + place}>
-      <div className="week-columns">
-        {all && <h2 className="location-strip">{place}</h2>}
-        {days(week).map((day) => (
-          <div key={day} className="week-day" aria-current={day === today ? "date" : undefined}>
-            <time className="day-label" dateTime={day}>
-              <strong>{num(day)}</strong>
-              <span className="day-full">{longDays[dow(day)]}</span>
-              <span className="day-abbr">{weekNames[dow(day)]}</span>
-            </time>
-            <div className="day-tiles">
-              {period(day, 0)}
-              {period(day, 1)}
-              {full.filter((s) => s.day === day).map((s) => tile(s))}
-            </div>
+    <section
+      className={matrix ? "week-columns week-matrix" : "week-columns weekly-place"}
+      aria-label={"Неделя · " + (matrix ? "Все точки" : locationName(shop))}
+      role={matrix ? "table" : undefined}
+    >
+      {matrix ? (
+        <div className="week-heading" role="row">
+          <span role="columnheader">День</span>
+          {locations.map((i) => <span key={i} role="columnheader">{locationName(i)}</span>)}
+        </div>
+      ) : all && <h2 className="location-strip">{locationName(shop)}</h2>}
+      {dates.map(({ day, cells }) => (
+        <div
+          key={day}
+          className="week-day"
+          role={matrix ? "row" : undefined}
+          aria-current={day === today ? "date" : undefined}
+        >
+          <div className="day-label" role={matrix ? "rowheader" : undefined}>
+            <time dateTime={day}><strong>{num(day)}</strong></time>
+            <span className="day-full">{longDays[dow(day)]}</span>
+            <span className="day-abbr">{weekNames[dow(day)]}</span>
           </div>
-        ))}
-      </div>
+          {cells.map((cell) => (
+            <div key={cell.shop} className="day-tiles" role={matrix ? "cell" : undefined}>
+              {cell.periods.map(period)}
+              {cell.full.map((s) => tile(s))}
+            </div>
+          ))}
+        </div>
+      ))}
     </section>
   );
 }
