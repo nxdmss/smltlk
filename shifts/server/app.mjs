@@ -2,8 +2,40 @@ import http from "node:http";
 import { isIP } from "node:net";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { store, Refused, LOCAL, PUBLIC, DOMAIN } from "./store.mjs";
+import {
+  store,
+  Refused,
+  LOCAL,
+  PUBLIC,
+  DOMAIN,
+  sessionSeconds,
+} from "./store.mjs";
 import { Invalid } from "./domain.mjs";
+
+const cookieName = (secure) =>
+  secure ? "__Host-st-shifts" : "st-shifts-local";
+function browserSession(req, secure) {
+  const name = cookieName(secure) + "=";
+  const token = (req.headers.cookie || "")
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(name))
+    ?.slice(name.length);
+  return /^[\w-]{43}$/.test(token || "") ? token : "";
+}
+function setSession(res, secure, value) {
+  const attributes = secure ? "Path=/; Secure" : "Path=/api";
+  res.setHeader(
+    "Set-Cookie",
+    cookieName(secure) +
+      "=" +
+      value +
+      "; " +
+      attributes +
+      "; HttpOnly; SameSite=Lax; Max-Age=" +
+      (value ? sessionSeconds : 0),
+  );
+}
 
 const allowed = {
   "/": "text/html; charset=utf-8",
@@ -136,7 +168,7 @@ export function application(db) {
           res.end(req.method === "HEAD" ? undefined : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|view|change|logout)$/.exec(path)?.[1];
+        const op = /^\/api\/(login|resume|view|change|logout)$/.exec(path)?.[1];
         if (req.method !== "POST" || !op)
           throw new Refused(404, "Нет такого запроса.");
         const origin = isPublic ? PUBLIC : LOCAL;
@@ -147,15 +179,26 @@ export function application(db) {
         )
           throw new Refused(403, "Неверный источник запроса.");
         const body = await readJson(req);
+        const session = browserSession(req, isPublic);
         if (op === "login") {
-          const signed = guard(req, isPublic, () => db.login(body, origin));
-          return json(res, 200, signed);
+          const signed = guard(req, isPublic, () =>
+            db.login(body, origin, session),
+          );
+          setSession(res, isPublic, signed.session);
+          return json(res, 200, { view: signed.view });
         }
-        const session = /^Bearer ([\w-]{43})$/.exec(
-          req.headers.authorization || "",
-        )?.[1];
-        if (!session) throw new Refused(401, "Войдите снова.");
-        return json(res, 200, db.perform({ session, origin }, op, body));
+        if (op === "logout") {
+          if (session) db.perform({ session, origin }, op, body);
+          setSession(res, isPublic, "");
+          return json(res, 200, { ok: true });
+        }
+        if (!session) {
+          if (op === "resume") return json(res, 200, null);
+          throw new Refused(401, "Войдите снова.");
+        }
+        const result = db.perform({ session, origin }, op, body);
+        if (op === "resume") setSession(res, isPublic, session);
+        return json(res, 200, result);
       } catch (error) {
         if (res.destroyed || res.headersSent) return;
         if (error instanceof Refused)

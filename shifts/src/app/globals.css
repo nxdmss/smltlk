@@ -2115,3 +2115,12 @@ input[type="time"]::-webkit-date-and-time-value {
   overflow-wrap: break-word;
   line-height: 1.35;
 }
+
+.restore-account {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  gap: 12px;
+}

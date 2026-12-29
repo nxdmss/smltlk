@@ -11,14 +11,30 @@ import { application } from "../server/app.mjs";
 
 const root = () => mkdtempSync(join(tmpdir(), "smalltalk-test-"));
 const base = loadSchedule();
-base.data.people = Array.from({length: 4}, (_,i)=>({id:"p"+i, name:"Бариста"+(i+1),job:"Бариста",code:"",email:""}));
-base.data.published = ["2026-12-28"];
-base.data.live = [["07:30","15:00"],["15:00","23:00"]].map(([start,end],i)=>({
-  id:"test"+i,day:"2026-12-28",who:"p0",shop:0,mark:"К",note:"",start,end,
+base.data.people = Array.from({ length: 4 }, (_, i) => ({
+  id: "p" + i,
+  name: "Бариста" + (i + 1),
+  job: "Бариста",
+  code: "",
+  email: "",
 }));
-const future = new Date(Date.now()+60*86400000);
-future.setUTCDate(future.getUTCDate()-(future.getUTCDay()+6)%7);
-const nextWeek = future.toISOString().slice(0,10);
+base.data.published = ["2026-12-28"];
+base.data.live = [
+  ["07:30", "15:00"],
+  ["15:00", "23:00"],
+].map(([start, end], i) => ({
+  id: "test" + i,
+  day: "2026-12-28",
+  who: "p0",
+  shop: 0,
+  mark: "К",
+  note: "",
+  start,
+  end,
+}));
+const future = new Date(Date.now() + 60 * 86400000);
+future.setUTCDate(future.getUTCDate() - ((future.getUTCDay() + 6) % 7));
+const nextWeek = future.toISOString().slice(0, 10);
 const localCode = "873",
   staffCode = "013";
 test("The worker can import the private export including a full day, confirmed times, drafts and weekly patterns", () => {
@@ -115,7 +131,6 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
       origin: auth.public ? PUBLIC : LOCAL,
       ...(auth.public ? { "x-forwarded-proto": "https" } : {}),
       cookie: auth.cookie || "",
-      authorization: auth.session ? "Bearer " + auth.session : "",
       ...extra,
     };
     return new Promise((resolve, reject) => {
@@ -172,8 +187,15 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
   const main = await http("/api/login", params);
   assert.equal(main.status, 200);
   assert.equal(main.body.view.admin, true);
-  assert.equal(main.headers["set-cookie"], undefined);
-  const owner = { session: main.body.session };
+  const cookie = (r) => r.headers["set-cookie"][0].split(";")[0];
+  assert.equal(main.body.session, undefined);
+  assert.match(
+    main.headers["set-cookie"][0],
+    /^st-shifts-local=.+; Path=\/api; HttpOnly; SameSite=Lax; Max-Age=34560000$/,
+  );
+  const owner = { cookie: cookie(main) };
+  assert.equal((await http("/api/resume", {}, owner)).body.admin, true);
+  assert.equal((await http("/api/resume", {})).body, null);
   assert.equal((await http("/api/view", {}, {})).status, 401);
   assert.equal(
     (await http("/api/view", {}, { ...owner, public: true })).status,
@@ -226,10 +248,25 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
   assert.equal(first.body.view.admin, false);
   assert.equal(first.body.view.people.length, 1);
   assert.equal(first.body.view.profile, person.id);
-  assert.equal(first.headers["set-cookie"], undefined);
-  const employee = { public: true, session: first.body.session };
+  assert.equal(first.body.session, undefined);
+  assert.match(
+    first.headers["set-cookie"][0],
+    /^__Host-st-shifts=.+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=34560000$/,
+  );
+  const employee = { public: true, cookie: cookie(first) };
+  const again = await http("/api/resume", {}, employee);
+  assert.equal(again.body.profile, person.id);
+  assert.equal(cookie(again), employee.cookie);
+  assert.equal(
+    (
+      await http("/api/resume", {}, employee, {
+        origin: "https://other.invalid",
+      })
+    ).status,
+    403,
+  );
   const second = await http("/api/login", { pin: "094" }, mobile);
-  assert.notEqual(first.body.session, second.body.session);
+  assert.notEqual(cookie(first), cookie(second));
   assert.equal((await http("/api/change", modify, employee)).status, 403);
   assert.equal(
     (await http("/api/view", { admin: true }, employee)).status,
@@ -289,16 +326,15 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
     ),
     true,
   );
+  const loggedOut = await http("/api/logout", {}, employee);
+  assert.equal(loggedOut.status, 200);
+  assert.match(loggedOut.headers["set-cookie"][0], /Max-Age=0$/);
+  assert.equal((await http("/api/resume", {}, employee)).status, 401);
   assert.equal((await http("/api/logout", {}, employee)).status, 200);
   assert.equal((await http("/api/view", {}, employee)).status, 401);
   assert.equal(
-    (
-      await http(
-        "/api/view",
-        {},
-        { public: true, session: second.body.session },
-      )
-    ).status,
+    (await http("/api/view", {}, { public: true, cookie: cookie(second) }))
+      .status,
     200,
   );
   const updatedPin = await http(
@@ -311,13 +347,8 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
   );
   assert.equal(updatedPin.status, 200);
   assert.equal(
-    (
-      await http(
-        "/api/view",
-        {},
-        { public: true, session: second.body.session },
-      )
-    ).status,
+    (await http("/api/view", {}, { public: true, cookie: cookie(second) }))
+      .status,
     401,
   );
   assert.equal((await http("/api/login", { pin: "094" }, mobile)).status, 403);
@@ -416,4 +447,49 @@ test("A colliding legacy code cannot accidentally open a different role", (t) =>
   assert.equal(db.login({ pin: staffCode }, PUBLIC).view.profile, "p0");
   assert.equal(db.login({ pin: "001" }, PUBLIC).view.profile, "p1");
   db.close();
+});
+
+test("Phone and desktop reopen independently after restarts, renew past 8 hours, and logout is scoped", (t) => {
+  const dir = root();
+  const open = () => store(dir, join(dir, "copies"));
+  let db = open();
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  db.init(base, localCode, staffCode);
+  const phone = {
+    session: db.login({ pin: staffCode }, PUBLIC).session,
+    origin: PUBLIC,
+  };
+  const pc = {
+    session: db.login({ pin: staffCode }, PUBLIC).session,
+    origin: PUBLIC,
+  };
+  const manager = {
+    session: db.login({ pin: localCode }, LOCAL).session,
+    origin: LOCAL,
+  };
+  db.close();
+  db = open();
+  const start = Date.now();
+  const time = t.mock.method(Date, "now", () => start + 300 * 86400000);
+  assert.equal(db.perform(phone, "resume", {}).profile, "p0");
+  assert.equal(db.perform(pc, "resume", {}).profile, "p0");
+  assert.equal(db.perform(manager, "resume", {}).admin, true);
+  assert.throws(
+    () => db.perform({ ...manager, origin: PUBLIC }, "resume", {}),
+    /снова/,
+  );
+  time.mock.mockImplementation(() => start + 500 * 86400000);
+  db.perform(phone, "logout", {});
+  assert.throws(() => db.perform(phone, "resume", {}), /снова/);
+  assert.equal(db.perform(pc, "resume", {}).profile, "p0");
+  assert.equal(db.perform(manager, "resume", {}).admin, true);
+  const next = db.login({ pin: localCode }, PUBLIC, pc.session);
+  assert.throws(() => db.perform(pc, "resume", {}), /снова/);
+  assert.equal(
+    db.perform({ session: next.session, origin: PUBLIC }, "resume", {}).admin,
+    true,
+  );
 });

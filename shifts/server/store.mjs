@@ -39,7 +39,9 @@ const msgPin = "Код должен состоять из трёх цифр.";
 const conflict = "График изменился. Обновите данные и повторите действие.";
 const invalid = "Неверный код.";
 const duplicate = "Код уже занят. Выберите другой.";
-const sessionLifetime = 8 * 60 * 60 * 1000;
+// Refreshed on each visit. Only the digest of the random browser token is stored.
+export const sessionSeconds = 400 * 24 * 60 * 60;
+const sessionLifetime = sessionSeconds * 1000;
 
 // Optional lookup accelerator. Existing accounts keep their salted verifiers.
 // The index can be recreated on sign-in after restoring a database on another PC.
@@ -194,7 +196,7 @@ export function store(
     }
     return v;
   }
-  function login({ pin }, origin) {
+  function login({ pin }, origin, previous = "") {
     requireValue(origin === LOCAL || origin === PUBLIC, 403, "Неверный адрес.");
     requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
     return tx(() => {
@@ -206,6 +208,12 @@ export function store(
       const session = randomToken(),
         now = Date.now();
       run("DELETE FROM pin_sessions WHERE expires<=?", now);
+      if (previous)
+        run(
+          "DELETE FROM pin_sessions WHERE hash=? AND scope=?",
+          digest(previous),
+          origin,
+        );
       run(
         "INSERT INTO pin_sessions VALUES(?,?,?,?)",
         digest(session),
@@ -228,13 +236,27 @@ export function store(
   }
   function perform(auth, path, body) {
     const op = () => {
-      const uid = identity(auth);
-      const manager = uid === "manager";
       if (path === "logout") {
-        run("DELETE FROM pin_sessions WHERE hash=?", digest(auth.session));
+        run(
+          "DELETE FROM pin_sessions WHERE hash=? AND scope=?",
+          digest(auth.session),
+          auth.origin,
+        );
         return { ok: true };
       }
+      const uid = identity(auth);
+      const manager = uid === "manager";
       const row = read();
+      if (path === "resume") {
+        const profile = view(row, uid);
+        run(
+          "UPDATE pin_sessions SET expires=? WHERE hash=? AND scope=?",
+          Date.now() + sessionLifetime,
+          digest(auth.session),
+          auth.origin,
+        );
+        return profile;
+      }
       if (path === "view") return view(row, uid);
       const d = JSON.parse(row.content);
       const change = body.change;

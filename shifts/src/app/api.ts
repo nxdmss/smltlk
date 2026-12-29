@@ -1,21 +1,14 @@
 import type { Change, View } from "@/lib/schedule";
 if (location.hash)
   history.replaceState(null, "", location.pathname + location.search);
-let session = "";
-let current = 0;
-async function post<T>(
-  action: string,
-  body: object,
-  identity: string,
-): Promise<T> {
+async function post<T>(action: string, body: object): Promise<T> {
   const response = await fetch("/api/" + action, {
     method: "POST",
     cache: "no-store",
-    credentials: "omit",
+    credentials: "same-origin",
     keepalive: action === "logout",
     headers: {
       "Content-Type": "application/json",
-      ...(identity ? { Authorization: "Bearer " + identity } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -28,25 +21,33 @@ async function post<T>(
     });
   return data as T;
 }
-export function clearAccess() {
-  const old = session;
-  session = "";
-  current++;
-  if (old) void post("logout", {}, old).catch(() => {});
+// The session itself is an HttpOnly cookie. This marker only synchronizes
+// tabs and prevents an offline logout from restoring the old profile.
+export const accountEvent = "st-shifts-account-v2";
+function notify(state: string) {
+  try {
+    localStorage.setItem(accountEvent, state + ":" + Date.now());
+  } catch {}
+}
+export async function signOut() {
+  notify("out");
+  await post("logout", {});
 }
 export async function signIn(pin: string) {
-  const count = ++current;
-  const result = await post<{ session: string; view: View }>(
-    "login",
-    { pin },
-    "",
-  );
-  if (count !== current) {
-    void post("logout", {}, result.session).catch(() => {});
-    throw new Error("Войдите снова.");
+  const { view } = await post<{ view: View }>("login", { pin });
+  notify("in");
+  return view;
+}
+export async function resume() {
+  try {
+    if (localStorage.getItem(accountEvent)?.startsWith("out:")) return null;
+  } catch {}
+  try {
+    return await post<View | null>("resume", {});
+  } catch (error) {
+    if ([401, 403].includes((error as { status: number }).status)) return null;
+    throw error;
   }
-  session = result.session;
-  return result.view;
 }
 export const request = (change?: Change, version?: number) =>
-  post<View>(change ? "change" : "view", { change, version }, session);
+  post<View>(change ? "change" : "view", { change, version });

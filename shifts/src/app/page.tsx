@@ -4,7 +4,7 @@ import { Bell, Delete, LogOut, CalendarDays, UsersRound } from "lucide-react";
 import { prettyDay, type View, type Change } from "@/lib/schedule";
 import { Brand, Modal, Portrait } from "./ui";
 import { Personal } from "./personal";
-import { signIn, request, clearAccess } from "./api";
+import { signIn, request, signOut, resume, accountEvent } from "./api";
 import { Management } from "./management";
 
 export type Mutate = (change: Change, success?: string) => Promise<boolean>;
@@ -144,6 +144,7 @@ export default function App() {
     [toast, setToast] = useState(""),
     [offline, setOffline] = useState(false);
   const [team, setTeam] = useState(false);
+  const [starting, setStarting] = useState(true);
   const active = useRef(false),
     seq = useRef(0),
     working = useRef(false);
@@ -156,7 +157,6 @@ export default function App() {
   const lock = useCallback((message = "") => {
     seq.current++;
     active.current = false;
-    clearAccess();
     working.current = false;
     setView(null);
     setBusy(false);
@@ -167,22 +167,76 @@ export default function App() {
     setOffline(false);
     setFocus("");
   }, []);
-  useEffect(() => {
+  const enter = useCallback((data: View) => {
+    active.current = true;
+    setView(data);
+    setFocus(data.now.slice(0, 10));
+    window.scrollTo(0, 0);
+  }, []);
+  const restore = useCallback(async () => {
+    const id = ++seq.current;
+    setStarting(true);
+    setOffline(false);
     try {
-      sessionStorage.removeItem("stc-active-profile-v1");
-    } catch {}
-    const leave = () => lock();
-    const hidden = () => {
-      if (document.visibilityState === "hidden") lock();
-    };
-    window.addEventListener("pagehide", leave);
-    document.addEventListener("visibilitychange", hidden);
+      const data = await resume();
+      if (id !== seq.current) return;
+      if (data) enter(data);
+      else lock();
+      setStarting(false);
+    } catch {
+      if (id === seq.current) setOffline(true);
+    }
+  }, [enter, lock]);
+  useEffect(() => {
+    void restore();
+    function sync(e: StorageEvent) {
+      if (e.key !== accountEvent) return;
+      lock();
+      if (e.newValue?.startsWith("in:")) void restore();
+      else setStarting(false);
+    }
+    function shown(e: PageTransitionEvent) {
+      if (e.persisted) {
+        lock();
+        void restore();
+      }
+    }
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", shown);
     return () => {
-      window.removeEventListener("pagehide", leave);
-      document.removeEventListener("visibilitychange", hidden);
+      seq.current++;
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", shown);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [lock]);
+  }, [restore, lock]);
+  useEffect(() => {
+    if (!starting || !offline) return;
+    const retry = () => void restore();
+    const timeout = setTimeout(retry, 5000);
+    window.addEventListener("online", retry);
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener("online", retry);
+    };
+  }, [starting, offline, restore]);
+  async function exitAccount() {
+    lock();
+    const id = seq.current;
+    working.current = true;
+    setBusy(true);
+    try {
+      await signOut();
+    } catch {
+      if (id === seq.current)
+        setError("Нет связи. Выход сохранён на устройстве.");
+    } finally {
+      if (id === seq.current) {
+        working.current = false;
+        setBusy(false);
+      }
+    }
+  }
   async function unlock(code: string) {
     if (working.current) return;
     const id = ++seq.current;
@@ -192,10 +246,7 @@ export default function App() {
     try {
       const data = await signIn(code);
       if (id !== seq.current) return;
-      active.current = true;
-      setView(data);
-      setFocus(data.now.slice(0, 10));
-      window.scrollTo(0, 0);
+      enter(data);
     } catch (e) {
       if (id === seq.current) setError(msg(e));
     } finally {
@@ -220,7 +271,7 @@ export default function App() {
     } catch (e) {
       if (id !== seq.current) return false;
       const status = (e as { status: number }).status;
-      if ([401, 403, 429].includes(status)) {
+      if ([401, 403].includes(status)) {
         lock(msg(e));
         return false;
       }
@@ -267,7 +318,7 @@ export default function App() {
         );
       } catch (e) {
         if (id === seq.current) {
-          if ([401, 403, 429].includes((e as { status: number }).status))
+          if ([401, 403].includes((e as { status: number }).status))
             lock(msg(e));
           else setOffline(true);
         }
@@ -275,11 +326,32 @@ export default function App() {
     }
     const interval = setInterval(refresh, 30000);
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(interval);
       window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [signedIn, lock]);
+  if (starting)
+    return (
+      <main
+        className="restore-account"
+        role="status"
+        aria-label="Открываем график"
+      >
+        {offline ? (
+          <>
+            <p>Нет связи с сервером.</p>
+            <button className="secondary" onClick={() => void restore()}>
+              Повторить
+            </button>
+          </>
+        ) : (
+          <Brand />
+        )}
+      </main>
+    );
   if (!view || !focus)
     return <Gate {...{ busy, error, unlock }} onInput={() => setError("")} />;
   const self = view.people.find((p) => p.id === view.profile);
@@ -342,7 +414,7 @@ export default function App() {
             <button
               className="logout"
               aria-label="Выйти"
-              onClick={() => lock()}
+              onClick={() => void exitAccount()}
             >
               <LogOut />
               <span>Выйти</span>
