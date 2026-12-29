@@ -11,10 +11,7 @@
 .location-strip,
 .week-copy,
 .menu-list button,
-.timing legend,
-.crew-toolbar,
-.team-row > span:first-child,
-.team-assignments .spread button {
+.timing legend {
   display: flex;
   align-items: center;
 }
@@ -406,19 +403,6 @@
   font-size: 0.93rem;
   line-height: 1.45;
 }
-.team-assignments .spread button {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 0.915rem;
-  font-weight: 535;
-  min-height: 36px;
-  color: #44494c;
-}
-.team-assignments .spread svg {
-  width: 15px;
-  height: 15px;
-}
 .light-days {
   gap: 2px;
 }
@@ -534,87 +518,14 @@ dialog:has(.name-grid) {
     font-size: clamp(0.79rem, 3.8vw, 0.96rem);
   }
 }
-.crew-heading {
-  margin-bottom: 18px;
-}
-.crew-toolbar {
-  gap: 24px;
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-.team-cols {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) 18% 18% 24px;
-  align-items: center;
-  gap: 10px;
-}
-.team-cols > span:not(:first-child) {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.crew-head {
-  font-size: 0.91rem;
-  color: var(--mute);
-  padding: 9px 0;
-}
-.team-row {
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-  letter-spacing: -0.015em;
-}
-.team-row > span:first-child {
-  gap: 12px;
-  min-width: 0;
-}
-.team-row b {
-  font-weight: 550;
-}
-.team-row > svg {
-  width: 17px;
-  justify-self: end;
-  color: var(--mute);
-}
-.team-row[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
-}
-.team-assignments {
-  padding: 8px clamp(2px, 4vw, 48px) 20px;
-}
-.team-assignments .spread {
-  padding: 6px 0;
-}
-.team-assignments > button {
-  display: grid;
-  align-items: center;
-  grid-template-columns: 25% 1fr 30% 20px;
-  width: 100%;
-  min-height: 43px;
-  letter-spacing: -0.01em;
-  border-top: 1px solid var(--rule);
-  font-size: 0.97rem;
-}
-.team-assignments > button > svg {
-  color: var(--mute);
-  width: 16px;
-  height: 16px;
-  justify-self: end;
-}
-.team-assignments > button > span:last-of-type {
-  text-align: right;
-  margin-right: 10px;
-}
 @media (hover: hover) {
   .team-link:hover,
   .week-copy:hover,
   .wk-toolbar h1 button:hover,
-  .location-tabs button:hover,
-  .team-assignments .spread button:hover {
+  .location-tabs button:hover {
     color: var(--deeper);
   }
-  .team-row:hover,
-  .menu-list button:hover,
-  .team-assignments > button:hover {
+  .menu-list button:hover {
     background: #f7f7f4;
     color: #101111;
   }
@@ -734,52 +645,6 @@ dialog:has(.name-grid) {
   .workspace:has(.mobile-release) {
     padding-bottom: 0;
   }
-  .crew-toolbar {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .crew-toolbar .search {
-    width: 100%;
-  }
-  .crew-heading {
-    margin-bottom: 13px;
-  }
-  .crew-heading .primary {
-    padding: 0 12px;
-    min-height: 41px;
-    font-size: 0.88rem;
-  }
-  .crew-heading svg {
-    width: 17px;
-  }
-  .team-cols {
-    grid-template-columns: minmax(0, 1fr) 18% 18% 16px;
-    gap: 6px;
-    font-size: 0.92rem;
-  }
-  .team-row > span:first-child {
-    gap: 7px;
-    overflow-wrap: anywhere;
-  }
-  .team-row .avatar {
-    width: 33px;
-    height: 33px;
-    font-size: 0.79rem;
-  }
-  .team-row small {
-    font-size: 0.81rem;
-  }
-  .team-assignments {
-    padding-inline: 0;
-  }
-  .team-assignments > button {
-    font-size: 0.87rem;
-    grid-template-columns: 23% 1fr auto 18px;
-  }
-  .team-assignments > button > span:last-of-type {
-    margin-right: 5px;
-  }
 }
 @media (max-width: 540px) {
   .range-full {
@@ -789,9 +654,6 @@ dialog:has(.name-grid) {
     display: block;
   }
   .location-tabs button span {
-    display: none;
-  }
-  .team-row .avatar {
     display: none;
   }
 }
@@ -810,9 +672,6 @@ dialog:has(.name-grid) {
   }
   .team-link svg {
     display: none;
-  }
-  .team-cols {
-    font-size: 0.86rem;
   }
 }
 @media (max-width: 345px) {

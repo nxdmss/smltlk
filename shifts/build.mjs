@@ -15,7 +15,7 @@ const result = await build({
 if (Object.keys(result.metafile.inputs).some((path) => /december|lib\/initial|lib\/roster|server\//.test(path)))
   throw Error("Server data in browser build");
 const css = await Promise.all(
-  ["globals", "roster", "week", "month"].map((name) => readFile("src/app/" + name + ".css", "utf8")),
+  ["globals", "roster", "week", "month", "team"].map((name) => readFile("src/app/" + name + ".css", "utf8")),
 );
 await writeFile("web/app.css", css.join("\n"));
 await build({

@@ -1,12 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Check, ChevronRight, Plus, Search, Sun, Moon, Pencil } from "lucide-react";
+import { Check, Sun, Moon } from "lucide-react";
 import {
-  normalizeSearch,
   type Hours,
   type Shift,
   type View,
-  type Person,
   locationName,
   shops,
   hoursLabel,
@@ -15,9 +13,7 @@ import {
   range,
   monthTitle,
   stepMonth,
-  startOfMonth,
   duration,
-  sum,
   countShifts,
   shortDay,
   endStamp,
@@ -31,18 +27,9 @@ import {
   hoursFor,
   firstConflict,
 } from "@/lib/weekly";
-import {
-  duties,
-  partsOf,
-  confirmedMinutes,
-  fullyConfirmed,
-  roleChange,
-  roleLabel,
-  type Duty,
-} from "@/lib/full-shifts";
-import { money, payFor } from "@/lib/pay";
-import { MonthBar, monthWeeks } from "./board";
-import { Arrows, Message, Portrait } from "./ui";
+import { partsOf } from "@/lib/full-shifts";
+import { monthWeeks } from "./board";
+import { Arrows, Message } from "./ui";
 import { type Save, Select, TimeFields } from "./shift-forms";
 
 type Common = { view: View; busy: boolean; error: string; save: Save; week: string };
@@ -240,129 +227,6 @@ export function WeekJump({
           Эта неделя
         </button>
       )}
-    </div>
-  );
-}
-
-export function Team({
-  view,
-  focus,
-  setFocus,
-  onPerson,
-  addPerson,
-  onShift,
-}: {
-  view: View;
-  focus: string;
-  setFocus: (d: string) => void;
-  onPerson: (p: Person) => void;
-  addPerson: () => void;
-  onShift: (s: Duty) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const month = startOfMonth(focus);
-  const available = duties(
-    monthWeeks(focus)
-      .flatMap((w) => planned(view, w))
-      .filter((s) => startOfMonth(s.day) === month),
-    view,
-  );
-  const people = view.people.filter(
-    (p) => !p.archived && normalizeSearch(p.name + " " + p.job).includes(normalizeSearch(query)),
-  );
-  const [selected, select] = useState("");
-  const compactHours = (mins: number) =>
-    mins % 60 === 30 ? String(mins / 60).replace(".", ",") + " ч" : duration(mins);
-  function personRow(p: Person) {
-    const pay = payFor(p, view.live, month, view.now);
-    const list = available.filter((s) => s.who === p.id),
-      active = p.id === selected;
-    return (
-      <div key={p.id}>
-        <button
-          className="team-row team-cols"
-          onClick={() => select(active ? "" : p.id)}
-          aria-expanded={active}
-        >
-          <span>
-            <Portrait p={p} />
-            <span>
-              <b>{p.name}</b>
-              {!normalizeSearch(p.name).endsWith(" " + normalizeSearch(p.job)) && <small>{p.job}</small>}
-            </span>
-          </span>
-          <span>{compactHours(sum(list))}</span>
-          <span>{compactHours(list.reduce((t, s) => t + confirmedMinutes(s), 0))}</span>
-          <ChevronRight />
-        </button>
-        {active && (
-          <div className="team-assignments">
-            <div className="spread">
-              <b>{countShifts(list.length)}</b>
-              <button type="button" onClick={() => onPerson(p)}>
-                <Pencil />
-                Профиль
-              </button>
-            </div>
-            {pay && (
-              <div className="spread team-pay">
-                <span>{money(pay.rate)}/ч</span>
-                <strong>
-                  {pay.estimate && "≈ "}
-                  {money(pay.earned)}
-                </strong>
-              </div>
-            )}
-            {list.map((s) => (
-              <button key={s.id} onClick={() => onShift(s)}>
-                <span>{shortDay(s.day)}</span>
-                <span>
-                  {[locationName(s.shop), roleLabel({ mark: s.mark, switchAt: roleChange(s) })]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                <span>
-                  {s.start}–{s.end}
-                </span>
-                {fullyConfirmed(s) ? <Check /> : <ChevronRight />}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className="crew">
-      <div className="spread crew-heading">
-        <h1>Команда</h1>
-        <button className="primary" onClick={addPerson}>
-          <Plus />
-          Сотрудник
-        </button>
-      </div>
-      <div className="crew-toolbar">
-        <MonthBar {...{ focus, setFocus, today: view.now.slice(0, 10) }} />
-        <label className="search">
-          <Search />
-          <input
-            aria-label="Поиск по имени или должности"
-            placeholder="Имя или должность"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              select("");
-            }}
-          />
-        </label>
-      </div>
-      <div className="team-cols crew-head">
-        <span>Сотрудник</span>
-        <span>План</span>
-        <span>Факт</span>
-      </div>
-      {!people.length && <p className="soft">Сотрудник не найден</p>}
-      {people.map(personRow)}
     </div>
   );
 }
