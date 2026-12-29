@@ -55,13 +55,16 @@ export function indexCards(cards: Card[]) {
   return {byId,search};
 }
 
-// A query for a fruit, tea or size should open that exact alternative rather than the default.
-export function matchingVariant(card:Card,query:string){
+// Keep all sizes visible unless the query selects a specific variant.
+export function matchingVariants(card:Card,query:string){
   const words=normalize(query).split(" ").filter(Boolean).map(stem);
-  if(!words.length||card.variants.length<2)return 0;
   const scores=card.variants.map(s=>{
     const tokens=normalize(s.label).split(" ");
     return words.filter(w=>tokens.some(t=>t.startsWith(w))).length;
   });
-  return scores.indexOf(Math.max(...scores));
+  const best = Math.max(...scores);
+  return scores.flatMap((score, i) => score === best ? [i] : []);
+}
+export function matchingVariant(card:Card,query:string){
+  return matchingVariants(card,query)[0] ?? 0;
 }

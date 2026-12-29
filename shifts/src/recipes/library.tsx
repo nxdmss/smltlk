@@ -1,150 +1,164 @@
-import {useMemo,useState,useRef,useEffect,useLayoutEffect} from "react";
-import {Bookmark,Search,X,Sparkles,GlassWater,Coffee,Milk,IceCreamBowl,CookingPot,Leaf,LayoutGrid, List,ChevronLeft,BookOpen,ChevronDown,SearchX,type LucideIcon} from "lucide-react";
-import {groups,type Group,type RecipeBook,type Card} from "./catalog";
-import {Art} from "./glass";
-import {indexCards,matchingVariant} from "./measures";
-import {Recipe} from "./recipe";
+import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
+import { Bookmark, ChevronLeft, Search, X } from "lucide-react";
+import { groups, type Group, type RecipeBook, type Card } from "./catalog";
+import { indexCards } from "./measures";
+import { sheetEntries, arrange } from "./sheet";
+import { Recipe } from "./recipe";
 
-const labels={all:"Все",saved:"Избранное",...groups};
-type Section=keyof typeof labels;
-const keys=Object.keys(labels) as Section[];
-const icons:Record<Section,LucideIcon>={all:LayoutGrid,saved:Bookmark,new:Sparkles,classic:Coffee,cold:GlassWater,sweet:IceCreamBowl,shake:Milk,tea:Leaf,prep:CookingPot};
-function getSaved(prefKey:string,byId:Map<string,Card>):string[]{
+const groupKeys = Object.keys(groups) as Group[];
+type Section = Group | "all" | "saved";
+const compact = { ...groups, cold: "Холодные", sweet: "Сладкие", tea: "Чаи" };
+const tabs: ("all"|Group)[] = ["all", ...groupKeys];
+
+function getSaved(prefKey: string, byId: Map<string, Card>): string[] {
   try {
-    const result=JSON.parse(localStorage.getItem(prefKey)??"[]");
-    if(Array.isArray(result)) return result.filter(k=>byId.has(k));
-  }catch{}
+    const list = JSON.parse(localStorage.getItem(prefKey) ?? "[]");
+    if (Array.isArray(list)) return list.filter(id => byId.has(id));
+  } catch {}
   return [];
 }
-export type IndexState={section:Section;q:string;id?:string;parent?:string;times:number;variant:number};
-export function initialBook():IndexState {
-  return {section:"new",q:"",times:1,variant:0};
+
+export type IndexState = {
+  section: Section; q: string; id?: string; parent?: string; times: number; variant: number;
+};
+export function initialBook(): IndexState {
+  return { section:"all", q:"", times:1, variant:0 };
 }
 type Props = {
-  account:string; data:RecipeBook; active:boolean; state:IndexState;
-  change:(state:IndexState,push?:boolean)=>void; back:()=>void;
+  account: string; data: RecipeBook; active: boolean; state: IndexState;
+  change: (state: IndexState, push?: boolean) => void; back: () => void;
 };
-export function Library({account,data,active,state,change,back}:Props){
-  const {cards,reference}=data;
-  const {byId,search}=useMemo(()=>indexCards(cards),[cards]);
-  const prefKey="st-shifts.recipe-bookmarks.1."+account;
-  const [saved,setSaved]=useState(()=>getSaved(prefKey,byId));
-  const input=useRef<HTMLInputElement>(null),list=useRef<HTMLDivElement>(null),menu=useRef<HTMLDialogElement>(null);
-  const {section,q,id,parent,times,variant}=state;
-  const searching=!!q.trim();
-  const members=(key:Section)=>cards.filter(c=>key==="all"||(key==="saved"?saved.includes(c.id):c.group===key));
-  const results=searching?search(q):members(section);
-  const card=(id&&byId.get(id))||results[0];
-  const chosen=parent??card?.id;
-  const hasDetail=!!id&&!!card;
-  const note=!searching&&reference[section as Group];
-  const open=(next:string,linked=false)=>{
-    change({...state,id:next,times:1,variant:linked?0:matchingVariant(byId.get(next)!,q),parent:linked?chosen:undefined},true);
-  };
-  const filter=(section:Section)=>{
-    menu.current?.close(); change({...initialBook(),section});
-    if(list.current)list.current.scrollTop=0;
-  };
-  const find=(value:string)=>{
-    const first=value.trim()?search(value)[0]:undefined;
-    change({...initialBook(),section,q:value,variant:first?matchingVariant(first,value):0});
-    if(list.current)list.current.scrollTop=0;
-  };
-  const focusSearch=()=>{
-    if(hasDetail&&matchMedia("(max-width:740px)").matches)change({...initialBook(),section,q});
-    requestAnimationFrame(()=>{input.current?.focus(); input.current?.select()});
-  };
-  function toggle(){
-    if(!card)return;
-    const updated=saved.includes(card.id)?saved.filter(k=>k!==card.id):[...saved,card.id];
-    setSaved(updated);
-    try{localStorage.setItem(prefKey,JSON.stringify(updated))}catch{}
-    if(!searching&&section==="saved"&&!parent&&!updated.includes(card.id)&&!matchMedia("(max-width:740px)").matches)filter("saved");
-  }
-  useEffect(()=>{
-    if(!active)return;
-    const press=(e:KeyboardEvent)=>{
-      if(menu.current?.open||document.querySelector("dialog[open]")||e.metaKey||e.altKey||e.ctrlKey)return;
-      if(e.key==="/"&&document.activeElement!==input.current){e.preventDefault();focusSearch()}
-      if(e.key==="Escape"){
-        if(q&&document.activeElement===input.current)find("");
-        else if(document.activeElement===input.current)input.current?.blur();
-        else if(hasDetail)back();
-        else if(q)find("");
-      }
-    };
-    document.addEventListener("keydown",press);
-    return ()=>document.removeEventListener("keydown",press);
-  });
-  useLayoutEffect(()=>{
-    if(!active){menu.current?.close();return;}
-    const entry=list.current?.querySelector<HTMLButtonElement>("[aria-current=true]");
-    if(entry&&list.current&&list.current.offsetHeight&&entry.offsetHeight&&list.current.scrollHeight>list.current.clientHeight+1){
-      const offset=entry.offsetTop-list.current.scrollTop;
-      if(offset<0||offset+entry.offsetHeight>list.current.clientHeight)list.current.scrollTop=entry.offsetTop-list.current.clientHeight/2;
-    }
-  },[active,section,id,q,chosen]);
-  function groupOptions(){
-    return keys.map(k=>{
-      const Icon=icons[k];
-      return <button key={k} type="button" aria-pressed={!searching&&section===k} onClick={()=>filter(k)}>
-        <Icon aria-hidden="true"/>
-        <span>{labels[k]}</span>
-        <span className="group-count">{members(k).length}</span>
-      </button>
+
+export function Library({account, data, active, state, change, back}: Props) {
+  const { cards, reference } = data;
+  const { byId, search } = useMemo(() => indexCards(cards), [cards]);
+  const prefKey = "st-shifts.recipe-bookmarks.1." + account;
+  const [saved, setSaved] = useState(() => getSaved(prefKey, byId));
+  const input = useRef<HTMLInputElement>(null);
+  const focusAfterClose = useRef(false);
+  const { section, q, id, parent, times, variant } = state;
+  const searching = !!q.trim();
+  const favorites = section === "saved" && !searching;
+  const card = id ? byId.get(id) : undefined;
+
+  const sections = useMemo(() => {
+    const found = searching ? search(q) : cards;
+    return groupKeys.flatMap(group => {
+      if (!searching && section !== "all" && !favorites && section !== group) return [];
+      const members = found.filter(c => c.group === group && (!favorites || saved.includes(c.id)));
+      const entries = (searching ? members : arrange(members, group))
+        .flatMap(c => sheetEntries(c,q).map(entry => ({id:c.id,...entry})));
+      return entries.length ? [{ group, entries }] : [];
     });
+  }, [cards, search, section, q, searching, favorites, saved]);
+
+  function filter(key: Section) {
+    change({...initialBook(), section:key});
   }
-  return <div className={"books"+(hasDetail?" show-page":"")}>
-    <section className="browse" aria-label="Каталог техкарт">
-      <div className="book-search">
-        <Search aria-hidden="true"/>
-        <input ref={input} type="search" autoComplete="off" autoCorrect="off" spellCheck="false" aria-label="Найти напиток или ингредиент" placeholder="Напиток или ингредиент" value={q} onChange={e=>find(e.target.value)}/>
-        {q?<button type="button" aria-label="Очистить поиск" onClick={()=>{find("");input.current?.focus()}}><X/></button>:<kbd aria-hidden="true">/</kbd>}
-      </div>
-      <div className="mobile-groups">
-        <button className="open-groups" type="button" aria-label="Все группы" aria-haspopup="dialog" aria-pressed={!searching&&section!=="saved"&&section!=="all"} onClick={()=>menu.current?.showModal()}>
-          {searching||section==="saved"||section==="all"?"Группы":labels[section]}<ChevronDown/>
+  function find(value: string) {
+    change({...initialBook(), section, q:value});
+  }
+  function open(next: string, size: number) {
+    change({...state, id:next, times:1, variant:size, parent:card?.id}, true);
+  }
+  function toggle() {
+    if (!card) return;
+    const updated = saved.includes(card.id) ? saved.filter(k => k !== card.id) : [...saved,card.id];
+    setSaved(updated);
+    try { localStorage.setItem(prefKey,JSON.stringify(updated)); } catch {}
+  }
+  useLayoutEffect(() => {
+    if (active && !card && focusAfterClose.current) {
+      focusAfterClose.current = false;
+      input.current?.focus();
+      input.current?.select();
+    }
+  }, [active,card]);
+  useEffect(() => {
+    if (!active) return;
+    function press(e: KeyboardEvent) {
+      if (document.querySelector("dialog[open]") || e.metaKey || e.altKey || e.ctrlKey) return;
+      if (e.key === "/" && document.activeElement !== input.current) {
+        e.preventDefault();
+        if (card) {
+          focusAfterClose.current = true;
+          find(q);
+        } else {
+          input.current?.focus();
+          input.current?.select();
+        }
+      }
+      if (e.key === "Escape") {
+        if (card) back();
+        else if (q) find("");
+        else input.current?.blur();
+      }
+    }
+    document.addEventListener("keydown", press);
+    return () => document.removeEventListener("keydown", press);
+  });
+
+  if (card) {
+    const pinned = saved.includes(card.id);
+    return <div className="recipe-page" data-group={card.group}>
+      <div className="recipe-tools">
+        <button type="button" onClick={back}><ChevronLeft />{parent ? "К рецепту" : "К списку"}</button>
+        <button type="button" onClick={toggle} aria-pressed={pinned}
+          aria-label={pinned ? "Убрать из избранного" : "В избранное"}>
+          <Bookmark fill={pinned ? "currentColor" : "none"} />
+          {pinned ? "В избранном" : "В избранное"}
         </button>
-        <button type="button" aria-pressed={!searching&&section==="all"} onClick={()=>filter("all")}>Все</button>
-        <button type="button" aria-pressed={!searching&&section==="saved"} onClick={()=>filter("saved")}><Bookmark/>Избранное</button>
       </div>
-      <div className="browse-inner">
-        <aside className="categories"><div className="group-list">{groupOptions()}</div></aside>
-        <div className="book-results">
-          {searching&&<div className="found" role="status">Найдено <b>{results.length}</b></div>}
-          <div className="recipe-list" ref={list}>
-            {results.map((c)=>(
-              <button type="button" className={"recipe-row flavor-"+c.group} aria-current={c.id===chosen} key={c.id} onClick={()=>open(c.id)}>
-                <span className="mini-art"><Art card={c} small/></span>
-                <span className="row-label">{c.name}</span>
-                {saved.includes(c.id)&&<Bookmark aria-label="В избранном" className="pinned" fill="currentColor"/>}
-              </button>
-            ))}
-            {note&&<p className="group-foot">{note}</p>}
-          </div>
-          {!results.length&&<div className="nothing">
-            {searching?<SearchX/>:<Bookmark/>}
-            <h2>{searching?"Ничего не найдено":"Пока пусто"}</h2>
-            <p>{searching?"Проверьте название или попробуйте другой ингредиент.":"Нажмите на закладку в рецепте, чтобы сохранить его здесь."}</p>
-            <button type="button" onClick={()=>filter("all")}>Все техкарты</button>
-          </div>}
-        </div>
+      <Recipe key={card.id} card={card} times={times} variant={card.variants[variant] ? variant : 0}
+        setTimes={n => change({...state, times:n})}
+        setVariant={size => change({...state, variant:size})}
+        openBase={key => open(key,0)} />
+    </div>;
+  }
+
+  return <>
+    <div className="sheet-toolbar">
+      <div className="sheet-search">
+        <Search aria-hidden="true" />
+        <input ref={input} type="search" autoComplete="off" autoCorrect="off" spellCheck="false"
+          aria-label="Найти напиток или ингредиент" placeholder="Напиток или ингредиент" value={q}
+          onChange={e => find(e.target.value)} />
+        {q && <button type="button" aria-label="Очистить поиск" onClick={() => {find(""); input.current?.focus();}}><X /></button>}
       </div>
-      <dialog className="group-sheet" ref={menu} aria-label="Группы напитков" onClick={e=>{if(e.target===menu.current)menu.current?.close()}}>
-        <div className="group-inner">
-          <div className="spread"><h2>Группы</h2><button className="icon" type="button" aria-label="Закрыть" onClick={()=>menu.current?.close()}><X/></button></div>
-          <div className="group-list">{groupOptions()}</div>
-        </div>
-      </dialog>
-    </section>
-    <div className="read">
-      {card?<>{hasDetail&&<div className={"detail-tools"+(parent?" linked":"")}>
-        <button type="button" onClick={back}>{parent?<ChevronLeft/>:<List/>}{parent?"К рецепту":"К списку"}</button>
-        <button type="button" aria-label="Поиск по техкартам" onClick={focusSearch}><Search/></button>
-      </div>}
-      <Recipe key={card.id} {...{card,times,toggle}} variant={card.variants[variant]?variant:0} saved={saved.includes(card.id)}
-        setTimes={times=>change({...state,times})} setVariant={variant=>change({...state,variant})}
-        openBase={key=>open(key,true)}/></>:<div className="read-empty" aria-hidden="true"><BookOpen/></div>}
+      <div className="sheet-groups" role="group" aria-label="Разделы техкарт">
+        {tabs.map(key => <button key={key} type="button" aria-pressed={!searching && section === key}
+          onClick={() => filter(key)} aria-label={key === "all" ? "Все" : groups[key]}>
+          {key === "all" ? "Все" : compact[key]}
+        </button>)}
+      </div>
+      <button type="button" className="sheet-pins" aria-pressed={favorites} aria-label="Избранное"
+        title="Избранное" onClick={() => filter(favorites ? "all" : "saved")}>
+        <Bookmark fill={favorites ? "currentColor" : "none"} />
+      </button>
     </div>
-  </div>;
+    {!sections.length && <div className="sheet-empty">
+      <h2>{searching ? "Ничего не найдено" : "Избранное пусто"}</h2>
+      <p>{searching ? "Проверьте название или попробуйте другой ингредиент." : "Откройте рецепт и нажмите «В избранное»."}</p>
+      <button type="button" onClick={() => filter("all")}>Все техкарты</button>
+    </div>}
+    {sections.map(({group,entries}) => <section key={group} className="menu-sheet" data-group={group}
+      aria-labelledby={"group-" + group}>
+      <h2 id={"group-" + group}>{groups[group]}</h2>
+      <div className="recipe-grid">
+        {entries.map(entry => <button className="menu-cell" key={entry.id + "-" + entry.variant}
+          type="button" onClick={() => open(entry.id,entry.variant)}
+          aria-label={entry.title} aria-describedby={"items-" + entry.id + "-" + entry.variant}>
+          <span className="cell-caption"><span>{entry.title}</span></span>
+          <span className="cell-recipe" id={"items-" + entry.id + "-" + entry.variant}>
+            {entry.rows.map((row,i) => <span className="cell-pair" key={i}>
+              <span>{row.name}</span>
+              <b className={row.measured ? undefined : "unspecified"}>{row.value}</b>
+            </span>)}
+            {entry.temperature && <span className="cell-pair"><span>Нагрев</span><b>{entry.temperature}</b></span>}
+          </span>
+        </button>)}
+      </div>
+      {reference[group] && !searching && !favorites && <p className="sheet-note">{reference[group]}</p>}
+    </section>)}
+  </>;
 }
