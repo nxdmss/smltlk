@@ -7,6 +7,7 @@ import {
   presetHours,
   overlap,
   days,
+  planned,
   shops,
   isMorning,
   hourError,
@@ -123,5 +124,30 @@ export function candidates(people: Person[], rows: Shift[], slot: Shift, dates: 
         Number(!!a.conflict) - Number(!!b.conflict) ||
         a.total - b.total ||
         a.p.name.localeCompare(b.p.name, "ru"),
+    );
+}
+
+// An admin may be looking at a draft. Check both versions before offering
+// someone else's shift, including actual hours at other locations.
+export function replacements(data: Data, slots: Shift[], week: string) {
+  const rows = planned(data, week);
+  const day = slots[0].day;
+  const sameDay = [...data.live, ...rows].filter((s) => s.day === day);
+  return data.people
+    .filter((p) => !p.archived && p.id !== slots[0].who)
+    .flatMap((p) => {
+      const shifts = sameDay.filter((s) => s.who === p.id);
+      if (
+        firstConflict(
+          shifts,
+          slots.map((s) => ({ ...s, id: "", who: p.id })),
+        )
+      )
+        return [];
+      return [{ p, clear: !shifts.length, total: sum(rows.filter((s) => s.who === p.id)) }];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.clear) - Number(a.clear) || a.total - b.total || a.p.name.localeCompare(b.p.name, "ru"),
     );
 }

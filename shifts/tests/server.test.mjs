@@ -493,3 +493,102 @@ test("Phone and desktop reopen independently after restarts, renew past 8 hours,
     true,
   );
 });
+
+test("Local enrollment links the right person once. Conflicts, archives and repeated runs preserve all existing PINs and shifts", (t) => {
+  const dir = root();
+  const db = store(dir, join(dir, "copies"));
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const original = structuredClone(base);
+  original.data.people[3].archived = true;
+  db.init(original, localCode, staffCode);
+  const admin = { ...db.login({ pin: localCode }, LOCAL), origin: LOCAL };
+  assert.throws(() => db.enroll("Бариста4", "476"), /профиль/);
+  assert.throws(() => db.enroll("Бариста2", staffCode), /занят/);
+  assert.throws(() => db.enroll("Бариста2", "23"), /трёх/);
+  assert.throws(() => db.enroll("Новенький", localCode), /занят/);
+  assert.equal(db.read().version, 1);
+  assert.equal(db.enroll(" бариста2 ", "476"), "Бариста2");
+  const first = db.login({ pin: "476" }, PUBLIC);
+  assert.equal(first.view.profile, "p1");
+  assert.equal(first.view.admin, false);
+  assert.equal(db.enroll("Бариста2", "476"), "Бариста2");
+  assert.throws(() => db.enroll("Бариста2", "003"), /другой код/);
+  assert.equal(db.read().version, 2);
+  const after = db.perform(admin, "view", {});
+  assert.equal(after.people.length, 4);
+  assert.equal(after.people[1].hasPin, true);
+  assert.deepEqual(after.live, original.data.live);
+  assert.equal(db.enroll("Новенький", "004"), "Новенький");
+  assert.equal(
+    db.login({ pin: "004" }, PUBLIC).view.people[0].name,
+    "Новенький",
+  );
+  assert.equal(
+    db.perform({ ...first, origin: PUBLIC }, "view", {}).profile,
+    "p1",
+  );
+});
+
+test("Actual SQLite sessions can complete a swap after a restart. Payroll information stays scoped to each account", (t) => {
+  const dir = root();
+  const data = structuredClone(base);
+  const week = nextWeek;
+  data.data.published = [week];
+  data.data.live = data.data.live.map((s, i) => ({
+    ...s,
+    day: week,
+    who: "p" + i,
+  }));
+  let db = store(dir);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  db.init(data, localCode, staffCode);
+  const auth = (pin) => ({ ...db.login({ pin }, PUBLIC), origin: PUBLIC });
+  const admin = auth(localCode),
+    a = auth(staffCode);
+  const change = (user, change) =>
+    db.perform(user, "change", { change, version: db.read().version });
+  const get = (user) => db.perform(user, "view", {});
+  const choices = (user, give) =>
+    db.perform(user, "options", { give, version: db.read().version });
+  assert.deepEqual(choices(a, "test0"), []);
+  const person = admin.view.people[1];
+  const rate = { month: week.slice(0, 7) + "-01", amount: 21277 };
+  assert.throws(
+    () => change(a, { type: "person", person, rate }),
+    (e) => e.status === 403,
+  );
+  change(admin, { type: "person", person, rate });
+  change(admin, { type: "person", person: { ...person, code: "476" } });
+  const b = auth("476");
+  assert.equal(get(b).people[0].rates[rate.month], rate.amount);
+  assert.equal(choices(a, "test0").length, 1);
+  assert.throws(() => choices(b, "test0"), /свою/);
+  const proposal = { type: "offer", give: "test0", take: "test1" };
+  assert.throws(
+    () => change(admin, proposal),
+    (e) => e.status === 403,
+  );
+  const sent = change(a, proposal);
+  assert.doesNotMatch(JSON.stringify(sent), /21277/);
+  const id = sent.exchanges[0].id;
+  const accept = { type: "answer", id, action: "accept" };
+  assert.throws(() => change(a, accept), /недоступно/);
+  db.close();
+  db = store(dir);
+  assert.equal(get(b).exchanges[0].incoming, true);
+  assert.equal(get(admin).notices.length, 0);
+  const updated = change(b, accept);
+  assert.equal(updated.live[0].start, "07:30");
+  assert.equal(get(a).live[0].start, "15:00");
+  assert.doesNotMatch(JSON.stringify(get(a)), /21277/);
+  assert.equal(get(admin).notices.length, 1);
+  assert.ok(change(admin, { type: "seen" }).notices[0].seen);
+  assert.equal(get(a).notices[0].seen, false);
+  assert.throws(() => change(b, accept), /недоступно/);
+});

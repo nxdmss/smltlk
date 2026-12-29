@@ -269,7 +269,6 @@ nav button,
   height: 16px;
 }
 .site-header {
-  border-bottom: 1px solid var(--line);
   background: #fff;
 }
 .head {

@@ -168,7 +168,7 @@ export function application(db) {
           res.end(req.method === "HEAD" ? undefined : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|resume|view|change|logout)$/.exec(path)?.[1];
+        const op = /^\/api\/(login|resume|view|options|change|logout)$/.exec(path)?.[1];
         if (req.method !== "POST" || !op)
           throw new Refused(404, "Нет такого запроса.");
         const origin = isPublic ? PUBLIC : LOCAL;

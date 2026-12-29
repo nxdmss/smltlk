@@ -5,6 +5,7 @@ import { prettyDay, type View, type Change } from "@/lib/schedule";
 import { Brand, Modal, Portrait } from "./ui";
 import { Personal } from "./personal";
 import { signIn, request, signOut, resume, accountEvent } from "./api";
+import { ExchangeCard } from "./exchanges";
 import { Management } from "./management";
 
 export type Mutate = (change: Change, success?: string) => Promise<boolean>;
@@ -302,13 +303,16 @@ export default function App() {
         working.current ||
         document.hidden ||
         !active.current ||
-        document.querySelector("dialog[open]")
+        (!notices && document.querySelector("dialog[open]"))
       )
         return;
       const id = ++seq.current;
       try {
         const data = await request();
-        if (seq.current !== id || document.querySelector("dialog[open]"))
+        if (
+          seq.current !== id ||
+          (!notices && document.querySelector("dialog[open]"))
+        )
           return;
         setOffline(false);
         setView((old) =>
@@ -324,7 +328,7 @@ export default function App() {
         }
       }
     }
-    const interval = setInterval(refresh, 30000);
+    const interval = setInterval(refresh, 15000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
@@ -332,7 +336,7 @@ export default function App() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [signedIn, lock]);
+  }, [signedIn, lock, notices]);
   if (starting)
     return (
       <main
@@ -355,10 +359,11 @@ export default function App() {
   if (!view || !focus)
     return <Gate {...{ busy, error, unlock }} onInput={() => setError("")} />;
   const self = view.people.find((p) => p.id === view.profile);
-  const unread = view.notices.some((n) => !n.seen);
+  const unread =
+    view.notices.some((n) => !n.seen) || view.exchanges?.some((x) => !x.seen);
   function openNotices() {
     setNotices(true);
-    if (unread) void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
+    void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
   }
   return (
     <>
@@ -377,16 +382,14 @@ export default function App() {
           </button>
           {!view.admin && <h1 className="staff-heading">Мой график</h1>}
           <div className="account">
-            {!view.admin && (
-              <button
-                className="icon bell"
-                aria-label="Уведомления"
-                onClick={openNotices}
-              >
-                <Bell />
-                {unread && <i />}
-              </button>
-            )}
+            <button
+              className="icon bell"
+              aria-label="Уведомления"
+              onClick={openNotices}
+            >
+              <Bell />
+              {unread && <i />}
+            </button>
             {view.admin ? (
               <button
                 className="team-link"
@@ -431,12 +434,15 @@ export default function App() {
         {view.admin ? (
           <Management {...{ view, focus, setFocus, mutate, busy, team }} />
         ) : (
-          <Personal {...{ view, focus, setFocus }} />
+          <Personal {...{ view, focus, setFocus, mutate, busy }} />
         )}
       </main>
-      {!view.admin && notices && (
+      {notices && (
         <Modal title="Уведомления" onClose={() => setNotices(false)}>
-          {view.notices.length === 0 ? (
+          {view.exchanges?.map((exchange) => (
+            <ExchangeCard key={exchange.id} {...{ exchange, busy, mutate }} />
+          ))}
+          {view.notices.length === 0 && !view.exchanges?.length ? (
             <p className="muted">Изменений в графике пока нет.</p>
           ) : (
             view.notices.map((n) => (

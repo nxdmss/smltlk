@@ -1,4 +1,4 @@
-import type { Change, View } from "@/lib/schedule";
+import type { Change, View, SwapChoice } from "@/lib/schedule";
 if (location.hash)
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object): Promise<T> {
@@ -51,3 +51,5 @@ export async function resume() {
 }
 export const request = (change?: Change, version?: number) =>
   post<View>(change ? "change" : "view", { change, version });
+export const swapChoices = (give: string, version: number) =>
+  post<SwapChoice[]>("options", { give, version });

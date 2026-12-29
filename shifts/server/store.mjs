@@ -16,7 +16,13 @@ import {
   unlinkSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { applyChange, project, Invalid, moscowNow } from "./domain.mjs";
+import {
+  applyChange,
+  project,
+  Invalid,
+  moscowNow,
+  swapOptions,
+} from "./domain.mjs";
 
 export const DOMAIN = process.env.ST_DOMAIN || "shifts.example.com";
 export const LOCAL = "http://127.0.0.1:18084";
@@ -107,7 +113,6 @@ export function store(
   }
   const read = () =>
     first("SELECT content,version,source FROM roster WHERE id=1");
-  const account = (uid) => first("SELECT * FROM accounts WHERE uid=?", uid);
   const revoke = (uid) => run("DELETE FROM pin_sessions WHERE uid=?", uid);
   function remember(uid, salt, tag) {
     run(
@@ -169,6 +174,71 @@ export function store(
       );
     });
   }
+  const accountIds = () =>
+    new Set(
+      db
+        .prepare("SELECT uid FROM accounts")
+        .all()
+        .map((row) => row.uid),
+    );
+  // Local operator command only. Attach access to an existing roster entry
+  // without rewriting its history or taking an occupied code from anyone.
+  function enroll(name, pin) {
+    return tx(() => {
+      const row = read();
+      requireValue(row, 400, "Сначала запустите START.cmd.");
+      requireValue(
+        typeof name === "string" && name.trim(),
+        400,
+        "Укажите имя сотрудника.",
+      );
+      requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
+      const data = JSON.parse(row.content);
+      const normalize = (s) =>
+        s
+          .trim()
+          .replace(/\s+/g, " ")
+          .toLocaleLowerCase("ru")
+          .replace(/ё/g, "е");
+      const found = data.people.filter(
+        (p) => normalize(p.name) === normalize(name),
+      );
+      requireValue(
+        found.length <= 1 && !found[0]?.archived,
+        400,
+        "Проверьте профиль в разделе «Команда».",
+      );
+      let person = found[0];
+      if (person && accountIds().has(person.id)) {
+        const owners = matches(pin);
+        requireValue(
+          owners.length === 1 && owners[0].uid === person.id,
+          409,
+          "У сотрудника уже есть другой код. Измените его в профиле.",
+        );
+        return person.name;
+      }
+      if (!person) {
+        applyChange(
+          data,
+          {
+            type: "person",
+            person: { name, job: "Бариста", code: "", email: "", id: "" },
+          },
+          "",
+          true,
+          moscowNow(),
+        );
+        person = data.people.at(-1);
+      }
+      setPin(person.id, pin);
+      run(
+        "UPDATE roster SET content=?,version=version+1 WHERE id=1",
+        JSON.stringify(data),
+      );
+      return person.name;
+    });
+  }
   function view(row, uid) {
     const data = JSON.parse(row.content);
     requireValue(uid === "manager" || countByOwner(data, uid), 403, invalid);
@@ -181,12 +251,7 @@ export function store(
       moscowNow(),
     );
     if (v.admin) {
-      const ids = new Set(
-        db
-          .prepare("SELECT uid FROM accounts")
-          .all()
-          .map((row) => row.uid),
-      );
+      const ids = accountIds();
       v.people = v.people.map((p) => ({
         ...p,
         code: "",
@@ -259,6 +324,12 @@ export function store(
       }
       if (path === "view") return view(row, uid);
       const d = JSON.parse(row.content);
+      requireValue(manager || countByOwner(d, uid), 403, invalid);
+      if (path === "options") {
+        requireValue(!manager, 403, "Доступно только сотрудникам.");
+        requireValue(body.version === row.version, 409, conflict);
+        return swapOptions(d, uid, body.give, moscowNow(), accountIds());
+      }
       const change = body.change;
       requireValue(
         path === "change" && change && typeof change.type === "string",
@@ -266,11 +337,16 @@ export function store(
         "Неизвестная операция.",
       );
       requireValue(
-        manager ? change.type !== "seen" : change.type === "seen",
+        manager
+          ? !["offer", "answer"].includes(change.type)
+          : ["seen", "offer", "answer"].includes(change.type),
         403,
         "Недоступно для этого профиля.",
       );
-      requireValue(body.version === row.version, 409, conflict);
+      // Reading the inbox and answering a specific request cannot edit
+      // unrelated rows. Answers revalidate both duties inside this transaction.
+      if (change.type !== "seen" && change.type !== "answer")
+        requireValue(body.version === row.version, 409, conflict);
       let reset;
       if (change.type === "person") {
         const p = change.person;
@@ -282,8 +358,7 @@ export function store(
           400,
           msgPin,
         );
-        if (!p.id || !account(p.id))
-          requireValue(p.code, 400, "Укажите код сотрудника.");
+        if (!p.id) requireValue(p.code, 400, "Укажите код сотрудника.");
         reset = p.code;
         change.person = {
           name: p.name,
@@ -293,9 +368,18 @@ export function store(
           email: "",
         };
       }
-      applyChange(d, change, manager ? "" : uid, manager, moscowNow());
+      applyChange(
+        d,
+        change,
+        manager ? "" : uid,
+        manager,
+        moscowNow(),
+        change.type === "offer" ? accountIds() : undefined,
+      );
       if (reset) setPin(change.person.id || d.people.at(-1).id, reset);
       const content = JSON.stringify(d);
+      if (change.type === "seen" && content === row.content)
+        return view(row, uid);
       requireValue(
         run(
           "UPDATE roster SET content=?,version=version+1 WHERE id=1 AND version=?",
@@ -307,7 +391,7 @@ export function store(
       );
       return view({ content, version: row.version + 1 }, uid);
     };
-    return path === "view" ? op() : tx(op);
+    return path === "view" || path === "options" ? op() : tx(op);
   }
   function backup({ daily = false } = {}) {
     mkdirSync(backupDir, { recursive: true, mode: 0o700 });
@@ -376,6 +460,7 @@ export function store(
     read,
     init,
     restore,
+    enroll,
     login,
     perform,
     backup,

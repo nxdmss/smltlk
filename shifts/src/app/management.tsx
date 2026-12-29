@@ -11,6 +11,7 @@ import {
   Pencil,
   Trash2,
   CalendarCheck2,
+  UserRoundSearch,
 } from "lucide-react";
 import {
   type View,
@@ -54,6 +55,7 @@ type Props = {
 type Popup =
   | { type: "full"; s: Duty; parts: [Shift, Shift] }
   | { type: "pick" | "shift"; s: Shift }
+  | { type: "cover"; s: Duty }
   | { type: "person"; p: Person }
   | { type: "hours"; shop: number }
   | { type: "publishMonth" }
@@ -136,35 +138,37 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
   const title =
     pop?.type === "publishMonth"
       ? "Опубликовать изменения?"
-      : pop?.type === "full"
-        ? view.people.find((p) => p.id === pop.s.who)?.name + " · " + fullDay(pop.s.day)
-        : pop?.type === "pick"
-          ? [
-              "Выбрать сотрудника",
-              fullDay(pop.s.day),
-              locationName(pop.s.shop),
-              station(pop.s.mark),
-              hoursLabel(pop.s),
-            ].join(" · ")
-          : pop?.type === "shift"
-            ? pop.s.actual
-              ? "Фактические часы"
-              : "Изменить смену"
-            : pop?.type === "person"
-              ? pop.p.id
-                ? "Профиль"
-                : "Новый сотрудник"
-              : pop?.type === "hours"
-                ? "Время смен"
-                : pop?.type === "jump"
-                  ? "Выбрать неделю"
-                  : pop?.type === "menu"
-                    ? range(w)
-                    : pop?.type === "publish"
-                      ? "Опубликовать неделю?"
-                      : pop?.type === "copy"
-                        ? "Повторить прошлую неделю?"
-                        : "Отменить правки?";
+      : pop?.type === "cover"
+        ? "Замена на весь день"
+        : pop?.type === "full"
+          ? view.people.find((p) => p.id === pop.s.who)?.name + " · " + fullDay(pop.s.day)
+          : pop?.type === "pick"
+            ? [
+                "Выбрать сотрудника",
+                fullDay(pop.s.day),
+                locationName(pop.s.shop),
+                station(pop.s.mark),
+                hoursLabel(pop.s),
+              ].join(" · ")
+            : pop?.type === "shift"
+              ? pop.s.actual
+                ? "Фактические часы"
+                : "Изменить смену"
+              : pop?.type === "person"
+                ? pop.p.id
+                  ? "Профиль"
+                  : "Новый сотрудник"
+                : pop?.type === "hours"
+                  ? "Время смен"
+                  : pop?.type === "jump"
+                    ? "Выбрать неделю"
+                    : pop?.type === "menu"
+                      ? range(w)
+                      : pop?.type === "publish"
+                        ? "Опубликовать неделю?"
+                        : pop?.type === "copy"
+                          ? "Повторить прошлую неделю?"
+                          : "Отменить правки?";
   function callAction() {
     if (!pop || (pop.type !== "copy" && pop.type !== "publish" && pop.type !== "discard")) return;
     void save(
@@ -306,7 +310,13 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
         <Modal
           key={pop.type}
           title={title}
-          heading={pop.type === "pick" ? assignmentActions(pop.s) : undefined}
+          heading={
+            pop.type === "pick" ? (
+              assignmentActions(pop.s)
+            ) : pop.type === "cover" ? (
+              <h2 className="cover-title">{title}</h2>
+            ) : undefined
+          }
           small={
             pop.type === "publishMonth" ||
             pop.type === "full" ||
@@ -346,6 +356,11 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                   {part.actual ? <Check /> : <ChevronRight />}
                 </button>
               ))}
+              {pop.parts.every((part) => !part.actual && endStamp(part) > view.now) && (
+                <button type="button" onClick={() => open({ type: "cover", s: pop.s })}>
+                  <UserRoundSearch /> Заменить на весь день
+                </button>
+              )}
             </div>
           ) : pop.type === "menu" ? (
             <div className="menu-list week-options">
@@ -386,7 +401,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
               shop={pop.shop}
               onShop={all ? (i) => open({ type: "hours", shop: i }) : undefined}
             />
-          ) : pop.type === "pick" ? (
+          ) : pop.type === "pick" || pop.type === "cover" ? (
             <Assignee s={pop.s} week={monday(pop.s.day)} {...{ view, save, busy, error }} />
           ) : pop.type === "shift" ? (
             <Edit
@@ -396,7 +411,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
               {...{ view, save, busy, error }}
             />
           ) : pop.type === "person" ? (
-            <Profile p={pop.p} {...{ save, busy, error }} />
+            <Profile p={pop.p} month={startOfMonth(focus)} {...{ save, busy, error }} />
           ) : (
             <>
               <p className="modal-period">{range(w)} · Все точки</p>

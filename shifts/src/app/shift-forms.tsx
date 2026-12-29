@@ -27,6 +27,7 @@ import {
   minutes,
   duration,
 } from "@/lib/schedule";
+import { readRate, hourlyRate } from "@/lib/pay";
 import { hoursFor } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
 
@@ -314,14 +315,20 @@ export function Edit({
     </>
   );
 }
-export function Profile({ p, save, busy, error }: FormProps & { p: Person }) {
+export function Profile({ p, month, save, busy, error }: FormProps & { p: Person; month: string }) {
+  const previous = hourlyRate(p, month);
+  const [field, setField] = useState(previous === undefined ? "" : String(previous / 100).replace(".", ","));
+  const value = readRate(field);
+  const invalid = (field !== "" || previous !== undefined) && !value;
   const [person, set] = useState({ ...p });
   return (
     <form
       className="edit-form"
       onSubmit={(e) => {
         e.preventDefault();
-        void save({ type: "person", person }, "Сотрудник сохранён");
+        if (invalid) return;
+        const rate = value && value !== previous ? { month, amount: value } : undefined;
+        void save({ type: "person", person, rate }, "Сотрудник сохранён");
       }}
     >
       <label>
@@ -344,21 +351,36 @@ export function Profile({ p, save, busy, error }: FormProps & { p: Person }) {
         />
       </label>
       <label>
+        Ставка, ₽/ч
+        <input
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          maxLength={10}
+          placeholder="Не указана"
+          value={field}
+          onChange={(e) => setField(e.target.value)}
+        />
+        <small>
+          Новая ставка действует с {fullDay(month)} {month.slice(0, 4)}.
+        </small>
+      </label>
+      <label>
         {p.hasPin ? "Новый код" : "Код сотрудника"}
         <input
-          required={!p.hasPin}
+          required={!p.id}
           type="password"
           autoComplete="new-password"
           pattern="[0-9]{3}"
           inputMode="numeric"
-          placeholder={p.hasPin ? "Оставить прежний" : "Три цифры"}
+          placeholder={p.hasPin ? "Оставить прежний" : p.id ? "Без кода вход отключён" : "Три цифры"}
           value={person.code}
           maxLength={3}
           onChange={(e) => set({ ...person, code: e.target.value.replace(/[^0-9]/g, "") })}
         />
       </label>
-      <Message error={error} />
-      <button className="primary" disabled={busy}>
+      <Message error={invalid ? "Укажите положительную ставку, до двух знаков после запятой." : error} />
+      <button className="primary" disabled={busy || invalid}>
         Сохранить
       </button>
     </form>

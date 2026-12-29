@@ -852,3 +852,26 @@ dialog:has(.name-grid) {
   color: var(--mute);
   font-weight: 450;
 }
+
+.cover-caption {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 0.96rem;
+  letter-spacing: -0.02em;
+  margin-bottom: 12px;
+}
+.cover-caption span {
+  font-size: 0.87rem;
+  color: var(--mute);
+}
+.cover section > small {
+  margin: 12px 0 6px;
+}
+.cover .name-grid,
+.name-grid.swap-names {
+  grid-auto-rows: minmax(clamp(48px, 8.5dvh, 80px), auto);
+  gap: 6px;
+}
+.name-grid.swap-names {
+  margin-top: 10px;
+}

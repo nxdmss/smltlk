@@ -111,7 +111,9 @@ async function setup() {
   const admin = await pin("Администратор");
   let own;
   do {
-    own = await pin(schedule.data.people.find((p) => p.id === "p0")?.name || "Сотрудник");
+    own = await pin(
+      schedule.data.people.find((p) => p.id === "p0")?.name || "Сотрудник",
+    );
     if (own === admin) console.log("Нужны два разных кода.");
   } while (admin === own);
   db.init(schedule, admin, own);
@@ -146,6 +148,20 @@ async function action(op) {
     return;
   }
   if (!db.read()) throw Error("Сначала запустите START.cmd.");
+  if (op === "enroll") {
+    // Accept the code on stdin, never as a process argument.
+    let code = "";
+    if (process.stdin.isTTY) code = await pin("Код сотрудника");
+    else {
+      for await (const chunk of process.stdin) {
+        code += chunk;
+        if (code.length > 32) throw Error("Укажите один код.");
+      }
+    }
+    const name = db.enroll(process.argv[3], code.trim());
+    console.log("Вход подключён · " + name);
+    return;
+  }
   if (op === "local") {
     console.log(LOCAL + "/");
     return;

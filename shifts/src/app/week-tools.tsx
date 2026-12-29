@@ -20,22 +20,79 @@ import {
   sum,
   countShifts,
   shortDay,
+  endStamp,
 } from "@/lib/schedule";
-import { namesForSlot, patternError, samePattern, retime, hoursFor, firstConflict } from "@/lib/weekly";
+import {
+  replacements,
+  namesForSlot,
+  patternError,
+  samePattern,
+  retime,
+  hoursFor,
+  firstConflict,
+} from "@/lib/weekly";
 import {
   duties,
+  partsOf,
   confirmedMinutes,
   fullyConfirmed,
   roleChange,
   roleLabel,
   type Duty,
 } from "@/lib/full-shifts";
+import { money, payFor } from "@/lib/pay";
 import { MonthBar, monthWeeks } from "./board";
 import { Arrows, Message, Portrait } from "./ui";
 import { type Save, Select, TimeFields } from "./shift-forms";
 
 type Common = { view: View; busy: boolean; error: string; save: Save; week: string };
 export function Assignee({ s, week, view, busy, save, error }: Common & { s: Shift }) {
+  if (s.id && endStamp(s) > view.now) {
+    const slots = partsOf(s);
+    const free = replacements(view, slots, week);
+    const name = view.people.find((p) => p.id === s.who)?.name;
+    return (
+      <div className="cover">
+        <Message error={error} />
+        <div className="cover-caption">
+          <b>
+            {slots.length === 1 && "Замена · "}
+            {name}
+          </b>
+          <span>
+            {shortDay(s.day)}, {s.start}–{s.end}
+          </span>
+        </div>
+        {free.length === 0 && <p className="muted">На это время все заняты.</p>}
+        {[true, false].map((clear) => {
+          const list = free.filter((option) => option.clear === clear);
+          return list.length ? (
+            <section key={String(clear)}>
+              <small>{clear ? "Свободны весь день" : "Свободны на это время"}</small>
+              <div className="name-grid">
+                {list.map(({ p, total }) => (
+                  <button
+                    type="button"
+                    key={p.id}
+                    disabled={busy}
+                    title={p.name + " · на неделе " + duration(total)}
+                    onClick={() =>
+                      void save(
+                        { type: "replace", ids: slots.map((part) => part.id), week, who: p.id },
+                        "Замена в черновике",
+                      )
+                    }
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null;
+        })}
+      </div>
+    );
+  }
   // The chosen cell already defines the day, location, hours and position.
   const options = namesForSlot(view.people, planned(view, week), s);
   return (
@@ -173,11 +230,7 @@ export function WeekJump({
         {monthWeeks(base).map((first) => (
           <button key={first} onClick={() => onChange(first)} aria-pressed={week === first}>
             {range(first)}
-            {view.drafts[first] ? (
-              <small>Черновик</small>
-            ) : current === first ? (
-              <small>Сейчас</small>
-            ) : null}
+            {view.drafts[first] ? <small>Черновик</small> : current === first ? <small>Сейчас</small> : null}
             {week === first && <Check />}
           </button>
         ))}
@@ -221,6 +274,7 @@ export function Team({
   const compactHours = (mins: number) =>
     mins % 60 === 30 ? String(mins / 60).replace(".", ",") + " ч" : duration(mins);
   function personRow(p: Person) {
+    const pay = payFor(p, view.live, month, view.now);
     const list = available.filter((s) => s.who === p.id),
       active = p.id === selected;
     return (
@@ -250,6 +304,15 @@ export function Team({
                 Профиль
               </button>
             </div>
+            {pay && (
+              <div className="spread team-pay">
+                <span>{money(pay.rate)}/ч</span>
+                <strong>
+                  {pay.estimate && "≈ "}
+                  {money(pay.earned)}
+                </strong>
+              </div>
+            )}
             {list.map((s) => (
               <button key={s.id} onClick={() => onShift(s)}>
                 <span>{shortDay(s.day)}</span>

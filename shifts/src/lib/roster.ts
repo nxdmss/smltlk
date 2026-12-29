@@ -1,4 +1,4 @@
-import { duties, publicDuty } from "./full-shifts";
+import { duties, publicDuty, partsOf } from "./full-shifts";
 import {
   hoursFor,
   patternChanges,
@@ -7,6 +7,7 @@ import {
   firstConflict,
   samePattern,
   cleanPattern,
+  replacements,
 } from "./weekly";
 import type { Change, Data, Person, Shift, View } from "./schedule";
 import {
@@ -34,10 +35,10 @@ import {
   normalizeSearch,
 } from "./schedule";
 
-export class Invalid extends Error {}
-function check(ok: unknown, reason: string): asserts ok {
-  if (!ok) throw new Invalid(reason);
-}
+import { Invalid, check, notify } from "./events";
+export { Invalid };
+import { answerSwap, proposeSwap, currentExchanges, removeInvalidSwaps } from "./swaps";
+
 const uid = () => crypto.randomUUID();
 
 export { seed } from "./initial";
@@ -67,7 +68,8 @@ export function project(
     return {
       ...data,
       people: data.people.map((p) => (p.id === "p0" ? { ...p, code: "" } : p)),
-      notices: [],
+      swaps: undefined,
+      notices: data.notices.filter((n) => n.who === "manager"),
       board: [],
       profile: "",
       version,
@@ -90,13 +92,14 @@ export function project(
     version,
     now,
     admin: false,
+    exchanges: currentExchanges(data, profile, now),
     published: data.published,
     drafts: {},
     notices: data.notices.filter((n) => n.who === profile).map((n) => ({ ...n, text: noticeText(n.text) })),
     people: [{ ...person, email: "", code: "" }],
   };
 }
-function staffChange(d: Data, form: Person) {
+function staffChange(d: Data, form: Person, rate?: { month: string; amount: number }) {
   check(
     typeof form.name === "string" && typeof form.job === "string" && typeof form.email === "string",
     "Проверьте поля профиля.",
@@ -121,7 +124,22 @@ function staffChange(d: Data, form: Person) {
     "Это имя уже есть в команде. Добавьте уточнение, например «стажёр».",
   );
   check(!email || !d.people.some((p) => p.email === email && p.id !== form.id), "Эта почта уже занята.");
-  const person = { id: form.id || uid(), name: displayName(name), job, code: "", email };
+  const person: Person = { id: form.id || uid(), name: displayName(name), job, code: "", email };
+  const existing = d.people.find((p) => p.id === form.id)?.rates;
+  if (existing) person.rates = { ...existing };
+  if (rate !== undefined) {
+    check(
+      rate &&
+        validDay(rate.month) &&
+        startOfMonth(rate.month) === rate.month &&
+        Number.isSafeInteger(rate.amount) &&
+        rate.amount > 0 &&
+        rate.amount <= 999999999,
+      "Проверьте ставку за час.",
+    );
+    person.rates ??= {};
+    person.rates[rate.month] = rate.amount;
+  }
   if (!form.id) {
     check(d.people.length < 100, "До 100 сотрудников в команде.");
     d.people.push(person);
@@ -130,11 +148,6 @@ function staffChange(d: Data, form: Person) {
     check(index >= 0 && !d.people[index].archived, "Сотрудник не найден.");
     d.people[index] = person;
   }
-}
-function notify(d: Data, id: string, title: string, text: string, now: string) {
-  d.notices.unshift({ id: uid(), who: id, title, text, date: now, seen: false });
-  let i = 0;
-  d.notices = d.notices.filter((n) => n.who !== id || ++i <= 35);
 }
 function details(s: Shift) {
   return (
@@ -210,9 +223,37 @@ function publishMonth(d: Data, first: string, now: string) {
     if (!changes(d, w).total) discard(d, w);
   }
 }
-export function applyChange(d: Data, c: Change, profile: string, owner: boolean, now: string) {
+export function applyChange(
+  d: Data,
+  c: Change,
+  profile: string,
+  owner: boolean,
+  now: string,
+  accounts: ReadonlySet<string> = new Set(),
+) {
+  if (c.type === "offer" || c.type === "answer") {
+    check(
+      !owner && d.people.some((p) => p.id === profile && !p.archived),
+      "Обмен доступен только сотрудникам.",
+    );
+    if (c.type === "offer") proposeSwap(d, profile, c.give, c.take, now, accounts);
+    else answerSwap(d, profile, c, now);
+  } else {
+    changeSchedule(d, c, profile, owner, now);
+  }
+  removeInvalidSwaps(d, now);
+}
+
+function changeSchedule(
+  d: Data,
+  c: Exclude<Change, { type: "offer" | "answer" }>,
+  profile: string,
+  owner: boolean,
+  now: string,
+) {
   if (c.type === "seen") {
-    for (const n of d.notices) if (n.who === profile) n.seen = true;
+    for (const n of d.notices) if (n.who === (owner ? "manager" : profile)) n.seen = true;
+    if (!owner) for (const s of d.swaps ?? []) if (s.to === profile) s.seen = true;
     return;
   }
   check(owner, "Изменять график может только администратор.");
@@ -233,7 +274,7 @@ export function applyChange(d: Data, c: Change, profile: string, owner: boolean,
     }
     return;
   }
-  if (c.type === "person") return staffChange(d, c.person);
+  if (c.type === "person") return staffChange(d, c.person, c.rate);
   if (c.type === "confirm") {
     const s = d.live.find((v) => v.id === c.id);
     check(s && endStamp(s) <= now, "Подтверждать можно только завершённые смены.");
@@ -268,7 +309,25 @@ export function applyChange(d: Data, c: Change, profile: string, owner: boolean,
   }
   if (c.type === "publish") return publish(d, w, now);
   let rows = planned(d, w).slice();
-  if (c.type === "pattern") {
+  if (c.type === "replace") {
+    check(Array.isArray(c.ids) && c.ids.length >= 1 && c.ids.length <= 2, "Выберите смену.");
+    const slots = rows.filter((s) => c.ids.includes(s.id));
+    check(
+      slots.length === c.ids.length && slots.every((s) => !s.actual && endStamp(s) > now),
+      "Смена недоступна для замены.",
+    );
+    if (slots.length === 2) {
+      check(
+        duties(rows, d).some((s) => s.parts && partsOf(s).every((part) => c.ids.includes(part.id))),
+        "Полная смена изменилась.",
+      );
+    }
+    check(
+      replacements(d, slots, w).some(({ p }) => p.id === c.who),
+      "Сотрудник уже занят или недоступен.",
+    );
+    rows = rows.map((s) => (c.ids.includes(s.id) ? { ...s, who: c.who, note: "" } : s));
+  } else if (c.type === "pattern") {
     check(Number.isInteger(c.shop) && shops[c.shop], "Выберите точку.");
     const error = patternError(c.hours);
     check(!error, error);

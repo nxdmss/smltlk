@@ -6,6 +6,7 @@ export type Person = {
   job: string;
   archived?: true;
   hasPin?: boolean;
+  rates?: Record<string, number>; // First day of the effective month → kopecks per hour.
   code: string;
   email: string;
 };
@@ -21,7 +22,17 @@ export type Shift = Hours & {
 };
 export type Notice = { id: string; who: string; title: string; text: string; date: string; seen: boolean };
 export type WeekPattern = Record<number, Hours[]>;
+export type PendingSwap = {
+  id: string;
+  give: string;
+  take: string;
+  from: string;
+  to: string;
+  signature: string;
+  seen: boolean;
+};
 export type Data = {
+  swaps?: PendingSwap[];
   patterns?: Record<string, WeekPattern>;
   draftPatterns?: Record<string, WeekPattern>;
   layout?: number;
@@ -40,7 +51,16 @@ export type PublicShift = Hours & {
   name: string;
   mine: boolean;
 };
+export type SwapChoice = PublicShift & { id: string };
+export type Exchange = {
+  id: string;
+  incoming: boolean;
+  seen: boolean;
+  mine: SwapChoice;
+  other: SwapChoice;
+};
 export type View = Data & {
+  exchanges?: Exchange[];
   board: PublicShift[];
   profile: string;
   version: number;
@@ -53,7 +73,10 @@ export type Change =
   | { type: "delete"; week: string; id: string }
   | { type: "copy" | "publish" | "discard"; week: string }
   | { type: "confirm"; id: string; hours: Hours | null }
-  | { type: "person"; person: Person }
+  | { type: "person"; person: Person; rate?: { month: string; amount: number } }
+  | { type: "replace"; week: string; ids: string[]; who: string }
+  | { type: "offer"; give: string; take: string }
+  | { type: "answer"; id: string; action: "accept" | "decline" | "cancel" }
   | { type: "weeks"; action: "discard" | "publish"; weeks: string[] }
   | { type: "pattern"; week: string; shop: number; hours: Hours[] }
   | { type: "seen" };

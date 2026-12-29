@@ -1405,3 +1405,154 @@
     right: 3px;
   }
 }
+
+/* Earnings stay inside the existing month summary. */
+.earned,
+.team-pay,
+.cover-caption,
+.swap-title,
+.swap-card h3,
+.swap-actions,
+.swap-options button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.earned {
+  grid-column: 1/-1;
+  justify-content: space-between;
+  letter-spacing: -0.02em;
+  font-size: 0.92rem;
+  color: var(--mute);
+}
+.earned b,
+.team-pay strong {
+  color: var(--ink);
+  font-size: 1.12rem;
+  font-weight: 690;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.team-pay {
+  color: var(--mute);
+  font-size: 0.9rem;
+}
+.pay-detail {
+  padding: 4px 14px;
+  margin: 12px 0;
+  background: var(--paper);
+  border-radius: var(--radius);
+}
+.pay-detail .detail-row {
+  border: 0;
+  padding: 7px 0;
+}
+.pay-detail .detail-row strong {
+  white-space: nowrap;
+}
+.pay-detail .detail-row:last-of-type {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.pay-detail .detail-row:last-of-type strong {
+  font-weight: 720;
+}
+.pay-detail small {
+  padding: 0 0 8px;
+  font-size: 0.81rem;
+}
+.edit-form label small {
+  margin-top: 5px;
+  font-size: 0.83rem;
+}
+.swap-title {
+  gap: 3px;
+}
+.swap-title h2,
+.sheet .cover-title {
+  font-size: 1.22rem;
+}
+.swap-brief {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: 100%;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  font-size: 0.95rem;
+  padding: 8px 0;
+}
+.swap-brief > span:last-child {
+  text-align: right;
+}
+.swap-options button {
+  width: 100%;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.swap-options button svg {
+  width: 16px;
+  color: var(--mute);
+}
+.swap-options > small,
+.swap-details small {
+  margin: 14px 0 5px;
+}
+.swap-details .swap-brief,
+.swap-options > .swap-brief {
+  padding: 12px 10px;
+  border-radius: 4px;
+  background: var(--soft);
+}
+.swap-details .swap-brief:last-child {
+  background: #d8f3f8;
+  color: var(--aqua-ink);
+}
+.swap-card h3 svg {
+  color: var(--red);
+}
+.swap-card + .swap-card,
+.swap-card + .notice {
+  border-top: 1px solid var(--outline);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.swap-actions {
+  margin-top: 16px;
+}
+.swap-actions button {
+  flex: 1;
+  padding-inline: 8px;
+}
+@media (hover: hover) {
+  .swap-options button:hover {
+    color: var(--deeper);
+  }
+}
+@media (max-width: 800px) {
+  .monthly-hours:has(.earned) {
+    gap: 8px;
+  }
+  .earned {
+    font-size: 0.84rem;
+  }
+  .earned b {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 420px) {
+  .swap-brief {
+    font-size: 0.84rem;
+  }
+  .swap-brief strong {
+    font-weight: 610;
+  }
+  .pay-detail .detail-row {
+    font-size: 0.86rem;
+  }
+}
+
+.notice p {
+  white-space: pre-line;
+}

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CalendarPlus, CheckCheck, ChevronRight } from "lucide-react";
+import { CalendarPlus, CheckCheck, ChevronRight, ArrowLeftRight } from "lucide-react";
 import {
   type View,
   add,
@@ -32,19 +32,24 @@ import {
   roleLabel,
   type Duty,
 } from "@/lib/full-shifts";
+import { Offer, ExchangeCard } from "./exchanges";
+import { money, payFor } from "@/lib/pay";
+import type { Mutate } from "./page";
 import { Phase, Modal, ShiftInfo, downloadCalendar, Row } from "./ui";
 import { ViewSwitch, useTableView } from "./month-sheet";
 import { Board, BranchPicker, MonthBar, monthDays, type DateProps } from "./board";
 
 const job = (s: Duty, detailed = false) => roleLabel({ mark: s.mark, switchAt: roleChange(s) }, detailed);
-type Props = DateProps & { view: View };
-export function Personal({ view, focus, setFocus }: Props) {
+type Props = DateProps & { view: View; busy: boolean; mutate: Mutate };
+export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
   const today = view.now.slice(0, 10),
     month = startOfMonth(focus);
   const layout = useTableView("staff");
   const [shared, setShared] = useState(false),
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "calendar" | "totals" | null>(null);
+  const [offering, offer] = useState(false);
+  const pay = payFor(view.people[0], view.live, month, view.now);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);
   const mine = shifts.filter((s) => startOfMonth(s.day) === month),
@@ -57,6 +62,12 @@ export function Personal({ view, focus, setFocus }: Props) {
     offset = dow(month),
     cells = days(add(month, -offset), Math.ceil((range.length + offset) / 7) * 7);
   const selected = mine.filter((s) => s.day === focus);
+  const active = typeof pop === "object" && pop ? shifts.find((s) => s.id === pop.id) : undefined;
+  const exchange = active && view.exchanges?.find((s) => s.mine.id === active.id);
+  function closeDuty() {
+    offer(false);
+    setPop(null);
+  }
   return (
     <>
       <div className="staff-overview">
@@ -86,7 +97,7 @@ export function Personal({ view, focus, setFocus }: Props) {
           type="button"
           className="monthly-hours"
           onClick={() => setPop("totals")}
-          aria-label="Мои часы за месяц"
+          aria-label={"Мои часы и заработок за месяц" + (pay ? ", " + money(pay.earned) : "")}
         >
           <span className="hours-caption">{monthTitle(focus)}</span>
           <span className="hour-numbers">
@@ -102,6 +113,17 @@ export function Personal({ view, focus, setFocus }: Props) {
               <small>Подтверждено</small>
               <strong>{duration(sum(fact))}</strong>
             </span>
+          </span>
+          <span className="earned">
+            <span>Заработано</span>
+            {pay ? (
+              <b>
+                {pay.estimate && "≈ "}
+                {money(pay.earned)}
+              </b>
+            ) : (
+              <small>Ставка не указана</small>
+            )}
           </span>
           <ChevronRight />
         </button>
@@ -243,6 +265,22 @@ export function Personal({ view, focus, setFocus }: Props) {
           </Row>
           <Row label="Подтверждено">{duration(sum(fact))}</Row>
           <Row label="На проверке">{duration(sum(waiting))}</Row>
+          {pay ? (
+            <section className="pay-detail">
+              <Row label="Ставка">{money(pay.rate)}/ч</Row>
+              <Row label="За подтверждённые часы">{money(pay.confirmed)}</Row>
+              {pay.estimate && <Row label="На проверке">≈ {money(pay.pending)}</Row>}
+              <Row label="Заработано">
+                {pay.estimate && "≈ "}
+                {money(pay.earned)}
+              </Row>
+              {pay.estimate && (
+                <small>Пока часы на проверке, для завершённых смен берём время по графику.</small>
+              )}
+            </section>
+          ) : (
+            <p className="note">Ставка за этот месяц пока не указана.</p>
+          )}
           {mine.length > 0 && (
             <div className="mini-ledger">
               <div>
@@ -286,19 +324,51 @@ export function Personal({ view, focus, setFocus }: Props) {
             Скачать .ics
           </button>
         </Modal>
+      ) : active && offering && !exchange ? (
+        <Offer give={active.id} {...{ view, busy, mutate }} close={closeDuty} back={() => offer(false)} />
+      ) : active ? (
+        <Modal title={active.full ? "Полная смена" : "Моя смена"} small onClose={closeDuty}>
+          {exchange ? (
+            <ExchangeCard
+              {...{
+                exchange,
+                busy,
+                mutate: async (change, message) => {
+                  const done = await mutate(change, message);
+                  if (done) closeDuty();
+                  return done;
+                },
+              }}
+            />
+          ) : (
+            <>
+              <ShiftInfo
+                item={active}
+                now={view.now}
+                pair={view.patterns?.[monday(active.day)]?.[active.shop]}
+              />
+              {!started(active, view.now) && !partsOf(active).some((s) => s.actual) && (
+                <button type="button" className="primary full" disabled={busy} onClick={() => offer(true)}>
+                  <ArrowLeftRight />
+                  Обменяться
+                </button>
+              )}
+              <button
+                className="secondary full"
+                onClick={() => {
+                  downloadCalendar([active]);
+                  setPop(null);
+                }}
+              >
+                <CalendarPlus />
+                Добавить в календарь
+              </button>
+            </>
+          )}
+        </Modal>
       ) : pop ? (
-        <Modal title={pop.full ? "Полная смена" : "Моя смена"} small onClose={() => setPop(null)}>
-          <ShiftInfo item={pop} now={view.now} pair={view.patterns?.[monday(pop.day)]?.[pop.shop]} />
-          <button
-            className="primary full"
-            onClick={() => {
-              downloadCalendar([pop]);
-              setPop(null);
-            }}
-          >
-            <CalendarPlus />
-            Добавить в календарь
-          </button>
+        <Modal title="Смена изменилась" small onClose={closeDuty}>
+          <p>Откройте актуальную смену в графике.</p>
         </Modal>
       ) : null}
     </>
