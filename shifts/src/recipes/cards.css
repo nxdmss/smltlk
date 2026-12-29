@@ -76,10 +76,13 @@ main.frame.library {
 }
 .library button {border-radius:0}
 .library button:focus-visible {outline:2px solid #006476;outline-offset:2px}
-.library [data-group] {--band:var(--red);--caption:var(--ink)}
-.library :is([data-group="classic"],[data-group="prep"]) {--band:var(--ink);--caption:white}
+.library [data-group] {--caption:var(--ink)}
+.library [data-group="new"] {--band:#ff5597}
+.library [data-group="classic"] {--band:var(--red)}
 .library :is([data-group="cold"],[data-group="shake"]) {--band:var(--aqua);--caption:#0a2b31}
 .library [data-group="sweet"] {--band:#ffcfb9}
+.library [data-group="tea"] {--band:#be2038;--caption:white}
+.library [data-group="prep"] {--band:var(--ink);--caption:white}
 .sheet-toolbar {
   position:sticky;top:0;z-index:4;
   background:#fff;
