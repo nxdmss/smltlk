@@ -1,80 +1,34 @@
 "use client";
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Pencil } from "lucide-react";
-import { duration, fullDay, shortDay, type View, type Person } from "@/lib/schedule";
-import { type DraftRate, money, payrollHours, payrollPreview, rateInput, rateDates } from "@/lib/pay";
+import { Fragment, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { duration, shortDay, type View, type Person } from "@/lib/schedule";
+import { money, payrollHours, payrollPreview, rateInput, rateDates } from "@/lib/pay";
 import { StaffName } from "./ui";
 import { compactHours, type TeamMember } from "@/lib/team";
-import type { Mutate } from "./page";
-
-export type RateGuard = { setDirty: (dirty: boolean) => void; canLeave: () => boolean };
 
 type Props = {
   view: View;
   month: string;
   members: TeamMember[];
   people: TeamMember[];
-  mutate: Mutate;
-  busy: boolean;
-  rates: RateGuard;
   onPerson: (p: Person) => void;
 };
 
-export function Payroll({ view, month, members, people, mutate, busy, rates, onPerson }: Props) {
-  const [edits, setEdits] = useState(new Map<string, DraftRate>());
-  const [error, setError] = useState("");
+export function Payroll({ view, month, members, people, onPerson }: Props) {
   const [detail, expand] = useState("");
-  const worked = useMemo(() => payrollHours(view, month, view.now), [view, month]);
-  const { total, rows, entries, errors } = payrollPreview(
+  const { total, rows } = useMemo(() => payrollPreview(
     members.map((m) => m.person),
-    worked,
+    payrollHours(view, month, view.now),
     month,
-    edits,
-  );
-  const dirty = entries.length > 0 || errors.length > 0;
-  const { setDirty } = rates;
-  useEffect(() => {
-    if (!dirty) return;
-    setDirty(true);
-    function warn(e: BeforeUnloadEvent) {
-      e.preventDefault();
-      e.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => {
-      setDirty(false);
-      window.removeEventListener("beforeunload", warn);
-    };
-  }, [dirty, setDirty]);
-  function edit(id: string, text: string, saved: number | undefined) {
-    setError("");
-    setEdits((prev) => {
-      const next = new Map(prev);
-      if (text === rateInput(saved)) next.delete(id);
-      else next.set(id, { text, previous: saved ?? null });
-      return next;
-    });
-  }
-  function reset() {
-    setEdits(new Map());
-    setError("");
-  }
-  async function save() {
-    if (busy || errors.length || !entries.length) return;
-    try {
-      if (await mutate({ type: "rates", month, entries }, "Ставки сохранены")) reset();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
+    new Map(),
+  ), [view, members, month]);
   const known = members.length - total.missing;
-  const firstChange = entries.map((e) => e.from ?? month).sort()[0] ?? month;
   return (
     <section className="payroll" aria-label="Зарплаты команды за месяц">
       <div className="pay-summary">
         <div>
           <span>
-            {dirty ? "Предпросмотр" : known && total.missing ? "Итого по ставкам" : "Итого за месяц"}
+            {known && total.missing ? "Итого по ставкам" : "Итого за месяц"}
           </span>
           <strong>{known ? money(total.earned) : "–"}</strong>
         </div>
@@ -89,7 +43,7 @@ export function Payroll({ view, month, members, people, mutate, busy, rates, onP
       </div>
       {total.missing > 0 && (
         <div className="pay-caption">
-          <span>{known ? "В суммы входят сотрудники со ставкой" : "Введите ставки в столбце ₽/ч"}</span>
+          <span>{known ? "В суммы входят сотрудники со ставкой" : "Ставка задаётся в карточке сотрудника"}</span>
           <b>Без ставки · {total.missing}</b>
         </div>
       )}
@@ -97,11 +51,7 @@ export function Payroll({ view, month, members, people, mutate, busy, rates, onP
         <thead>
           <tr>
             <th scope="col">Сотрудник</th>
-            <th scope="col">
-              <span>
-                Ставка, ₽/ч <Pencil aria-hidden="true" />
-              </span>
-            </th>
+            <th scope="col">Ставка, ₽/ч</th>
             <th scope="col">Часы по плану</th>
             <th scope="col">Сумма по плану</th>
             <th scope="col">Отработано</th>
@@ -109,7 +59,7 @@ export function Payroll({ view, month, members, people, mutate, busy, rates, onP
           </tr>
         </thead>
         <tbody>
-          {people.map(({ person }, index) => {
+          {people.map(({ person }) => {
             const { id, name } = person;
             const { pay, time, periods, planPay } = rows.get(id)!;
             const all = time.actual;
@@ -121,54 +71,19 @@ export function Payroll({ view, month, members, people, mutate, busy, rates, onP
                   <th scope="row">
                     <button className="profile-link" type="button"
                       aria-label={"Профиль · " + name + " · " + person.job}
-                      onClick={() => {
-                        if (dirty && !rates.canLeave()) return;
-                        if (dirty) reset();
-                        onPerson(person);
-                      }}>
+                      aria-haspopup="dialog"
+                      onClick={() => onPerson(person)}>
                       <StaffName name={name} status={person.job} />
                       <small>{duration(all)}</small>
                     </button>
                   </th>
                   <td>
-                    {periods.map(({ key, from, saved, text, issue, changed }, i) => {
-                      const suffix = periods.length > 1 ? "с " + shortDay(from) : "";
-                      const next = periods[i + 1]?.key ?? people[index + 1]?.person.id;
-                      return (
-                        <Fragment key={key}>
-                          {suffix && <span className="rate-start">{suffix}</span>}
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            maxLength={10}
-                            id={"rate-" + key}
-                            enterKeyHint={next ? "next" : "done"}
-                            autoComplete="off"
-                            disabled={busy}
-                            aria-label={("Ставка, ₽/ч · " + name + " " + suffix).trim()}
-                            aria-invalid={!!issue}
-                            data-changed={changed}
-                            value={text}
-                            placeholder="–"
-                            onChange={(e) => edit(key, e.target.value, saved)}
-                            onFocus={(e) => e.target.select()}
-                            onBlur={() => {
-                              if (!issue && !changed && text !== rateInput(saved))
-                                edit(key, rateInput(saved), saved);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape") edit(key, rateInput(saved), saved);
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                if (issue) return;
-                                if (next) document.getElementById("rate-" + next)?.focus();
-                                else e.currentTarget.blur();
-                              }
-                            }}
-                          />
-                        </Fragment>
-                      );
-                    })}
+                    {periods.map(({ key, from, rate }) => (
+                      <span className="pay-rate" key={key}>
+                        {periods.length > 1 && <span className="rate-start">с {shortDay(from)}</span>}
+                        {rateInput(rate) || "–"}
+                      </span>
+                    ))}
                   </td>
                   <td>{time.plan ? compactHours(time.plan) : "–"}</td>
                   <td>{planPay !== null ? money(planPay) : "–"}</td>
@@ -210,7 +125,7 @@ export function Payroll({ view, month, members, people, mutate, busy, rates, onP
                             <strong>{money(pay.earned)}</strong>
                           </>
                         ) : (
-                          <small>Укажите ставку за час для расчёта.</small>
+                          <small>Ставка не указана. Нажмите на имя сотрудника, чтобы её задать.</small>
                         )}
                       </div>
                     </td>
@@ -221,27 +136,6 @@ export function Payroll({ view, month, members, people, mutate, busy, rates, onP
           })}
         </tbody>
       </table>
-      {dirty && (
-        <div className="save-rates">
-          {(errors.length > 0 || error) && <p role="alert">{errors[0] || error}</p>}
-          <div>
-            <span>
-              С {fullDay(firstChange)} {firstChange.slice(0, 4)}
-            </span>
-            <button type="button" disabled={busy} onClick={reset}>
-              Отменить
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => void save()}
-              disabled={busy || !!errors.length}
-            >
-              <Check aria-hidden="true" /> Сохранить{entries.length > 1 ? " · " + entries.length : ""}
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

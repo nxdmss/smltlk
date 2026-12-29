@@ -9,7 +9,7 @@ import {
   cleanPattern,
   replacements,
 } from "./weekly";
-import type { Change, Data, Hours, Person, Shift, View } from "./schedule";
+import type { Change, Data, Hours, Person, ProfileRate, Shift, View } from "./schedule";
 import {
   monday,
   startOfMonth,
@@ -154,7 +154,7 @@ function changeRates(d: Data, { month, entries }: Extract<Change, { type: "rates
   for (const [person, rates] of modified) person.rates = rates;
 }
 
-function staffChange(d: Data, form: Person, rate?: { month: string; amount: number }) {
+function staffChange(d: Data, form: Person, rate?: ProfileRate) {
   check(
     typeof form.name === "string" && typeof form.email === "string",
     "Проверьте поля профиля.",
@@ -181,8 +181,13 @@ function staffChange(d: Data, form: Person, rate?: { month: string; amount: numb
   if (previous?.rates) person.rates = { ...previous.rates };
   if (rate !== undefined) {
     check(rate && typeof rate === "object", "Проверьте ставку за час.");
-    checkRate(rate.month, rate.amount);
-    person.rates = { ...effectiveRates(person), [rate.month]: rate.amount };
+    if ("entries" in rate) {
+      // Older months can contain several periods. The card can only edit this person's rates.
+      changeRates({ ...d, people: [person] }, { type: "rates", month: rate.month, entries: rate.entries });
+    } else {
+      checkRate(rate.month, rate.amount);
+      person.rates = { ...effectiveRates(person), [rate.month]: rate.amount };
+    }
   }
   if (!form.id) {
     check(d.people.length < 100, "До 100 сотрудников в команде.");

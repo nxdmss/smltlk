@@ -31,7 +31,8 @@ import {
   duration,
 } from "@/lib/schedule";
 import { canStaff, assignmentError, sameAssignment, skillNames } from "@/lib/skills";
-import { readRate, hourlyRate, rateInput } from "@/lib/pay";
+import { type DraftRate, payrollPreview, rateDates } from "@/lib/pay";
+import { getStaffCode } from "./api";
 import { hoursFor, sameHours } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
 
@@ -339,13 +340,30 @@ export function Profile({ p, month, save, busy, error, setDirty }: FormProps & {
   month: string;
   setDirty: (changed: boolean) => void;
 }) {
-  const previous = hourlyRate(p, month);
-  const [field, setField] = useState(rateInput(previous));
-  const value = readRate(field);
-  const invalid = (field !== "" || previous !== undefined) && !value;
+  const [edits, setEdits] = useState(new Map<string, DraftRate>());
+  const { rows, entries, errors } = payrollPreview([p], new Map(), month, edits);
+  const { periods } = rows.get(p.id)!;
   const [person, set] = useState({ ...p });
+  const [savedCode, setSavedCode] = useState<string | null | undefined>(p.hasPin ? undefined : null);
+  const [codeError, setCodeError] = useState(false);
+  const [typed, setTyped] = useState<string>();
+  useEffect(() => {
+    if (!p.hasPin) return;
+    let active = true;
+    getStaffCode(p.id).then(
+      ({ code }) => { if (active) setSavedCode(code); },
+      () => { if (active) setCodeError(true); },
+    );
+    return () => { active = false; };
+  }, [p.id, p.hasPin]);
+  const code = typed ?? savedCode ?? "";
+  const codeChanged = code !== (savedCode ?? "");
+  const invalid = ((!p.id || codeChanged) && code.length !== 3) || !!errors.length;
+  const placeholder = codeError ? "Нет связи"
+    : savedCode === undefined ? "Загрузка…"
+    : p.hasPin ? "Задан ранее" : "Три цифры";
   const changed = person.name.trim() !== p.name || person.skill !== p.skill ||
-    !!person.code || field !== rateInput(previous);
+    codeChanged || !!entries.length || !!errors.length;
   useEffect(() => setDirty(changed), [changed, setDirty]);
   return (
     <form
@@ -353,8 +371,12 @@ export function Profile({ p, month, save, busy, error, setDirty }: FormProps & {
       onSubmit={(e) => {
         e.preventDefault();
         if (invalid || (!person.id && !person.skill) || !changed) return;
-        const rate = value && value !== previous ? { month, amount: value } : undefined;
-        void save({ type: "person", person, rate }, "Сотрудник сохранён");
+        const rate = !entries.length ? undefined :
+          periods.length === 1 ? { month, amount: entries[0].amount } : { month, entries };
+        void save(
+          { type: "person", person: { ...person, code: codeChanged ? code : "" }, rate },
+          "Сотрудник сохранён",
+        );
       }}
     >
       <label className="profile-name">
@@ -384,37 +406,53 @@ export function Profile({ p, month, save, busy, error, setDirty }: FormProps & {
           ))}
         </div>
       </div>
-      <label className="profile-rate">
-        Ставка, ₽/ч
-        <input
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          maxLength={10}
-          placeholder="Не указана"
-          value={field}
-          onChange={(e) => setField(e.target.value)}
-        />
-        {value && value !== previous ? (
-          <small>С {fullDay(month)} {month.slice(0, 4)}</small>
-        ) : null}
-      </label>
+      <div className="profile-rate">
+        {periods.map(({ key, saved, text, from, last, issue, changed }) => (
+          <label key={key}>
+            {periods.length > 1 ? rateDates({ from, last }) + " · ₽/ч" : "Ставка, ₽/ч"}
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={10}
+              placeholder="Не указана"
+              value={text}
+              aria-invalid={!!issue}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setEdits(new Map(edits).set(key, {
+                text: e.target.value, previous: saved ?? null,
+              }))}
+            />
+            {periods.length === 1 && changed && !issue && (
+              <small>С {fullDay(month)} {month.slice(0, 4)}</small>
+            )}
+          </label>
+        ))}
+      </div>
       <label className="profile-code">
-        {p.hasPin ? "Новый код" : "Код сотрудника"}
+        Код входа
         <input
-          required={!p.id}
-          type="password"
-          autoComplete="new-password"
+          required={!p.id || !!savedCode}
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
           pattern="[0-9]{3}"
           inputMode="numeric"
-          placeholder={p.hasPin ? "Без изменений" : "Три цифры"}
-          value={person.code}
+          disabled={savedCode === undefined || busy}
+          placeholder={placeholder}
+          value={code}
           maxLength={3}
-          onChange={(e) => set({ ...person, code: e.target.value.replace(/[^0-9]/g, "") })}
+          onFocus={(e) => e.currentTarget.select()}
+          onBlur={() => { if (!code && savedCode) setTyped(undefined); }}
+          onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, ""))}
         />
-        {p.id && !p.hasPin && !person.code && <small>Вход отключён</small>}
+        {p.id && !p.hasPin && !code && <small>Вход отключён</small>}
       </label>
-      <Message error={invalid ? "Укажите положительную ставку, до двух знаков после запятой." : error} />
+      {p.hasPin && savedCode === null && !code && (
+        <small className="code-note">Введите прежний код один раз или задайте новый.</small>
+      )}
+      <Message error={periods.find((period) => period.issue)?.issue || errors[0] || error ||
+        (codeError ? "Код не загрузился. Откройте карточку ещё раз." : "")} />
       {(!p.id || changed) && (
         <button className="primary" disabled={busy || invalid || !changed || (!person.id && !person.skill)}>
           Сохранить

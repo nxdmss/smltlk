@@ -1,6 +1,8 @@
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import {
+  createCipheriv,
+  createDecipheriv,
   createHash,
   createHmac,
   randomBytes,
@@ -53,10 +55,9 @@ const duplicate = "Код уже занят. Выберите другой.";
 export const sessionSeconds = 400 * 24 * 60 * 60;
 const sessionLifetime = sessionSeconds * 1000;
 
-// Optional lookup accelerator. Existing accounts keep their salted verifiers.
-// The index can be recreated on sign-in after restoring a database on another PC.
-function indexKey(dir) {
-  const name = join(dir, "login-index.key");
+// Keys live in the installation's data volume, outside SQLite snapshots.
+function localKey(dir, filename) {
+  const name = join(dir, filename);
   if (!existsSync(name)) {
     try {
       writeFileSync(name, randomBytes(32), { flag: "wx", mode: 0o600 });
@@ -65,7 +66,7 @@ function indexKey(dir) {
     }
   }
   const key = readFileSync(name);
-  if (key.length !== 32) throw new Error("Повреждён файл login-index.key.");
+  if (key.length !== 32) throw new Error("Повреждён файл " + filename + ".");
   return key;
 }
 // Only the fingerprint of a single, private release is shipped with the code.
@@ -80,7 +81,8 @@ export function store(
   base = resolve(base);
   backupDir = resolve(backupDir);
   mkdirSync(base, { recursive: true, mode: 0o700 });
-  const key = indexKey(base);
+  const key = localKey(base, "login-index.key");
+  const staffKey = localKey(base, "staff-codes.key");
   const keyId = digest(key);
   const lookup = (pin) => createHmac("sha256", key).update(pin).digest("hex");
   const db = new DatabaseSync(join(base, fileName));
@@ -98,6 +100,10 @@ export function store(
     CREATE TABLE IF NOT EXISTS login_index (
       uid TEXT PRIMARY KEY REFERENCES accounts(uid) ON DELETE CASCADE,
       key_id TEXT NOT NULL, salt TEXT NOT NULL, tag TEXT NOT NULL, UNIQUE(key_id,tag)
+    );
+    CREATE TABLE IF NOT EXISTS staff_codes (
+      uid TEXT PRIMARY KEY REFERENCES accounts(uid) ON DELETE CASCADE CHECK(uid <> 'manager'),
+      sealed BLOB NOT NULL
     );
     CREATE TABLE IF NOT EXISTS pin_sessions (
       hash TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES accounts(uid) ON DELETE CASCADE,
@@ -133,16 +139,46 @@ export function store(
       tag,
     );
   }
+  // Only store codes explicitly issued by an operator. Authentication continues
+  // to use the salted verifier, including for accounts created before this table.
+  function storeStaffCode(uid, salt, code) {
+    if (uid === "manager") return;
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", staffKey, iv);
+    cipher.setAAD(Buffer.from(JSON.stringify([uid, salt])));
+    const sealed = Buffer.concat([iv, cipher.update(code, "utf8"), cipher.final(), cipher.getAuthTag()]);
+    run(
+      "INSERT INTO staff_codes(uid,sealed) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET sealed=excluded.sealed",
+      uid, sealed,
+    );
+  }
+  function readStaffCode(uid) {
+    const row = first(
+      "SELECT a.salt, c.sealed FROM accounts a JOIN staff_codes c ON c.uid=a.uid WHERE a.uid=?",
+      uid,
+    );
+    if (!row || row.sealed.length !== 31) return null;
+    const { sealed, salt } = row;
+    const decipher = createDecipheriv("aes-256-gcm", staffKey, sealed.subarray(0, 12));
+    decipher.setAAD(Buffer.from(JSON.stringify([uid, salt])));
+    decipher.setAuthTag(sealed.subarray(-16));
+    try {
+      return Buffer.concat([decipher.update(sealed.subarray(12, -16)), decipher.final()]).toString("utf8");
+    } catch {
+      // Older versions may have changed the PIN, or the backup came from another PC.
+      return null;
+    }
+  }
   // Old rows get indexed lazily, using only the PIN supplied by their owner.
   // Never pick a role by order when two legacy credentials happen to match.
-  function matches(pin, except = "") {
+  function matches(pin) {
     const tag = lookup(pin);
     const candidates = db
       .prepare(
         "SELECT a.* FROM accounts a LEFT JOIN login_index i ON i.uid=a.uid " +
-          "WHERE a.uid<>? AND (i.uid IS NULL OR i.key_id<>? OR i.salt<>a.salt OR i.tag=?)",
+          "WHERE i.uid IS NULL OR i.key_id<>? OR i.salt<>a.salt OR i.tag=?",
       )
-      .all(except, keyId, tag);
+      .all(keyId, tag);
     return candidates.filter((row) =>
       timingSafeEqual(
         row.verifier,
@@ -150,9 +186,14 @@ export function store(
       ),
     );
   }
-  function setPin(uid, pin) {
+  function setPin(uid, pin, preserveSame = false) {
     requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
-    if (matches(pin, uid).length) throw new Invalid(duplicate);
+    const found = matches(pin);
+    if (found.some((row) => row.uid !== uid)) throw new Invalid(duplicate);
+    if (preserveSame && found.length) {
+      storeStaffCode(uid, found[0].salt, pin);
+      return;
+    }
     const salt = randomToken();
     const verifier = pbkdf2Sync(pin, salt, 600000, 32, "sha256");
     revoke(uid);
@@ -163,6 +204,7 @@ export function store(
       verifier,
     );
     remember(uid, salt, lookup(pin));
+    storeStaffCode(uid, salt, pin);
   }
   function init({ data, source }, admin, own) {
     return tx(() => {
@@ -226,6 +268,7 @@ export function store(
           409,
           "У сотрудника уже есть другой код. Измените его в профиле.",
         );
+        storeStaffCode(person.id, owners[0].salt, pin);
         return person.name;
       }
       if (!person) {
@@ -352,6 +395,14 @@ export function store(
       if (path === "view") return view(row, uid);
       const d = JSON.parse(row.content);
       requireValue(manager || countByOwner(d, uid), 403, invalid);
+      if (path === "staff-code") {
+        requireValue(manager, 403, "Только для администратора.");
+        requireValue(
+          typeof body.id === "string" && body.id !== "manager" && countByOwner(d, body.id),
+          404, "Сотрудник не найден.",
+        );
+        return { code: readStaffCode(body.id) };
+      }
       if (path === "recipes") {
         const book = first("SELECT content FROM recipe_book WHERE id=1");
         requireValue(book, 503, "Техкарты загружаются. Попробуйте ещё раз через минуту.");
@@ -414,7 +465,7 @@ export function store(
           ? accountIds()
           : undefined,
       );
-      if (reset) setPin(change.person.id || d.people.at(-1).id, reset);
+      if (reset) setPin(change.person.id || d.people.at(-1).id, reset, true);
       const content = JSON.stringify(d);
       if (change.type === "seen" && content === row.content)
         return view(row, uid);
@@ -429,7 +480,7 @@ export function store(
       );
       return view({ content, version: row.version + 1 }, uid);
     };
-    return ["view", "options", "recipes"].includes(path) ? op() : tx(op);
+    return ["view", "options", "recipes", "staff-code"].includes(path) ? op() : tx(op);
   }
   function backup({ daily = false } = {}) {
     mkdirSync(backupDir, { recursive: true, mode: 0o700 });
@@ -469,6 +520,9 @@ export function store(
       );
       const saved = copy.prepare("SELECT * FROM roster WHERE id=1").get();
       const accounts = copy.prepare("SELECT * FROM accounts").all();
+      const codes = copy.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='staff_codes'").get()
+        ? copy.prepare("SELECT uid,sealed FROM staff_codes WHERE uid <> 'manager'").all()
+        : [];
       const book = copy.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recipe_book'").get()
         ? copy.prepare("SELECT content FROM recipe_book WHERE id=1").get()
         : null;
@@ -493,6 +547,8 @@ export function store(
         );
         for (const a of accounts)
           run("INSERT INTO accounts VALUES (?,?,?)", a.uid, a.salt, a.verifier);
+        for (const c of codes)
+          run("INSERT INTO staff_codes(uid,sealed) VALUES(?,?)", c.uid, c.sealed);
       });
     } finally {
       copy.close();

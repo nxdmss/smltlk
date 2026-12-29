@@ -38,7 +38,6 @@ import { patternChanges } from "@/lib/weekly";
 import { Arrows, Modal, Message } from "./ui";
 import { Edit, type Save } from "./shift-forms";
 import { Team } from "./team";
-import type { RateGuard } from "./payroll";
 import { Assignee, WeekTime, WeekJump } from "./week-tools";
 import { MonthBar } from "./board";
 import { MonthSheet, ViewSwitch, useTableView } from "./month-sheet";
@@ -53,7 +52,6 @@ type Props = {
   mutate: Mutate;
   busy: boolean;
   team: boolean;
-  rates: RateGuard;
 };
 type Popup =
   | { type: "full"; s: Duty; parts: [Shift, Shift] }
@@ -63,7 +61,7 @@ type Popup =
   | { type: "publishMonth" }
   | { type: "publish" | "discard" | "copy" | "menu" | "jump" };
 
-export function Management({ view, focus, setFocus, mutate, busy, team, rates }: Props) {
+export function Management({ view, focus, setFocus, mutate, busy, team }: Props) {
   const layout = useTableView("admin");
   const [tileShop, tilePoint] = useState(0);
   const [sheetShop, sheetPoint] = useState(-1);
@@ -202,7 +200,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
     <div className="desk">
       {team ? (
         <Team
-          {...{ view, focus, setFocus, mutate, busy, rates }}
+          {...{ view, focus, setFocus, mutate, busy }}
           editingShift={!!pop}
           onShift={choose}
         />

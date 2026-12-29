@@ -42,8 +42,7 @@
 .pay-summary > div:first-child strong {
   font-weight: 770;
 }
-.pay-caption,
-.save-rates > div {
+.pay-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -97,17 +96,8 @@
   padding-right: calc(var(--edge) + 22px);
 }
 .pay-table thead th:nth-child(2) {
-  width: 134px;
-}
-.pay-table thead th:nth-child(2) span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.pay-table th svg {
-  width: 13px;
-  height: 13px;
+  width: 115px;
+  text-align: center;
 }
 .pay-row th {
   font-weight: 560;
@@ -128,33 +118,10 @@
   padding-block: 5px;
   text-align: center;
 }
-.pay-row input[type="text"] {
-  width: 100%;
-  max-width: 110px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  font-weight: 580;
-  padding: 0 5px;
-  font-size: 1rem;
-  height: 36px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  scroll-margin-block: 85px 145px;
-}
-.pay-row input[type="text"]:focus {
-  outline: 2px solid var(--red);
-  outline-offset: 0;
-  background: white;
-}
-.pay-row input[data-changed="true"] {
-  background: var(--peach);
-  border-color: #fac8b3;
-}
-.pay-row input[aria-invalid="true"] {
-  border-color: #bb2011;
-  color: #ac231a;
-  background: #ffe5e1;
+.pay-rate {
+  display: block;
+  font-weight: 560;
+  overflow-wrap: anywhere;
 }
 .pay-row td:nth-child(3),
 .pay-row td:nth-child(4) {
@@ -209,45 +176,12 @@
 .pay-math small {
   grid-column: 1/-1;
 }
-.save-rates {
-  position: sticky;
-  z-index: 2;
-  bottom: 0;
-  width: 100%;
-  border-top: 1px solid #d6d8d5;
-  padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
-  background: white;
-}
-.save-rates > div {
-  gap: 20px;
-}
-.save-rates > div > span {
-  margin-right: auto;
-  font-size: 0.905rem;
-  color: var(--mute);
-}
-.save-rates button {
-  min-height: 42px;
-  font-size: 0.92rem;
-  font-weight: 540;
-}
-.save-rates button svg {
-  width: 17px;
-}
-.save-rates p {
-  color: #b92b05;
-  font-size: 0.88rem;
-  margin: 0 0 8px;
-}
 @media (hover: hover) {
   .pay-row:hover {
     background: #fafaf8;
   }
   .pay-row button:hover {
     color: var(--deeper);
-  }
-  .pay-row input[type="text"]:hover {
-    border-color: #a1a39e;
   }
 }
 @media (max-width: 940px) {
@@ -350,9 +284,6 @@
   .pay-table thead th:nth-child(2) {
     width: 27%;
   }
-  .pay-table thead th:nth-child(2) svg {
-    display: none;
-  }
   .pay-table thead th:nth-child(5),
   .pay-row td:nth-child(5) {
     width: 0;
@@ -376,28 +307,8 @@
   .pay-row button svg {
     width: 12px;
   }
-  .pay-row input[type="text"] {
-    max-width: 100%;
-    padding-inline: 2px;
-  }
   .pay-math td > div {
     font-size: 0.81rem;
-  }
-  .save-rates > div {
-    gap: 9px;
-  }
-  .save-rates > div > span {
-    font-size: 0.8rem;
-    max-width: 36%;
-  }
-  .save-rates button {
-    font-size: 0.85rem;
-  }
-  .save-rates .primary {
-    padding-inline: 13px;
-  }
-  .save-rates button svg {
-    display: none;
   }
 }
 @media (max-width: 365px) {
@@ -409,9 +320,6 @@
   }
   .pay-row button {
     font-size: 0.79rem;
-  }
-  .save-rates .primary {
-    padding-inline: 9px;
   }
   .pay-summary > div:first-child strong {
     font-size: 1.19rem;

@@ -5,7 +5,7 @@ import { startOfMonth, type View } from "@/lib/schedule";
 import { type Duty } from "@/lib/full-shifts";
 import { teamMonth, visibleTeam } from "@/lib/team";
 import { MonthBar, type DateProps } from "./board";
-import { Payroll, type RateGuard } from "./payroll";
+import { Payroll } from "./payroll";
 import type { Mutate } from "./page";
 import { StaffName } from "./ui";
 import { MemberDialog } from "./member-dialog";
@@ -14,12 +14,11 @@ type Props = DateProps & {
   view: View;
   mutate: Mutate;
   busy: boolean;
-  rates: RateGuard;
   editingShift: boolean;
   onShift: (s: Duty) => void;
 };
 
-export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutate, rates }: Props) {
+export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutate }: Props) {
   const [payroll, showPayroll] = useState(false);
   const [query, setQuery] = useState("");
   const [pendingOnly, setPending] = useState(false);
@@ -43,14 +42,12 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
         {payroll && (
           <MonthBar
             focus={startOfMonth(today) === month ? today : focus}
-            setFocus={(d) => { if (rates.canLeave()) setFocus(d); }}
+            setFocus={setFocus}
             today={today}
           />
         )}
         <div className="crew-tabs view-switch" role="group" aria-label="Раздел команды">
-          <button type="button" aria-pressed={!payroll} onClick={() => {
-            if (payroll && rates.canLeave()) showPayroll(false);
-          }}>
+          <button type="button" aria-pressed={!payroll} onClick={() => showPayroll(false)}>
             Сотрудники
           </button>
           <button type="button" aria-pressed={payroll} onClick={() => showPayroll(true)}>
@@ -92,8 +89,7 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
         </button>
       )}
       {payroll ? (
-        <Payroll key={month} {...{ view, month, people, members, mutate, busy, rates }}
-          onPerson={(p) => select(p.id)} />
+        <Payroll key={month} {...{ view, month, people, members }} onPerson={(p) => select(p.id)} />
       ) : (
         <section className="crew-grid" aria-label="Сотрудники">
           {people.map(({ person }) => (

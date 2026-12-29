@@ -199,6 +199,17 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
     /^st-shifts-local=.+; Path=\/api; HttpOnly; SameSite=Lax; Max-Age=34560000$/,
   );
   const owner = { cookie: cookie(main) };
+  const staffCard = (auth, id) => http("/api/staff-code", { id }, auth);
+  assert.equal((await staffCard({}, "p0")).status, 401);
+  assert.equal((await staffCard(owner, "manager")).status, 404);
+  assert.equal((await staffCard(owner, "missing")).status, 404);
+  assert.equal((await staffCard(owner, ["p0", "p1"])).status, 404);
+  assert.equal((await http("/api/staff-code")).status, 404);
+  const card = await staffCard(owner, "p0");
+  assert.equal(card.status, 200);
+  assert.deepEqual(card.body, { code: staffCode });
+  assert.match(card.headers["cache-control"], /no-store/);
+  assert.ok(main.body.view.people.every((p) => p.code === ""));
   assert.equal((await http("/api/recipes", {}, owner)).status, 503);
   assert.equal((await http("/api/resume", {}, owner)).body.admin, true);
   assert.equal((await http("/api/resume", {})).body, null);
@@ -217,6 +228,9 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
   assert.equal(other.body.view.profile, "p0");
   assert.equal(other.body.view.people[0].name, "Бариста1");
   assert.equal(other.body.view.admin, false);
+  assert.equal((await staffCard({ ...mobile, cookie: cookie(other) }, "p0")).status, 403);
+  assert.equal((await staffCard({ ...mobile, cookie: cookie(other) }, "p1")).status, 403);
+  assert.equal(other.body.view.people[0].code, "");
   assert.equal((await http("/api/recipes", {}, { ...mobile, cookie: cookie(other) })).status, 503);
   assert.equal(
     (await http("/api/login", { pin: localCode }, mobile)).body.view.admin,
@@ -235,12 +249,14 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
     (p) => p.id !== "p0" && !p.archived,
   );
   assert.equal(person.hasPin, false);
+  assert.deepEqual((await staffCard(owner, person.id)).body, { code: null });
   const modify = {
     change: { type: "person", person: { ...person, code: "094" } },
     version: main.body.view.version,
   };
   const updated = await http("/api/change", modify, owner);
   assert.equal(updated.status, 200);
+  assert.deepEqual((await staffCard(owner, person.id)).body, { code: "094" });
   assert.equal(
     updated.body.people.find((p) => p.id === person.id).hasPin,
     true,
@@ -741,4 +757,89 @@ test("Only admins grant station access. Editing a legacy profile preserves PINs,
   assert.equal(get(sender).board[1].status, "Кассир");
   assert.doesNotMatch(JSON.stringify(get(sender)), /23550|стажёр|priorName/);
   assert.deepEqual(get(manager).live, seed.data.live);
+});
+
+test("Reconfirming a legacy staff code keeps sessions, rates and shifts. Only changing the code revokes access", (t) => {
+  const dir = root();
+  const seed = structuredClone(base);
+  seed.data.people[0].rates = { "2026-12-01": 19300 };
+  seed.data.people[3].archived = true;
+  let db = store(dir);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  db.init(seed, localCode, staffCode);
+  const auth = (pin) => ({ session: db.login({ pin }, PUBLIC).session, origin: PUBLIC });
+  const staff = auth(staffCode);
+  const manager = auth(localCode);
+  db.close();
+  const legacy = new DatabaseSync(join(dir, "smalltalk.sqlite"));
+  legacy.exec("DROP TABLE staff_codes");
+  legacy.close();
+  db = store(dir);
+  const card = (id = "p0") => db.perform(manager, "staff-code", { id }).code;
+  const get = (user) => db.perform(user, "view", {});
+  const update = (code, name = "Тест") => db.perform(manager, "change", {
+    version: db.read().version,
+    change: { type: "person", person: { ...get(manager).people[0], code, name } },
+  });
+  assert.equal(card(), null);
+  assert.throws(() => card("p3"), (err) => err.status === 404);
+  assert.equal(get(staff).profile, "p0");
+  update(staffCode);
+  assert.equal(card(), staffCode);
+  assert.equal(get(staff).profile, "p0");
+  update("", "Борис");
+  assert.equal(card(), staffCode);
+  assert.equal(get(staff).people[0].name, "Борис");
+  assert.throws(() => update(localCode), /занят/);
+  assert.equal(card(), staffCode);
+  assert.equal(get(staff).profile, "p0");
+  update("002", "Борис");
+  assert.equal(card(), "002");
+  assert.throws(() => get(staff), (err) => err.status === 401);
+  assert.throws(() => auth(staffCode), /Неверный код/);
+  const active = get(auth("002"));
+  assert.equal(active.people[0].code, "");
+  assert.deepEqual(active.people[0].rates, seed.data.people[0].rates);
+  assert.deepEqual(active.live, seed.data.live);
+  assert.equal(JSON.parse(db.read().content).people[0].code, "");
+});
+
+test("Staff code display survives local restores and never reveals another account's code", (t) => {
+  const dir = root(), baseDir = join(dir, "db"), copies = join(dir, "copies");
+  let db = store(baseDir, copies);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const card = (id) => {
+    const { session } = db.login({ pin: localCode }, LOCAL);
+    return db.perform({ session, origin: LOCAL }, "staff-code", { id }).code;
+  };
+  db.init(base, localCode, staffCode);
+  db.enroll(base.data.people[1].name, "049");
+  const file = join(copies, db.backup());
+  db.reset("p0", "127");
+  assert.equal(card("p0"), "127");
+  db.restore(file);
+  assert.equal(card("p0"), staffCode);
+  assert.equal(card("p1"), "049");
+  db.close();
+  const sql = new DatabaseSync(join(baseDir, "smalltalk.sqlite"));
+  assert.equal(sql.prepare("SELECT count(*) n FROM staff_codes WHERE uid='manager'").get().n, 0);
+  sql.exec("UPDATE staff_codes SET sealed=(SELECT sealed FROM staff_codes WHERE uid='p1') WHERE uid='p0'");
+  sql.close();
+  db = store(baseDir, copies);
+  assert.equal(card("p0"), null);
+  assert.equal(card("p1"), "049");
+  assert.equal(db.login({ pin: staffCode }, PUBLIC).view.profile, "p0");
+  db.close();
+  db = store(join(dir, "other"), copies);
+  db.restore(file);
+  assert.equal(card("p0"), null);
+  assert.equal(db.login({ pin: staffCode }, PUBLIC).view.profile, "p0");
+  db.enroll(base.data.people[0].name, staffCode);
+  assert.equal(card("p0"), staffCode);
 });

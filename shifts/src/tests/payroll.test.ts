@@ -237,6 +237,25 @@ test("Legacy changes are priced by day within a single month and edited atomical
   assert.deepEqual(employeeMonth(p, d, month, after).pay, preview.rows.get(p.id)?.pay);
 });
 
+test("A staff card edits only its own dated rates and rejects stale or cross-profile changes", () => {
+  const d = roster();
+  d.people[0].rates![week] = 24000;
+  const original = structuredClone(d);
+  const person = { ...d.people[0], name: "Ольга" };
+  const update = (entries: RateUpdate[]) =>
+    applyChange(d, { type: "person", person, rate: { month, entries } }, "", true, now);
+  const second = { id: person.id, from: week, previous: 24000, amount: 26500 };
+  assert.throws(() => update([edits[0], { ...second, previous: 17000 }]));
+  assert.throws(() => update([edits[0], edits[1]]));
+  assert.deepEqual(d, original);
+  update([edits[0], second]);
+  assert.equal(d.people[0].name, "Ольга");
+  assert.equal(hourlyRate(d.people[0], month), 20000);
+  assert.equal(hourlyRate(d.people[0], week), 26500);
+  assert.deepEqual(d.people[1], original.people[1]);
+  assert.deepEqual(d.live, original.live);
+});
+
 test("Leap day counts and rounding happens once per employee per month", () => {
   const d = roster(),
     p = d.people[0],

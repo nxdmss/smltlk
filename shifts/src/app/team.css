@@ -290,6 +290,26 @@ dialog:has(.member-overview) {
   padding-inline: 9px;
   font-weight: 500;
 }
+.profile-form .profile-code input {
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+  letter-spacing: 0.1em;
+}
+.profile-code input::placeholder {
+  font-weight: 450;
+  letter-spacing: normal;
+}
+.profile-rate {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.profile-form .code-note {
+  color: var(--mute);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  margin: -4px 0 0;
+}
 .member-overview .skill-switch button {
   padding: 11px 9px;
 }

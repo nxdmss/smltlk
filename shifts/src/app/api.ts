@@ -104,3 +104,6 @@ export const transferChoices = (give: string, version: number) =>
   post<StaffLabel[]>("options", { give, version, mode: "recipients" });
 
 export const getRecipes = () => post<RecipeBook>("recipes", {});
+
+// Keep individual staff codes out of the roster and background refreshes.
+export const getStaffCode = (id: string) => post<{ code: string | null }>("staff-code", { id });

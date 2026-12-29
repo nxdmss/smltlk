@@ -146,11 +146,6 @@ export default function App() {
     [toast, setToast] = useState(""),
     [offline, setOffline] = useState(false);
   const [team, setTeam] = useState(false);
-  const [editingRates, setEditingRates] = useState(false);
-  const rates = {
-    setDirty: setEditingRates,
-    canLeave: () => !editingRates || (!busy && window.confirm("Выйти без сохранения ставок?")),
-  };
   const [starting, setStarting] = useState(true);
   const active = useRef(false),
     seq = useRef(0),
@@ -169,7 +164,6 @@ export default function App() {
     setBusy(false);
     setToast("");
     setNotices(false);
-    setEditingRates(false);
     setTeam(false);
     setError(message);
     setOffline(false);
@@ -229,7 +223,6 @@ export default function App() {
     };
   }, [starting, offline, restore]);
   async function exitAccount() {
-    if (!rates.canLeave()) return;
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     lock();
     const id = seq.current;
@@ -308,15 +301,15 @@ export default function App() {
       }
     }
   };
-  // Follow today after midnight unless the user is browsing history or editing rates.
+  // Follow today after midnight unless the user is browsing history.
   const today = view?.now.slice(0, 10);
   const lastDay = useRef<string | undefined>(undefined);
   useEffect(() => {
     const previous = lastDay.current;
     lastDay.current = today;
-    if (previous && today && today !== previous && !editingRates)
+    if (previous && today && today !== previous)
       setFocus((date) => (date === previous ? today : date));
-  }, [today, editingRates]);
+  }, [today]);
   const signedIn = !!view;
   useEffect(() => {
     if (!signedIn) return;
@@ -397,7 +390,6 @@ export default function App() {
         team={team}
         busy={busy}
         select={(toTeam, today) => {
-          if (team !== toTeam && !rates.canLeave()) return false;
           setTeam(toTeam);
           if (today) setFocus(view.now.slice(0, 10));
           return true;
@@ -439,7 +431,7 @@ export default function App() {
           </div>
         )}
         {view.admin ? (
-          <Management {...{ view, focus, setFocus, mutate, busy, team, rates }} />
+          <Management {...{ view, focus, setFocus, mutate, busy, team }} />
         ) : (
           <Personal {...{ view, focus, setFocus, mutate, busy }} />
         )}
