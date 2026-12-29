@@ -15,3 +15,5 @@ web/app.css
 *.bak
 *.db*
 *.pem
+deploy/windows/domain.txt
+deploy/windows/Build.Dockerfile
