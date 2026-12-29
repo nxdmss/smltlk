@@ -33,6 +33,7 @@ import {
   type Duty,
 } from "@/lib/full-shifts";
 import { Phase, Modal, ShiftInfo, downloadCalendar, Row } from "./ui";
+import { ViewSwitch, useTableView } from "./month-sheet";
 import { Board, BranchPicker, MonthBar, monthDays, type DateProps } from "./board";
 
 const job = (s: Duty, detailed = false) => roleLabel({ mark: s.mark, switchAt: roleChange(s) }, detailed);
@@ -40,6 +41,7 @@ type Props = DateProps & { view: View };
 export function Personal({ view, focus, setFocus }: Props) {
   const today = view.now.slice(0, 10),
     month = startOfMonth(focus);
+  const layout = useTableView("staff");
   const [shared, setShared] = useState(false),
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "calendar" | "totals" | null>(null);
@@ -136,11 +138,16 @@ export function Personal({ view, focus, setFocus }: Props) {
               Общий график
             </button>
           </div>
-          {shared && <BranchPicker value={filter} choose={setFilter} />}
+          {shared && (
+            <div className="staff-layout">
+              <BranchPicker value={filter} choose={setFilter} />
+              <ViewSwitch {...layout} />
+            </div>
+          )}
         </div>
       </div>
       {shared ? (
-        <Board {...{ view, focus, setFocus, filter }} />
+        <Board table={layout.table} {...{ view, focus, setFocus, filter }} />
       ) : (
         <>
           <div className="own-month">

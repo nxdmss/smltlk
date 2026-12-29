@@ -48,6 +48,7 @@ export type View = Data & {
   admin: boolean;
 };
 export type Change =
+  | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }
   | { type: "delete"; week: string; id: string }
   | { type: "copy" | "publish" | "discard"; week: string }

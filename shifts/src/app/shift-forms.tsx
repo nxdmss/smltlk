@@ -16,6 +16,8 @@ import {
   endStamp,
   planned,
   days,
+  startOfMonth,
+  monthTitle,
   num,
   weekNames,
   range,
@@ -42,11 +44,7 @@ export function Select({
 }) {
   return (
     <div className="select">
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         {children}
       </select>
       <ChevronDown />
@@ -93,13 +91,7 @@ function TimeField({
     </label>
   );
 }
-export function TimeFields({
-  value,
-  onChange,
-}: {
-  value: Hours;
-  onChange: (t: Hours) => void;
-}) {
+export function TimeFields({ value, onChange }: { value: Hours; onChange: (t: Hours) => void }) {
   return (
     <div className="pair">
       <TimeField
@@ -107,37 +99,30 @@ export function TimeFields({
         value={value.start}
         onInput={(start) => onChange({ start, end: value.end })}
       />
-      <TimeField
-        label="Конец"
-        value={value.end}
-        onInput={(end) => onChange({ start: value.start, end })}
-      />
+      <TimeField label="Конец" value={value.end} onInput={(end) => onChange({ start: value.start, end })} />
     </div>
   );
 }
 type FormProps = { save: Save; busy: boolean; error: string };
 export function Edit({
+  monthLimit,
   s,
   view,
   w,
   save,
   busy,
   error,
-}: FormProps & { s: Shift; view: View; w: string }) {
+}: FormProps & { s: Shift; view: View; w: string; monthLimit?: string }) {
   const presets = (i: number) => hoursFor(view, w, i);
   const [item, setItem] = useState({ ...s }),
     [deleting, setDeleting] = useState(false);
-  const eligible =
-    endStamp(s) <= view.now && view.live.some((x) => x.id === s.id);
+  const eligible = endStamp(s) <= view.now && view.live.some((x) => x.id === s.id);
   const [fact, setFact] = useState(!!s.actual || eligible),
-    [actual, setActual] = useState<Hours>(
-      s.actual || { start: s.start, end: s.end },
-    );
+    [actual, setActual] = useState<Hours>(s.actual || { start: s.start, end: s.end });
   const draft = !!view.drafts[w],
     person = view.people.find((p) => p.id === s.who)!;
   const clash = planned(view, w).find(
-    (b) =>
-      overlap(item, b) || (b.actual && overlap(item, { ...b, ...b.actual })),
+    (b) => overlap(item, b) || (b.actual && overlap(item, { ...b, ...b.actual })),
   );
   const warning = hourError(item) || (clash ? conflictMessage(clash) : "");
   const actualError = hourError(actual);
@@ -147,9 +132,7 @@ export function Edit({
         <p className="soft">
           {person.name} · {fullDay(s.day)}, {hoursLabel(s)}
         </p>
-        <p>
-          Убрать смену из графика? Сотрудник увидит изменения после публикации.
-        </p>
+        <p>Убрать смену из графика? Сотрудник увидит изменения после публикации.</p>
         <Message error={error} />
         <div className="form-actions">
           <button className="secondary" onClick={() => setDeleting(false)}>
@@ -158,12 +141,7 @@ export function Edit({
           <button
             className="danger"
             disabled={busy}
-            onClick={() =>
-              void save(
-                { type: "delete", id: s.id, week: w },
-                "Смена убрана из черновика",
-              )
-            }
+            onClick={() => void save({ type: "delete", id: s.id, week: w }, "Смена убрана из черновика")}
           >
             Удалить
           </button>
@@ -174,16 +152,10 @@ export function Edit({
     <>
       {eligible && !s.actual && (
         <div className="segments form-toggle">
-          <button
-            className={!fact ? "active" : ""}
-            onClick={() => setFact(false)}
-          >
+          <button className={!fact ? "active" : ""} onClick={() => setFact(false)}>
             По графику
           </button>
-          <button
-            className={fact ? "active" : ""}
-            onClick={() => setFact(true)}
-          >
+          <button className={fact ? "active" : ""} onClick={() => setFact(true)}>
             Фактические часы
           </button>
         </div>
@@ -192,10 +164,7 @@ export function Edit({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void save(
-              { type: "confirm", id: s.id, hours: actual },
-              "Часы подтверждены",
-            );
+            void save({ type: "confirm", id: s.id, hours: actual }, "Часы подтверждены");
           }}
         >
           <div className="detail-head">
@@ -209,15 +178,11 @@ export function Edit({
           </div>
           {s.note && <p className="note">{s.note}</p>}
           {draft ? (
-            <p className="soft">
-              Чтобы изменить часы, опубликуйте или отмените правки этой недели.
-            </p>
+            <p className="soft">Чтобы изменить часы, опубликуйте или отмените правки этой недели.</p>
           ) : (
             <>
               <TimeFields value={actual} onChange={setActual} />
-              {!actualError && (
-                <Row label="Отработано">{duration(minutes(actual))}</Row>
-              )}
+              {!actualError && <Row label="Отработано">{duration(minutes(actual))}</Row>}
               <Message error={actualError || error} />
               <button className="primary full" disabled={!!actualError || busy}>
                 <Check />
@@ -228,12 +193,7 @@ export function Edit({
                   type="button"
                   className="secondary full"
                   disabled={busy}
-                  onClick={() =>
-                    void save(
-                      { type: "confirm", id: s.id, hours: null },
-                      "Подтверждение снято",
-                    )
-                  }
+                  onClick={() => void save({ type: "confirm", id: s.id, hours: null }, "Подтверждение снято")}
                 >
                   Снять подтверждение
                 </button>
@@ -247,8 +207,8 @@ export function Edit({
             {person.name} · {fullDay(s.day)}, {hoursLabel(s)}
           </p>
           <p className="note">
-            Часы уже подтверждены. Чтобы редактировать график, снимите
-            подтверждение во вкладке «Фактические часы».
+            Часы уже подтверждены. Чтобы редактировать график, снимите подтверждение во вкладке «Фактические
+            часы».
           </p>
         </div>
       ) : (
@@ -257,19 +217,12 @@ export function Edit({
           onSubmit={(e) => {
             e.preventDefault();
             if (!warning)
-              void save(
-                { type: "save", item, week: w, dates: [item.day] },
-                "Сохранено в черновик",
-              );
+              void save({ type: "save", item, week: w, dates: [item.day] }, "Сохранено в черновик");
           }}
         >
           <div className="field">
             Сотрудник
-            <Select
-              label="Сотрудник"
-              value={item.who}
-              onChange={(who) => setItem({ ...item, who })}
-            >
+            <Select label="Сотрудник" value={item.who} onChange={(who) => setItem({ ...item, who })}>
               {view.people
                 .filter((p) => !p.archived || p.id === s.who)
                 .map((p) => (
@@ -282,20 +235,22 @@ export function Edit({
           <div className="field">
             <div className="spread">
               <span>День смены</span>
-              <small>{range(w, true)}</small>
+              <small>{monthLimit ? monthTitle(monthLimit) : range(w, true)}</small>
             </div>
             <div className="pick-days light-days">
-              {days(w).map((day) => (
-                <button
-                  type="button"
-                  key={day}
-                  aria-pressed={item.day === day}
-                  onClick={() => setItem({ ...item, day })}
-                >
-                  {weekNames[dow(day)]}
-                  <b>{num(day)}</b>
-                </button>
-              ))}
+              {days(w)
+                .filter((d) => !monthLimit || startOfMonth(d) === monthLimit)
+                .map((day) => (
+                  <button
+                    type="button"
+                    key={day}
+                    aria-pressed={item.day === day}
+                    onClick={() => setItem({ ...item, day })}
+                  >
+                    {weekNames[dow(day)]}
+                    <b>{num(day)}</b>
+                  </button>
+                ))}
             </div>
           </div>
           <div className="field">
@@ -304,9 +259,7 @@ export function Edit({
               label="Точка"
               value={String(item.shop)}
               onChange={(v) => {
-                const p = presets(item.shop).findIndex(
-                  (t) => t.start === item.start && t.end === item.end,
-                );
+                const p = presets(item.shop).findIndex((t) => t.start === item.start && t.end === item.end);
                 setItem({
                   ...item,
                   shop: +v,
@@ -323,11 +276,7 @@ export function Edit({
           </div>
           <div className="field">
             Позиция
-            <Select
-              value={item.mark || ""}
-              label="Позиция"
-              onChange={(mark) => setItem({ ...item, mark })}
-            >
+            <Select value={item.mark || ""} label="Позиция" onChange={(mark) => setItem({ ...item, mark })}>
               {stationOptions.map((v) => (
                 <option key={v} value={v}>
                   {station(v)}
@@ -335,10 +284,7 @@ export function Edit({
               ))}
             </Select>
           </div>
-          <TimeFields
-            value={item}
-            onChange={(t) => setItem({ ...item, ...t })}
-          />
+          <TimeFields value={item} onChange={(t) => setItem({ ...item, ...t })} />
           <label>
             Комментарий
             <input
@@ -408,9 +354,7 @@ export function Profile({ p, save, busy, error }: FormProps & { p: Person }) {
           placeholder={p.hasPin ? "Оставить прежний" : "Три цифры"}
           value={person.code}
           maxLength={3}
-          onChange={(e) =>
-            set({ ...person, code: e.target.value.replace(/[^0-9]/g, "") })
-          }
+          onChange={(e) => set({ ...person, code: e.target.value.replace(/[^0-9]/g, "") })}
         />
       </label>
       <Message error={error} />

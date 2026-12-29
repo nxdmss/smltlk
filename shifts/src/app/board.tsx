@@ -22,12 +22,14 @@ import {
   stepMonth,
   weekNames,
 } from "@/lib/schedule";
+import { MonthSheet } from "./month-sheet";
+import { datesInMonth } from "@/lib/month-grid";
 import { roleLabel } from "@/lib/full-shifts";
 import { Arrows, Modal, Row } from "./ui";
 
 export type DateProps = { focus: string; setFocus: (d: string) => void };
-type BoardProps = DateProps & { view: View; filter: string };
-export const monthDays = (d: string) => days(startOfMonth(d), num(add(stepMonth(d, 1), -1)));
+type BoardProps = DateProps & { view: View; filter: string; table?: boolean };
+export const monthDays = datesInMonth;
 export const monthWeeks = (d: string) => Array.from(new Set(monthDays(d).map(monday)));
 export function MonthBar({ focus, setFocus, today }: DateProps & { today: string }) {
   return (
@@ -63,7 +65,7 @@ export function BranchPicker({ value, choose }: { value: string; choose: (v: str
     </div>
   );
 }
-export function Board({ view, focus, setFocus, filter }: BoardProps) {
+export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
   const [detail, setDetail] = useState<PublicShift | null>(null);
   const today = view.now.slice(0, 10),
     month = startOfMonth(focus);
@@ -100,7 +102,7 @@ export function Board({ view, focus, setFocus, filter }: BoardProps) {
       }
       body.scrollTop = top;
     }
-  }, [focus, filter]);
+  }, [focus, filter, table]);
   function tile(p: PublicShift, period: "am" | "pm" | "full") {
     const label = [
       locationName(p.shop),
@@ -150,76 +152,87 @@ export function Board({ view, focus, setFocus, filter }: BoardProps) {
   }
   return (
     <section className={"board " + (filter ? "filtered" : "")}>
-      <div className="day-ribbon" ref={ribbon}>
-        {range.map((day) => (
-          <button
-            key={day}
-            aria-label={fullDay(day)}
-            aria-pressed={day === focus}
-            onClick={() => setFocus(day)}
-            className={day === today ? "today" : ""}
-          >
-            <span>{weekNames[dow(day)]}</span>
-            <b>{num(day)}</b>
-          </button>
-        ))}
-      </div>
-      <div className="roster-window" ref={scroll}>
-        <table className="roster-table">
-          <thead>
-            <tr>
-              <th>Дата</th>
-              {sections.map((i) => (
-                <th key={i}>
-                  <div className="branch-title">{locationName(i)}</div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {range.map((day) => {
-              const visible = view.published.includes(monday(day));
-              return (
-                <tr
-                  key={day}
-                  className={
-                    (day === today ? "today " : "") +
-                    (day === focus ? "chosen-day " : "") +
-                    (dow(day) === 0 ? "monday" : "")
-                  }
-                  data-active={day === focus}
-                >
-                  <th>
-                    <button onClick={() => setFocus(day)}>
-                      <b>{num(day)}</b>
-                      {weekNames[dow(day)]}
-                    </button>
-                  </th>
-                  {visible ? (
-                    sections.map((i) => <td key={i}>{slots(day, i)}</td>)
-                  ) : (
-                    <td colSpan={sections.length} className="unpublished">
-                      График пока не опубликован
-                    </td>
-                  )}
+      {table ? (
+        <MonthSheet
+          view={view}
+          focus={focus}
+          branch={filter === "" ? -1 : Number(filter)}
+          onDetail={setDetail}
+        />
+      ) : (
+        <>
+          <div className="day-ribbon" ref={ribbon}>
+            {range.map((day) => (
+              <button
+                key={day}
+                aria-label={fullDay(day)}
+                aria-pressed={day === focus}
+                onClick={() => setFocus(day)}
+                className={day === today ? "today" : ""}
+              >
+                <span>{weekNames[dow(day)]}</span>
+                <b>{num(day)}</b>
+              </button>
+            ))}
+          </div>
+          <div className="roster-window" ref={scroll}>
+            <table className="roster-table">
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  {sections.map((i) => (
+                    <th key={i}>
+                      <div className="branch-title">{locationName(i)}</div>
+                    </th>
+                  ))}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <div className="phone-board">
-        {view.published.includes(monday(focus)) ? (
-          sections.map((i) => (
-            <section key={i}>
-              <div className="branch-title">{locationName(i)}</div>
-              {slots(focus, i)}
-            </section>
-          ))
-        ) : (
-          <p className="soft">На {fullDay(focus)} график ещё не опубликован.</p>
-        )}
-      </div>
+              </thead>
+              <tbody>
+                {range.map((day) => {
+                  const visible = view.published.includes(monday(day));
+                  return (
+                    <tr
+                      key={day}
+                      className={
+                        (day === today ? "today " : "") +
+                        (day === focus ? "chosen-day " : "") +
+                        (dow(day) === 0 ? "monday" : "")
+                      }
+                      data-active={day === focus}
+                    >
+                      <th>
+                        <button onClick={() => setFocus(day)}>
+                          <b>{num(day)}</b>
+                          {weekNames[dow(day)]}
+                        </button>
+                      </th>
+                      {visible ? (
+                        sections.map((i) => <td key={i}>{slots(day, i)}</td>)
+                      ) : (
+                        <td colSpan={sections.length} className="unpublished">
+                          График пока не опубликован
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="phone-board">
+            {view.published.includes(monday(focus)) ? (
+              sections.map((i) => (
+                <section key={i}>
+                  <div className="branch-title">{locationName(i)}</div>
+                  {slots(focus, i)}
+                </section>
+              ))
+            ) : (
+              <p className="soft">На {fullDay(focus)} график ещё не опубликован.</p>
+            )}
+          </div>
+        </>
+      )}
       {detail && (
         <Modal title={detail.mine ? "Моя смена" : detail.name} onClose={() => setDetail(null)} small>
           <Row label="Дата">{fullDay(detail.day)}</Row>

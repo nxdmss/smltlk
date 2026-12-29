@@ -1,0 +1,193 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Grid2X2, Table2, Sun, Moon, Plus } from "lucide-react";
+import {
+  dow,
+  fullDay,
+  hoursLabel,
+  locationName,
+  monthTitle,
+  num,
+  startOfMonth,
+  weekNames,
+  type PublicShift,
+  type View,
+} from "@/lib/schedule";
+import { roleLabel, type Duty } from "@/lib/full-shifts";
+import { monthGrid, weekdayClass, type SheetEntry } from "@/lib/month-grid";
+
+export function useTableView(area: "admin" | "staff") {
+  const key = "st-layout-" + area;
+  const [table, update] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "table";
+    } catch {
+      return false;
+    }
+  });
+  function select(next: boolean) {
+    update(next);
+    try {
+      localStorage.setItem(key, next ? "table" : "tiles");
+    } catch {}
+  }
+  return { table, select };
+}
+
+export function ViewSwitch({ table, select }: ReturnType<typeof useTableView>) {
+  return (
+    <div className="view-switch" role="group" aria-label="Вид графика">
+      <button
+        type="button"
+        aria-label="Плитки"
+        title="Плитки"
+        aria-pressed={!table}
+        onClick={() => select(false)}
+      >
+        <Grid2X2 />
+        <span>Плитки</span>
+      </button>
+      <button
+        type="button"
+        aria-label="Таблица"
+        title="Таблица"
+        aria-pressed={table}
+        onClick={() => select(true)}
+      >
+        <Table2 />
+        <span>Таблица</span>
+      </button>
+    </div>
+  );
+}
+
+function tone(name: string) {
+  return Array.from(name).reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 12;
+}
+type Props = {
+  view: View;
+  focus: string;
+  branch: number;
+  busy?: boolean;
+  onEdit?: (s: Duty) => void;
+  onDetail?: (s: PublicShift) => void;
+};
+export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const month = startOfMonth(focus),
+    today = view.now.slice(0, 10);
+  const { dates, groups, changed } = useMemo(() => monthGrid(view, month, branch), [view, month, branch]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const cell = el.querySelector<HTMLElement>('[aria-current="date"]');
+    el.scrollTop = 0;
+    el.scrollLeft = cell ? Math.max(0, cell.offsetLeft - el.clientWidth / 2 + cell.offsetWidth / 2 - 35) : 0;
+  }, [month, today]);
+  function spot(entry: SheetEntry) {
+    const job = roleLabel(entry);
+    const label = [
+      fullDay(entry.day),
+      locationName(entry.shop),
+      entry.vacant ? "Назначить" : entry.name,
+      hoursLabel(entry),
+      roleLabel(entry, true),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const style = entry.vacant ? "open" : entry.full ? "long" : "t" + tone(entry.name);
+    return (
+      <button
+        type="button"
+        className={"sheet-spot " + style + (entry.mine ? " mine" : "")}
+        aria-label={label}
+        title={label}
+        onClick={() => (entry.duty ? onEdit?.(entry.duty) : onDetail?.(entry))}
+        disabled={busy}
+      >
+        {entry.vacant ? <Plus /> : <span>{entry.name}</span>}
+        {job && <small>{job}</small>}
+      </button>
+    );
+  }
+  return (
+    <div
+      className="sheet-scroll"
+      ref={box}
+      tabIndex={0}
+      role="region"
+      aria-label={"Таблица смен · " + monthTitle(focus)}
+    >
+      <table className="shift-sheet" aria-label={monthTitle(focus)}>
+        <thead>
+          <tr>
+            <th className="sheet-corner" colSpan={2}>
+              Точка
+            </th>
+            {dates.map((day) => (
+              <th
+                key={day}
+                scope="col"
+                className={"sheet-date" + weekdayClass(day) + (changed.has(day) ? " pending" : "")}
+                aria-current={day === today ? "date" : undefined}
+              >
+                <time dateTime={day}>
+                  <span>{weekNames[dow(day)]}</span> <b>{num(day)}</b>
+                </time>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {groups.map(({ place, depth, columns, sections }) => (
+          <tbody key={place.id}>
+            {Array.from({ length: depth * 2 }, (_, i) => (
+              <tr key={i}>
+                {i === 0 && (
+                  <th className="sheet-place" rowSpan={depth * 2} scope="rowgroup">
+                    {place.name}
+                  </th>
+                )}
+                {i % depth === 0 && (
+                  <th
+                    className={"sheet-period " + (i ? "late" : "early")}
+                    rowSpan={depth}
+                    aria-label={i ? "Вечер" : "Утро"}
+                    title={i ? "Вечер" : "Утро"}
+                  >
+                    {i ? <Moon /> : <Sun />}
+                  </th>
+                )}
+                {columns.map((col, j) => {
+                  const cell = col[i];
+                  if (!cell) return null;
+                  const day = dates[j];
+                  const active = sections[j].published;
+                  return (
+                    <td
+                      key={day}
+                      rowSpan={cell.span}
+                      className={
+                        "sheet-cell" +
+                        weekdayClass(day) +
+                        (i === depth ? " handover" : "") +
+                        (!active ? " offline-day" : "") +
+                        (day === today ? " current-day" : "")
+                      }
+                      title={!active ? "График пока не опубликован" : undefined}
+                    >
+                      {cell.entry ? (
+                        spot(cell.entry)
+                      ) : !active ? (
+                        <span aria-label="Нет публикации">·</span>
+                      ) : null}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
+}

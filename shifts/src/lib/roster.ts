@@ -11,6 +11,7 @@ import {
 import type { Change, Data, Person, Shift, View } from "./schedule";
 import {
   monday,
+  startOfMonth,
   add,
   shops,
   locationName,
@@ -50,10 +51,7 @@ const previousAddresses = [
   "пр. Имама Шамиля, 1А",
 ];
 function noticeText(text: string) {
-  return previousAddresses.reduce(
-    (result, address, i) => result.replaceAll(address, locationName(i)),
-    text,
-  );
+  return previousAddresses.reduce((result, address, i) => result.replaceAll(address, locationName(i)), text);
 }
 
 export function project(
@@ -176,12 +174,49 @@ function publish(d: Data, w: string, now: string) {
   }
   discard(d, w);
 }
+// A draft can cover the end of one month and the beginning of another.
+// Publish only the visible side, then keep the other side as a draft.
+function publishMonth(d: Data, first: string, now: string) {
+  check(validDay(first) && first === startOfMonth(first), "Выберите месяц.");
+  const inside = (s: Shift) => startOfMonth(s.day) === first;
+  const plans: { w: string; next: Shift[]; original: Shift[] }[] = [];
+  for (const [w, original] of Object.entries(d.drafts)) {
+    const before = within(d.live, w);
+    const complete = startOfMonth(w) === first && startOfMonth(add(w, 6)) === first;
+    const c = changes(d, w);
+    const moves = new Set(c.edited.map((s) => s.id));
+    if (
+      ![...c.added, ...c.removed, ...c.edited, ...before.filter((s) => moves.has(s.id))].some(inside) &&
+      !(complete && patternChanges(d, w).length)
+    )
+      continue;
+    if (!complete) {
+      check(
+        !patternChanges(d, w).length &&
+          !c.edited.some((s) => inside(s) !== inside(before.find((b) => b.id === s.id)!)),
+        "В неделе на границе месяцев изменены общие часы или дата перенесена между месяцами. Опубликуйте эту неделю в плитках.",
+      );
+    }
+    const next = [...before.filter((s) => !inside(s)), ...original.filter(inside)].sort(byDate);
+    const collision = firstConflict(next, next);
+    check(!collision, "Смены на границе месяца пересекаются. Проверьте неделю в плитках.");
+    plans.push({ w, next, original });
+  }
+  check(plans.length, "Нет правок для публикации.");
+  for (const { w, next, original } of plans) {
+    d.drafts[w] = next;
+    publish(d, w, now);
+    d.drafts[w] = original;
+    if (!changes(d, w).total) discard(d, w);
+  }
+}
 export function applyChange(d: Data, c: Change, profile: string, owner: boolean, now: string) {
   if (c.type === "seen") {
     for (const n of d.notices) if (n.who === profile) n.seen = true;
     return;
   }
   check(owner, "Изменять график может только администратор.");
+  if (c.type === "publishMonth") return publishMonth(d, c.month, now);
   if (c.type === "weeks") {
     check(
       (c.action === "publish" || c.action === "discard") &&
@@ -287,10 +322,7 @@ export function applyChange(d: Data, c: Change, profile: string, owner: boolean,
           (p) =>
             p.id === who &&
             (!p.archived ||
-              (prev?.who === who &&
-                c.dates?.length === 1 &&
-                c.dates[0] === prev.day &&
-                prev.shop === shop)),
+              (prev?.who === who && c.dates?.length === 1 && c.dates[0] === prev.day && prev.shop === shop)),
         ) &&
           Number.isInteger(shop) &&
           shops[shop],

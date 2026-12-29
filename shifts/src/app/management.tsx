@@ -16,6 +16,8 @@ import {
   type View,
   type Shift,
   type Person,
+  startOfMonth,
+  monthTitle,
   add,
   monday,
   planned,
@@ -35,6 +37,9 @@ import { patternChanges } from "@/lib/weekly";
 import { Arrows, Modal, Message } from "./ui";
 import { Profile, Edit, type Save } from "./shift-forms";
 import { Assignee, Team, WeekTime, WeekJump } from "./week-tools";
+import { MonthBar } from "./board";
+import { MonthSheet, ViewSwitch, useTableView } from "./month-sheet";
+import { editedDates } from "@/lib/month-grid";
 import { WeekGrid } from "./week-grid";
 import type { Mutate } from "./page";
 
@@ -51,10 +56,16 @@ type Popup =
   | { type: "pick" | "shift"; s: Shift }
   | { type: "person"; p: Person }
   | { type: "hours"; shop: number }
+  | { type: "publishMonth" }
   | { type: "publish" | "discard" | "copy" | "menu" | "jump" };
 
 export function Management({ view, focus, setFocus, mutate, busy, team }: Props) {
-  const [branch, point] = useState(0);
+  const layout = useTableView("admin");
+  const [tileShop, tilePoint] = useState(0);
+  const [sheetShop, sheetPoint] = useState(-1);
+  const branch = layout.table ? sheetShop : tileShop;
+  const point = layout.table ? sheetPoint : tilePoint;
+  const monthChanges = layout.table && editedDates(view, focus).size > 0;
   const [pop, setPop] = useState<Popup | null>(null),
     [error, setError] = useState("");
   const today = view.now.slice(0, 10),
@@ -87,7 +98,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
     }
   };
   function choose(s: Duty) {
-    if (team) setFocus(s.day);
+    if (team || layout.table) setFocus(s.day);
     if (s.parts) return open({ type: "full", s, parts: s.parts });
     if (!s.id) return open({ type: "pick", s });
     const ended = endStamp(s) <= view.now && view.live.some((x) => x.id === s.id);
@@ -123,35 +134,37 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
     );
   }
   const title =
-    pop?.type === "full"
-      ? view.people.find((p) => p.id === pop.s.who)?.name + " · " + fullDay(pop.s.day)
-      : pop?.type === "pick"
-        ? [
-            "Выбрать сотрудника",
-            fullDay(pop.s.day),
-            locationName(pop.s.shop),
-            station(pop.s.mark),
-            hoursLabel(pop.s),
-          ].join(" · ")
-        : pop?.type === "shift"
-          ? pop.s.actual
-            ? "Фактические часы"
-            : "Изменить смену"
-          : pop?.type === "person"
-            ? pop.p.id
-              ? "Профиль"
-              : "Новый сотрудник"
-            : pop?.type === "hours"
-              ? "Время смен"
-              : pop?.type === "jump"
-                ? "Выбрать неделю"
-                : pop?.type === "menu"
-                  ? range(w)
-                  : pop?.type === "publish"
-                    ? "Опубликовать неделю?"
-                    : pop?.type === "copy"
-                      ? "Повторить прошлую неделю?"
-                      : "Отменить правки?";
+    pop?.type === "publishMonth"
+      ? "Опубликовать изменения?"
+      : pop?.type === "full"
+        ? view.people.find((p) => p.id === pop.s.who)?.name + " · " + fullDay(pop.s.day)
+        : pop?.type === "pick"
+          ? [
+              "Выбрать сотрудника",
+              fullDay(pop.s.day),
+              locationName(pop.s.shop),
+              station(pop.s.mark),
+              hoursLabel(pop.s),
+            ].join(" · ")
+          : pop?.type === "shift"
+            ? pop.s.actual
+              ? "Фактические часы"
+              : "Изменить смену"
+            : pop?.type === "person"
+              ? pop.p.id
+                ? "Профиль"
+                : "Новый сотрудник"
+              : pop?.type === "hours"
+                ? "Время смен"
+                : pop?.type === "jump"
+                  ? "Выбрать неделю"
+                  : pop?.type === "menu"
+                    ? range(w)
+                    : pop?.type === "publish"
+                      ? "Опубликовать неделю?"
+                      : pop?.type === "copy"
+                        ? "Повторить прошлую неделю?"
+                        : "Отменить правки?";
   function callAction() {
     if (!pop || (pop.type !== "copy" && pop.type !== "publish" && pop.type !== "discard")) return;
     void save(
@@ -198,63 +211,94 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
         />
       ) : (
         <>
-          <div className="wk-toolbar">
-            <h1>
+          {layout.table ? (
+            <div className="sheet-month">
+              <MonthBar {...{ focus, setFocus }} today={today} />
+              {monthChanges && (
+                <button
+                  className="primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => open({ type: "publishMonth" })}
+                >
+                  Опубликовать
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="wk-toolbar">
+              <h1>
+                <button
+                  type="button"
+                  aria-label={"Выбрать неделю · " + range(w)}
+                  title="Выбрать неделю"
+                  onClick={() => open({ type: "jump" })}
+                >
+                  <span className="range-full">{range(w)}</span>
+                  <span className="range-short">{range(w, true)}</span>
+                </button>
+              </h1>
+              <Arrows unit="неделя" onChange={(i) => jump(add(focus, i * 7))} />
+              <div className="week-actions">
+                {draft ? (
+                  <>
+                    <span className="state-text">Черновик · {draftCount}</span>
+                    {publish}
+                  </>
+                ) : canCopy ? (
+                  copy
+                ) : null}
+              </div>
               <button
+                className="icon week-more"
                 type="button"
-                aria-label={"Выбрать неделю · " + range(w)}
-                title="Выбрать неделю"
-                onClick={() => open({ type: "jump" })}
+                aria-label="Действия с неделей"
+                title="Действия с неделей"
+                onClick={() => open({ type: "menu" })}
               >
-                <span className="range-full">{range(w)}</span>
-                <span className="range-short">{range(w, true)}</span>
+                <Ellipsis />
               </button>
-            </h1>
-            <Arrows unit="неделя" onChange={(i) => jump(add(focus, i * 7))} />
-            <div className="week-actions">
-              {draft ? (
-                <>
-                  <span className="state-text">Черновик · {draftCount}</span>
+            </div>
+          )}
+          <div className="location-layout">
+            <div className="location-tabs" aria-label="Точки" role="group">
+              {shops.map((b, i) => (
+                <button type="button" aria-pressed={i === branch} key={b.id} onClick={() => point(i)}>
+                  {locationName(i)}
+                </button>
+              ))}
+              <button type="button" aria-pressed={all} onClick={() => point(-1)}>
+                Все<span> точки</span>
+              </button>
+            </div>
+            <ViewSwitch {...layout} />
+          </div>
+          {layout.table ? (
+            <MonthSheet view={view} focus={focus} branch={branch} busy={busy} onEdit={choose} />
+          ) : (
+            <>
+              {!draft && canCopy && <div className="copy-mobile">{copy}</div>}
+              <div className={"places-grid" + (all ? " all-places" : "")}>
+                {shops.map(
+                  (b, i) =>
+                    (all || branch === i) && (
+                      <WeekGrid
+                        key={b.id}
+                        {...{ view, rows, all, busy }}
+                        week={w}
+                        shop={i}
+                        onChoose={choose}
+                      />
+                    ),
+                )}
+              </div>
+              {draft && (
+                <div className="mobile-release">
+                  <span>Черновик · {draftCount}</span>
                   {publish}
-                </>
-              ) : canCopy ? (
-                copy
-              ) : null}
-            </div>
-            <button
-              className="icon week-more"
-              type="button"
-              aria-label="Действия с неделей"
-              title="Действия с неделей"
-              onClick={() => open({ type: "menu" })}
-            >
-              <Ellipsis />
-            </button>
-          </div>
-          <div className="location-tabs" aria-label="Точки" role="group">
-            {shops.map((b, i) => (
-              <button type="button" aria-pressed={i === branch} key={b.id} onClick={() => point(i)}>
-                {locationName(i)}
-              </button>
-            ))}
-            <button type="button" aria-pressed={all} onClick={() => point(-1)}>
-              Все<span> точки</span>
-            </button>
-          </div>
-          {!draft && canCopy && <div className="copy-mobile">{copy}</div>}
-          <div className={"places-grid" + (all ? " all-places" : "")}>
-            {shops.map(
-              (b, i) =>
-                (all || branch === i) && (
-                  <WeekGrid key={b.id} {...{ view, rows, all, busy }} week={w} shop={i} onChoose={choose} />
-                ),
-            )}
-          </div>
-          {draft && (
-            <div className="mobile-release">
-              <span>Черновик · {draftCount}</span>
-              {publish}
-            </div>
+                </div>
+              )}
+            </>
           )}
         </>
       )}
@@ -263,10 +307,31 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
           key={pop.type}
           title={title}
           heading={pop.type === "pick" ? assignmentActions(pop.s) : undefined}
-          small={pop.type === "full" || pop.type === "menu" || pop.type === "jump" || pop.type === "hours"}
+          small={
+            pop.type === "publishMonth" ||
+            pop.type === "full" ||
+            pop.type === "menu" ||
+            pop.type === "jump" ||
+            pop.type === "hours"
+          }
           onClose={() => open(null)}
         >
-          {pop.type === "full" ? (
+          {pop.type === "publishMonth" ? (
+            <>
+              <p className="modal-period">{monthTitle(focus)} · Все точки</p>
+              <Message error={error} />
+              <button
+                type="button"
+                className="primary full"
+                disabled={busy}
+                onClick={() =>
+                  void save({ type: "publishMonth", month: startOfMonth(focus) }, "График опубликован")
+                }
+              >
+                Опубликовать
+              </button>
+            </>
+          ) : pop.type === "full" ? (
             <div className="menu-list split-duty">
               <p>{locationName(pop.s.shop)} · Полная смена</p>
               {pop.parts.map((part, index) => (
@@ -324,7 +389,12 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
           ) : pop.type === "pick" ? (
             <Assignee s={pop.s} week={monday(pop.s.day)} {...{ view, save, busy, error }} />
           ) : pop.type === "shift" ? (
-            <Edit s={pop.s} w={monday(pop.s.day)} {...{ view, save, busy, error }} />
+            <Edit
+              monthLimit={layout.table && !team ? startOfMonth(focus) : undefined}
+              s={pop.s}
+              w={monday(pop.s.day)}
+              {...{ view, save, busy, error }}
+            />
           ) : pop.type === "person" ? (
             <Profile p={pop.p} {...{ save, busy, error }} />
           ) : (
