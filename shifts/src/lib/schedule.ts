@@ -75,7 +75,6 @@ export type View = Data & {
   now: string;
   admin: boolean;
 };
-export type RatePeriod = { week: string } | { month: string };
 export type RateUpdate = { id: string; from?: string; previous: number | null; amount: number };
 export type Change =
   | { type: "publishMonth"; month: string }
@@ -83,8 +82,8 @@ export type Change =
   | { type: "delete"; week: string; id: string }
   | { type: "copy" | "publish" | "discard"; week: string }
   | { type: "confirm"; id: string; hours: Hours | null }
-  | ({ type: "rates"; entries: RateUpdate[] } & RatePeriod)
-  | { type: "person"; person: Person; rate?: RatePeriod & { amount: number } }
+  | { type: "rates"; month: string; entries: RateUpdate[] }
+  | { type: "person"; person: Person; rate?: { month: string; amount: number } }
   | { type: "replace"; week: string; ids: string[]; who: string }
   | { type: "offer"; give: string; take: string }
   | { type: "transfer"; give: string; recipient: string }

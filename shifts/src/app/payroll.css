@@ -490,8 +490,7 @@
   }
 }
 .earned .own-rate,
-.rate-start,
-.team-pay strong small {
+.rate-start {
   display: block;
   font-size: 0.81rem;
   color: var(--mute);
@@ -504,10 +503,6 @@
 .earned > span {
   color: var(--ink);
   font-weight: 550;
-}
-.team-pay strong small {
-  display: inline;
-  margin-right: 4px;
 }
 .rate-start {
   margin: 3px 0;
@@ -523,27 +518,40 @@
   margin: 20px 0 4px;
   font-size: 1.04rem;
 }
-dialog .pay-week {
+dialog .pay-period .month-bar {
   gap: 4px;
   margin-top: 6px;
   white-space: nowrap;
 }
-dialog .pay-week h2 {
+dialog .pay-period .month-bar h2 {
   font-size: 1.06rem;
 }
-dialog .pay-week .arrows {
+dialog .pay-period .month-bar .arrows {
   order: 2;
   margin-left: auto;
   gap: 0;
 }
-dialog .pay-week:has(.return) .arrows {
+dialog .pay-period .month-bar:has(.return) .arrows {
   margin-left: 0;
 }
-dialog .pay-week .return {
+dialog .pay-period .month-bar .return {
   margin-left: auto;
   font-size: 0.8rem;
   padding-inline: 6px;
 }
-dialog .pay-week .icon {
+dialog .pay-period .month-bar .icon {
   width: 34px;
+}
+
+@media (max-width: 390px) {
+  dialog .pay-period .month-bar h2 {
+    font-size: 0.97rem;
+  }
+  dialog .pay-period .month-bar .icon {
+    width: 30px;
+  }
+  dialog .pay-period .month-bar .return {
+    font-size: 0.74rem;
+    padding-inline: 5px;
+  }
 }

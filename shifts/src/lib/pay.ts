@@ -7,14 +7,38 @@ import {
   minutes,
   add,
   monday,
+  num,
+  shortDay,
+  startOfMonth,
+  stepMonth,
 } from "./schedule";
 
-export function hourlyRate(person: Person, day: string) {
-  const from = Object.keys(person.rates ?? {})
+// The previous UI saved the first rate on a Monday. Apply it to the whole
+// first month only if there was no earlier rate. Keep later changes intact.
+export function effectiveRates(person: Person): Record<string, number> {
+  const rates = { ...person.rates };
+  const first = Object.keys(rates).sort()[0];
+  if (first && first !== startOfMonth(first)) {
+    rates[startOfMonth(first)] = rates[first];
+    delete rates[first];
+  }
+  return rates;
+}
+
+function rateOn(rates: Record<string, number>, day: string) {
+  const from = Object.keys(rates)
     .filter((d) => d <= day)
     .sort()
     .at(-1);
-  return from ? person.rates![from] : undefined;
+  return from ? rates[from] : undefined;
+}
+
+export function hourlyRate(person: Person, day: string) {
+  return rateOn(effectiveRates(person), day);
+}
+
+export function rateDates({ from, last }: { from: string; last: string }) {
+  return from === last ? shortDay(from) : num(from) + "–" + shortDay(last);
 }
 
 const rubles = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
@@ -32,25 +56,26 @@ export function rateInput(rate: number | undefined) {
   return rate === undefined ? "" : String(rate / 100).replace(".", ",");
 }
 
-export type WorkedTime = { actual: number; pending: number };
+export type WorkedTime = { actual: number; pending: number; plan: number };
 
 // Count each part separately, so a finished morning counts during the evening.
 function addWorked(time: WorkedTime, s: Shift, now: string) {
+  time.plan += minutes(s);
   if (s.actual) time.actual += minutes(s.actual);
   else if (endStamp(s) <= now) time.pending += minutes(s);
 }
 
 type DailyTime = Map<string, WorkedTime>;
-const noTime = (): WorkedTime => ({ actual: 0, pending: 0 });
+const noTime = (): WorkedTime => ({ actual: 0, pending: 0, plan: 0 });
 
-// Use the published week as a whole, even when it spans two months or years.
+// Publication is weekly, but the salary period follows the shift's calendar date.
 export function payrollHours(data: Data, day: string, now: string) {
-  const week = monday(day);
-  const until = add(week, 7);
+  const month = startOfMonth(day),
+    until = stepMonth(month, 1);
   const worked = new Map<string, DailyTime>();
-  if (!data.published.includes(week)) return worked;
+  const published = new Set(data.published);
   for (const s of data.live) {
-    if (s.day < week || s.day >= until) continue;
+    if (s.day < month || s.day >= until || !published.has(monday(s.day))) continue;
     const days = worked.get(s.who) ?? new Map<string, WorkedTime>();
     const time = days.get(s.day) ?? noTime();
     addWorked(time, s, now);
@@ -64,38 +89,41 @@ export type DraftRate = { text: string; previous: number | null };
 function calculate(
   person: Person,
   days: DailyTime | undefined,
-  week: string,
+  month: string,
   edits?: ReadonlyMap<string, DraftRate>,
 ) {
-  const until = add(week, 7);
+  const until = stepMonth(month, 1);
+  const rates = effectiveRates(person);
   const starts = [
-    week,
-    ...Object.keys(person.rates ?? {})
-      .filter((d) => d > week && d < until)
+    month,
+    ...Object.keys(rates)
+      .filter((d) => d > month && d < until)
       .sort(),
   ];
   const time = noTime();
   let actualValue = 0,
     pendingValue = 0,
-    missing = false;
+    planValue = 0;
   const periods = starts.map((from, i) => {
     const key = i ? person.id + "/" + from : person.id;
     const end = starts[i + 1] ?? until;
     const part = noTime();
     for (const [day, worked] of days ?? []) {
       if (day >= from && day < end) {
+        part.plan += worked.plan;
         part.actual += worked.actual;
         part.pending += worked.pending;
       }
     }
-    const saved = hourlyRate(person, from);
+    const saved = rateOn(rates, from);
     const draft = edits?.get(key);
     const text = draft?.text ?? rateInput(saved);
     const rate = draft ? (readRate(text) ?? undefined) : saved;
+    time.plan += part.plan;
     time.actual += part.actual;
     time.pending += part.pending;
-    if (rate === undefined) missing ||= part.actual + part.pending > 0;
-    else {
+    if (rate !== undefined) {
+      planValue += part.plan * rate;
       actualValue += part.actual * rate;
       pendingValue += part.pending * rate;
     }
@@ -120,24 +148,23 @@ function calculate(
       changed: !!draft && rate !== saved,
     };
   });
-  // Round once per employee per week, not per shift or per rate.
+  // Round once per employee per month, not per shift or per rate.
   const confirmed = Math.round(actualValue / 60);
   const earned = Math.round((actualValue + pendingValue) / 60);
-  const pay =
-    missing || periods.every((p) => p.rate === undefined)
-      ? null
-      : {
-          rate: periods.length === 1 ? periods[0].rate : undefined,
-          confirmed,
-          earned,
-          estimate: time.pending > 0,
-          pending: earned - confirmed,
-        };
-  return { pay, time, periods };
+  const pay = periods.some((p) => p.rate === undefined)
+    ? null
+    : {
+        rate: periods.length === 1 ? periods[0].rate : undefined,
+        confirmed,
+        earned,
+        estimate: time.pending > 0,
+        pending: earned - confirmed,
+      };
+  return { pay, time, periods, planPay: pay ? Math.round(planValue / 60) : null };
 }
 
-export function employeeWeek(person: Person, data: Data, day: string, now: string) {
-  return calculate(person, payrollHours(data, day, now).get(person.id), monday(day));
+export function employeeMonth(person: Person, data: Data, day: string, now: string) {
+  return calculate(person, payrollHours(data, day, now).get(person.id), startOfMonth(day));
 }
 
 export function payrollPreview(
@@ -146,14 +173,14 @@ export function payrollPreview(
   day: string,
   edits: ReadonlyMap<string, DraftRate>,
 ) {
-  const week = monday(day);
+  const month = startOfMonth(day);
   const total = { earned: 0, confirmed: 0, pending: 0, missing: 0, estimate: false };
   const entries: RateUpdate[] = [];
   const errors: string[] = [];
   const unmatched = new Set(edits.keys());
   const rows = new Map(
     people.map((person) => {
-      const row = calculate(person, worked.get(person.id), week, edits);
+      const row = calculate(person, worked.get(person.id), month, edits);
       for (const { key, from, issue, changed, saved, rate } of row.periods) {
         unmatched.delete(key);
         if (issue) errors.push(person.name + " · " + issue);
@@ -162,7 +189,7 @@ export function payrollPreview(
             id: person.id,
             previous: saved ?? null,
             amount: rate,
-            ...(from !== week ? { from } : {}),
+            ...(from !== month ? { from } : {}),
           });
       }
       const { pay } = row;

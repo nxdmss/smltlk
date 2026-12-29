@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Data, type Shift, type RateUpdate, monday } from "../lib/schedule";
 import { applyChange, project } from "../lib/roster";
-import { hourlyRate, employeeWeek, payrollHours, payrollPreview } from "../lib/pay";
+import { hourlyRate, employeeMonth, payrollHours, payrollPreview } from "../lib/pay";
 import { testTeam } from "./people";
 
 const now = "2026-12-29T16:00",
@@ -84,20 +84,20 @@ test("Rates are admin-only and atomic when any row is invalid, repeated, stale o
 
 test("Admin and employee earnings agree, including a partial full day. Totals exclude missing rates, future, draft and unpublished shifts", () => {
   const d = roster(),
-    hours = payrollHours(d, week, now),
+    hours = payrollHours(d, month, now),
     team = d.people.slice(0, 3);
   assert.equal(hours.has("p2"), false);
   const preview = payrollPreview(
     team,
     hours,
-    week,
+    month,
     new Map([
       ["p0", { text: "200", previous: 15000 }],
       ["p1", { text: "220,50", previous: null }],
     ]),
   );
-  assert.deepEqual(preview.rows.get("p0")!.time, { actual: 430, pending: 450 });
-  assert.deepEqual(preview.rows.get("p1")!.time, { actual: 0, pending: 450 });
+  assert.deepEqual(preview.rows.get("p0")!.time, { actual: 430, pending: 450, plan: 1830 });
+  assert.deepEqual(preview.rows.get("p1")!.time, { actual: 0, pending: 450, plan: 450 });
   assert.deepEqual(preview.entries, edits);
   assert.deepEqual(preview.errors, []);
   assert.equal(hourlyRate(d.people[0], month), 15000);
@@ -109,19 +109,19 @@ test("Admin and employee earnings agree, including a partial full day. Totals ex
     estimate: true,
     missing: 1,
   });
-  applyChange(d, { type: "rates", week, entries: preview.entries }, "", true, now);
+  applyChange(d, { type: "rates", month, entries: preview.entries }, "", true, now);
   for (const person of team) {
     const v = project(d, false, person.id, false, 1, now);
-    assert.deepEqual(preview.rows.get(person.id)?.pay, employeeWeek(v.people[0], v, week, now).pay);
+    assert.deepEqual(preview.rows.get(person.id)?.pay, employeeMonth(v.people[0], v, month, now).pay);
   }
 });
 test("Invalid and concurrent edits are highlighted instead of saving over another rate", () => {
   const d = roster(),
-    hours = payrollHours(d, week, now);
+    hours = payrollHours(d, month, now);
   const invalid = payrollPreview(
     d.people,
     hours,
-    week,
+    month,
     new Map([
       ["p0", { text: "", previous: 15000 }],
       ["p1", { text: "0", previous: null }],
@@ -130,87 +130,125 @@ test("Invalid and concurrent edits are highlighted instead of saving over anothe
   );
   assert.equal(invalid.errors.length, 3);
   assert.deepEqual(invalid.entries, []);
-  const stale = payrollPreview(d.people, hours, week, new Map([["p0", { text: "200", previous: 16000 }]]));
+  const stale = payrollPreview(d.people, hours, month, new Map([["p0", { text: "200", previous: 16000 }]]));
   assert.equal(stale.errors.length, 1);
   assert.deepEqual(stale.entries, []);
 });
 
-test("Monday to Sunday is one payroll week across New Year, even with two rates. Adjacent shifts stay in their weeks", () => {
+test("Count every published shift from the first to last calendar day, separating adjacent months in the same week", () => {
   const d = roster(),
     p = d.people[0],
-    now = "2027-01-05T00:00";
-  const dates = ["2026-12-27", week, "2026-12-31", "2027-01-01", "2027-01-03", "2027-01-04"];
+    after = "2027-01-05T00:00";
+  const dates = [
+    "2026-11-30",
+    month,
+    "2026-12-13",
+    "2026-12-14",
+    "2026-12-27",
+    week,
+    "2026-12-31",
+    "2027-01-01",
+    "2027-01-03",
+    "2027-01-04",
+  ];
   d.published = [...new Set(dates.map(monday))];
   d.live = dates.map((day, i) => ({ ...d.live[0], id: "d" + i, day }));
   d.live[1].actual = { start: "08:00", end: "15:00" };
-  d.live[4].actual = { start: "07:30", end: "15:00" };
-  p.rates = { [month]: 20000, "2027-01-01": 30000 };
-  for (const day of dates.slice(1, 5)) {
-    const mine = employeeWeek(p, d, day, now);
-    assert.deepEqual(mine.time, { actual: 870, pending: 900 });
+  d.live[6].actual = { start: "07:30", end: "15:00" };
+  p.rates = { [month]: 19000, "2027-01-01": 30000 };
+  for (const day of dates.slice(1, 7)) {
+    const mine = employeeMonth(p, d, day, after);
+    assert.deepEqual(mine.time, { actual: 870, pending: 1800, plan: 2700 });
     assert.deepEqual(mine.pay, {
-      rate: undefined,
-      confirmed: 365000,
-      pending: 375000,
-      earned: 740000,
+      rate: 19000,
+      confirmed: 275500,
+      pending: 570000,
+      earned: 845500,
       estimate: true,
     });
-    const payroll = payrollPreview([p], payrollHours(d, day, now), day, new Map());
+    assert.equal(mine.planPay, 855000);
+    const payroll = payrollPreview([p], payrollHours(d, day, after), day, new Map());
     assert.deepEqual(payroll.rows.get(p.id)?.pay, mine.pay);
-    assert.equal(payroll.total.earned, 740000);
-    assert.equal(payroll.total.confirmed, 365000);
+    assert.equal(payroll.total.earned, 845500);
+    assert.equal(payroll.total.confirmed, 275500);
   }
-  assert.equal(employeeWeek(p, d, dates[0], now).pay!.earned, 150000);
-  assert.equal(employeeWeek(p, d, dates[5], "2027-01-04T00:00").pay!.earned, 0);
-  assert.equal(employeeWeek(p, d, dates[5], now).pay!.earned, 225000);
+  assert.equal(employeeMonth(p, d, dates[0], after).pay, null);
+  assert.equal(employeeMonth(p, d, dates[7], "2027-01-01T00:00").pay!.earned, 0);
+  assert.equal(employeeMonth(p, d, dates[7], after).pay!.earned, 675000);
   d.published = d.published.filter((w) => w !== week);
-  assert.equal(employeeWeek(p, d, week, now).pay!.earned, 0);
+  assert.equal(employeeMonth(p, d, month, after).pay!.earned, 560500);
+  assert.equal(employeeMonth(p, d, dates[7], after).pay!.earned, 225000);
 });
 
-test("Weekly rate edits start on Monday and respect saved changes, including a midweek monthly boundary", () => {
+test("First rate entered on the 28th covers the full month without changing records on read. Editing saves the monthly rate", () => {
   const d = roster(),
     p = d.people[0],
-    first = "2027-01-01";
-  p.rates![first] = 24000;
-  const apply = (entries: RateUpdate[], start = week) =>
-    applyChange(d, { type: "rates", week: start, entries }, "", true, now);
+    after = "2027-01-05T00:00";
+  p.rates = { [week]: 19000, "2027-01-01": 23000 };
+  d.live = [
+    { ...d.live[0], day: month },
+    { ...d.live[0], id: "end", day: "2026-12-31" },
+  ];
   const before = structuredClone(d);
-  assert.throws(() => apply(edits, "2026-12-29"));
-  assert.throws(() => apply([...edits, edits[0]]));
-  assert.throws(() => apply([edits[0], { ...edits[1], from: first }]));
-  assert.throws(() => apply([edits[0], { ...edits[0], from: first }]));
-  assert.throws(() => apply([{ ...edits[0], from: "2027-02-01", previous: 28000 }]));
+  assert.equal(hourlyRate(p, "2026-11-30"), undefined);
+  assert.equal(hourlyRate(p, month), 19000);
+  const worked = payrollHours(d, month, after);
+  const row = employeeMonth(p, d, week, after);
+  assert.equal(row.periods.length, 1);
+  assert.equal(row.pay!.earned, 285000);
+  assert.deepEqual(d, before);
+  const preview = payrollPreview([p], worked, month, new Map([[p.id, { text: "220", previous: 19000 }]]));
+  assert.equal(preview.total.earned, 330000);
+  assert.deepEqual(preview.errors, []);
+  send(d, preview.entries);
+  assert.equal(hourlyRate(p, "2026-12-31"), 22000);
+  assert.equal(hourlyRate(p, "2027-01-01"), 23000);
+  assert.equal(employeeMonth(p, d, week, after).pay!.earned, 330000);
+  assert.deepEqual(d.live, before.live);
+});
+
+test("Legacy changes are priced by day within a single month and edited atomically. No new mid-month boundaries", () => {
+  const d = roster(),
+    p = d.people[0],
+    after = "2027-01-05T00:00";
+  d.live = [
+    { ...d.live[0], day: month },
+    { ...d.live[0], id: "end", day: "2026-12-31" },
+  ];
+  p.rates![week] = 24000;
+  const before = structuredClone(d);
+  assert.equal(employeeMonth(p, d, month, after).pay!.earned, 292500);
+  for (const from of ["2026-12-09", "2026-11-30", "2027-02-01", week]) {
+    assert.throws(() => send(d, [edits[0], { ...edits[0], from }]));
+  }
   assert.deepEqual(d, before);
   const preview = payrollPreview(
     [p],
-    payrollHours(d, week, now),
-    week,
+    payrollHours(d, week, after),
+    month,
     new Map([
       [p.id, { text: "200", previous: 15000 }],
-      [p.id + "/" + first, { text: "255", previous: 24000 }],
+      [p.id + "/" + week, { text: "255", previous: 24000 }],
     ]),
   );
   assert.deepEqual(preview.errors, []);
-  assert.deepEqual(preview.entries, [edits[0], { id: p.id, from: first, amount: 25500, previous: 24000 }]);
-  apply(preview.entries);
-  assert.equal(hourlyRate(p, "2026-12-27"), 15000);
-  assert.equal(hourlyRate(p, "2026-12-31"), 20000);
-  assert.equal(hourlyRate(p, "2027-01-01"), 25500);
+  assert.deepEqual(preview.entries, [edits[0], { id: p.id, from: week, amount: 25500, previous: 24000 }]);
+  send(d, preview.entries);
+  assert.equal(hourlyRate(p, "2026-11-30"), 15000);
+  assert.equal(hourlyRate(p, "2026-12-27"), 20000);
+  assert.equal(hourlyRate(p, "2026-12-31"), 25500);
   assert.equal(hourlyRate(p, "2027-02-01"), 28000);
-  applyChange(d, { type: "person", person: p, rate: { week: "2027-01-04", amount: 26100 } }, "", true, now);
-  assert.equal(hourlyRate(d.people[0], "2027-01-03"), 25500);
-  assert.equal(hourlyRate(d.people[0], "2027-01-04"), 26100);
+  assert.deepEqual(employeeMonth(p, d, month, after).pay, preview.rows.get(p.id)?.pay);
 });
 
-test("Don't understate pay when only one part of a week has a rate. Round once for the entire week", () => {
+test("Leap day counts and rounding happens once per employee per month", () => {
   const d = roster(),
     p = d.people[0],
-    now = "2027-01-04T00:00";
-  const first = "2027-01-01";
-  const oneMinute = { ...d.live[0], start: "15:00", end: "15:01" };
-  d.live = [oneMinute, { ...oneMinute, id: "second", day: first }];
-  p.rates = { [first]: 10001 };
-  assert.equal(employeeWeek(p, d, week, now).pay, null);
-  p.rates[week] = 10000;
-  assert.equal(employeeWeek(p, d, week, now).pay!.earned, 333);
+    now = "2028-03-02T00:00";
+  const dates = ["2028-02-01", "2028-02-29", "2028-03-01"];
+  d.published = [...new Set(dates.map(monday))];
+  d.live = dates.map((day, i) => ({ ...d.live[0], day, id: "d" + i, start: "15:00", end: "15:01" }));
+  p.rates = { "2028-02-01": 10000 };
+  assert.equal(employeeMonth(p, d, dates[1], now).pay!.earned, 333);
+  assert.equal(employeeMonth(p, d, dates[2], now).pay!.earned, 167);
 });

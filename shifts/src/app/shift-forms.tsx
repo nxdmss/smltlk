@@ -9,7 +9,6 @@ import {
   type Person,
   shops,
   dow,
-  monday,
   fullDay,
   hoursLabel,
   hourError,
@@ -316,11 +315,8 @@ export function Edit({
     </>
   );
 }
-export function Profile({ p, focus, save, busy, error }: FormProps & { p: Person; focus: string }) {
-  const week = monday(focus),
-    month = startOfMonth(focus);
-  const from = month > week && p.rates?.[month] !== undefined ? month : week;
-  const previous = hourlyRate(p, from);
+export function Profile({ p, month, save, busy, error }: FormProps & { p: Person; month: string }) {
+  const previous = hourlyRate(p, month);
   const [field, setField] = useState(rateInput(previous));
   const value = readRate(field);
   const invalid = (field !== "" || previous !== undefined) && !value;
@@ -331,10 +327,7 @@ export function Profile({ p, focus, save, busy, error }: FormProps & { p: Person
       onSubmit={(e) => {
         e.preventDefault();
         if (invalid) return;
-        const rate =
-          value && value !== previous
-            ? { ...(from === week ? { week } : { month }), amount: value }
-            : undefined;
+        const rate = value && value !== previous ? { month, amount: value } : undefined;
         void save({ type: "person", person, rate }, "Сотрудник сохранён");
       }}
     >
@@ -369,7 +362,7 @@ export function Profile({ p, focus, save, busy, error }: FormProps & { p: Person
           onChange={(e) => setField(e.target.value)}
         />
         <small>
-          Новая ставка действует с {fullDay(from)} {from.slice(0, 4)}.
+          Новая ставка действует с {fullDay(month)} {month.slice(0, 4)}.
         </small>
       </label>
       <label>

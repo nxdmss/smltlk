@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyChange, project } from "../lib/roster";
 import { type Shift, type Data, monday, type Change } from "../lib/schedule";
-import { hourlyRate, employeeWeek, readRate } from "../lib/pay";
+import { hourlyRate, employeeMonth, readRate } from "../lib/pay";
 import { replacements } from "../lib/weekly";
 import { swapOptions, transferOptions } from "../lib/swaps";
 import { testTeam } from "./people";
@@ -244,7 +244,7 @@ test("Individual rate is effective from selected month. Pay uses actual minutes,
   const p = d.people[0];
   const set = (month: string, amount: number) =>
     act(d, "", { type: "person", person: p, rate: { month, amount } });
-  assert.equal(employeeWeek(p, d, week, now).pay, null);
+  assert.equal(employeeMonth(p, d, month, now).pay, null);
   assert.equal(readRate("150,55"), 15055);
   for (const x of ["-10", "0", "0,501", "NaN", "1e4"]) assert.equal(readRate(x), null);
   for (const x of [0, -5, 1.35, NaN, Infinity, 1e13]) assert.throws(() => set(month, x));
@@ -257,7 +257,7 @@ test("Individual rate is effective from selected month. Pay uses actual minutes,
   assert.equal(hourlyRate(saved, "2027-01-29"), 20000);
   assert.equal(hourlyRate(saved, "2027-02-20"), 22550);
   const rows = [...d.live, { ...c, who: "p0" }, { ...b, who: "p4" }];
-  const payFor = (day: string, time: string) => employeeWeek(saved, { ...d, live: rows }, day, time).pay;
+  const payFor = (day: string, time: string) => employeeMonth(saved, { ...d, live: rows }, day, time).pay;
   assert.equal(payFor(a.day, now)!.earned, 0);
   assert.deepEqual(payFor(a.day, a.day + "T16:00"), {
     rate: 20000,

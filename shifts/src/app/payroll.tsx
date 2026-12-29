@@ -2,16 +2,15 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Pencil } from "lucide-react";
 import { duration, fullDay, shortDay, type View } from "@/lib/schedule";
-import { type DraftRate, money, payrollHours, payrollPreview, rateInput } from "@/lib/pay";
+import { type DraftRate, money, payrollHours, payrollPreview, rateInput, rateDates } from "@/lib/pay";
 import type { TeamMember } from "@/lib/team";
-import { rateDates } from "./pay-week";
 import type { Mutate } from "./page";
 
 export type RateGuard = { setDirty: (dirty: boolean) => void; canLeave: () => boolean };
 
 type Props = {
   view: View;
-  week: string;
+  month: string;
   members: TeamMember[];
   people: TeamMember[];
   focusId: string;
@@ -24,16 +23,16 @@ function hours(mins: number) {
   return mins % 60 === 30 ? String(mins / 60).replace(".", ",") + " ч" : duration(mins);
 }
 
-export function Payroll({ view, week, members, people, focusId, mutate, busy, rates }: Props) {
+export function Payroll({ view, month, members, people, focusId, mutate, busy, rates }: Props) {
   const [edits, setEdits] = useState(new Map<string, DraftRate>());
   const [error, setError] = useState("");
   const [detail, expand] = useState("");
   const target = useRef<HTMLInputElement>(null);
-  const worked = useMemo(() => payrollHours(view, week, view.now), [view, week]);
+  const worked = useMemo(() => payrollHours(view, month, view.now), [view, month]);
   const { total, rows, entries, errors } = payrollPreview(
     members.map((m) => m.person),
     worked,
-    week,
+    month,
     edits,
   );
   const dirty = entries.length > 0 || errors.length > 0;
@@ -73,19 +72,19 @@ export function Payroll({ view, week, members, people, focusId, mutate, busy, ra
   async function save() {
     if (busy || errors.length || !entries.length) return;
     try {
-      if (await mutate({ type: "rates", week, entries }, "Ставки сохранены")) reset();
+      if (await mutate({ type: "rates", month, entries }, "Ставки сохранены")) reset();
     } catch (e) {
       setError((e as Error).message);
     }
   }
   const known = members.length - total.missing;
-  const firstChange = entries.map((e) => e.from ?? week).sort()[0] ?? week;
+  const firstChange = entries.map((e) => e.from ?? month).sort()[0] ?? month;
   return (
-    <section className="payroll" aria-label="Зарплаты команды">
+    <section className="payroll" aria-label="Зарплаты команды за месяц">
       <div className="pay-summary">
         <div>
           <span>
-            {dirty ? "Предпросмотр" : known && total.missing ? "Итого по ставкам" : "Итого по команде"}
+            {dirty ? "Предпросмотр" : known && total.missing ? "Итого по ставкам" : "Итого за месяц"}
           </span>
           <strong>{known ? (total.estimate ? "≈ " : "") + money(total.earned) : "–"}</strong>
         </div>
@@ -119,13 +118,13 @@ export function Payroll({ view, week, members, people, focusId, mutate, busy, ra
             </th>
             <th scope="col">Подтверждено</th>
             <th scope="col">На проверке</th>
-            <th scope="col">Всего часов</th>
+            <th scope="col">Отработано</th>
             <th scope="col">Заработано</th>
           </tr>
         </thead>
         <tbody>
           {people.map(({ person: { id, name } }, index) => {
-            const { pay, time, periods } = rows.get(id)!;
+            const { pay, time, periods, planPay } = rows.get(id)!;
             const all = time.actual + time.pending;
             const open = detail === id;
             const toggle = () => expand(open ? "" : id);
@@ -202,6 +201,12 @@ export function Payroll({ view, week, members, people, focusId, mutate, busy, ra
                   <tr className="pay-math">
                     <td colSpan={6}>
                       <div>
+                        {(time.plan !== all || (pay && planPay !== pay.earned)) && (
+                          <>
+                            <span>План на месяц · {duration(time.plan)}</span>
+                            <b>{planPay !== null ? money(planPay) : "–"}</b>
+                          </>
+                        )}
                         <span>Подтверждено · {duration(time.actual)}</span>
                         <b>{pay ? money(pay.confirmed) : "–"}</b>
                         {time.pending > 0 && (

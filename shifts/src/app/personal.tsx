@@ -7,7 +7,6 @@ import {
   days,
   dow,
   monday,
-  range as weekRange,
   fullDay,
   locationName,
   prettyDay,
@@ -15,7 +14,6 @@ import {
   startOfMonth,
   monthTitle,
   minutes,
-  sum,
   hoursLabel,
   duration,
   countShifts,
@@ -34,8 +32,7 @@ import {
   type Duty,
 } from "@/lib/full-shifts";
 import { Offer, ExchangeCard } from "./exchanges";
-import { PayWeekBar, rateDates } from "./pay-week";
-import { money, employeeWeek } from "@/lib/pay";
+import { money, employeeMonth, rateDates } from "@/lib/pay";
 import type { Mutate } from "./page";
 import { Phase, Modal, ShiftInfo, downloadCalendar, Row } from "./ui";
 import { ViewSwitch, useTableView } from "./month-sheet";
@@ -51,14 +48,10 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "calendar" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
-  const { pay, time, periods } = employeeWeek(view.people[0], view, focus, view.now);
-  const payDates = weekRange(monday(focus), true);
+  const { pay, time, periods, planPay } = employeeMonth(view.people[0], view, month, view.now);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);
-  const mine = shifts.filter((s) => startOfMonth(s.day) === month),
-    confirmed = mine.flatMap(partsOf).filter((s) => s.actual);
-  const fact = confirmed.map((s) => s.actual!);
-  const waiting = mine.flatMap(partsOf).filter((s) => !s.actual && endStamp(s) <= view.now);
+  const mine = shifts.filter((s) => startOfMonth(s.day) === month);
   const pub = (d: string) => view.published.includes(monday(d));
   const select = (day: string) => setFocus(day);
   const range = monthDays(focus),
@@ -104,8 +97,8 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
           className="monthly-hours"
           onClick={() => setPop("totals")}
           aria-label={
-            "Часы за месяц и зарплата за неделю " +
-            payDates +
+            "Часы и зарплата за " +
+            monthTitle(month).toLowerCase() +
             (pay ? ", " + money(pay.earned) : ", ставка не указана")
           }
         >
@@ -117,16 +110,16 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
             </span>
             <span>
               <small>По плану</small>
-              <strong>{duration(sum(mine))}</strong>
+              <strong>{duration(time.plan)}</strong>
             </span>
             <span>
               <small>Подтверждено</small>
-              <strong>{duration(sum(fact))}</strong>
+              <strong>{duration(time.actual)}</strong>
             </span>
           </span>
           <span className="earned">
             <span>
-              Зарплата · {payDates}
+              Зарплата за месяц
               {pay && (
                 <span className="own-rate">
                   {duration(time.actual + time.pending)}
@@ -278,26 +271,36 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
       )}
       {pop === "totals" ? (
         <Modal title="Мои часы и зарплата" onClose={() => setPop(null)}>
-          <PayWeekBar {...{ focus, setFocus, today }} />
+          <div className="pay-period">
+            <MonthBar
+              focus={startOfMonth(today) === month ? today : focus}
+              setFocus={setFocus}
+              today={today}
+            />
+          </div>
           <section className="pay-detail">
-            {periods.map(({ key, rate, time: part, from, last }) => (
-              <Row
-                key={key}
-                label={
-                  (periods.length === 1 ? "" : rateDates({ from, last }) + " · ") +
-                  duration(part.actual + part.pending)
-                }
-              >
-                {rate === undefined ? "Без ставки" : "× " + money(rate) + "/ч"}
-              </Row>
-            ))}
+            {planPay !== null && (time.plan !== time.actual + time.pending || planPay !== pay?.earned) && (
+              <Row label={"План · " + duration(time.plan)}>{money(planPay)}</Row>
+            )}
+            {pay &&
+              periods.map(({ key, rate, time: part, from, last }) => (
+                <Row
+                  key={key}
+                  label={
+                    (periods.length === 1 ? "" : rateDates({ from, last }) + " · ") +
+                    duration(part.actual + part.pending)
+                  }
+                >
+                  {rate === undefined ? "Без ставки" : "× " + money(rate) + "/ч"}
+                </Row>
+              ))}
             {pay ? (
               <>
                 <Row label={"Подтверждено · " + duration(time.actual)}>{money(pay.confirmed)}</Row>
                 {pay.estimate && (
                   <Row label={"На проверке · " + duration(time.pending)}>≈ {money(pay.pending)}</Row>
                 )}
-                <Row label="За неделю">
+                <Row label="За месяц">
                   {pay.estimate && "≈ "}
                   {money(pay.earned)}
                 </Row>
@@ -306,15 +309,16 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                 )}
               </>
             ) : (
-              <p className="note">Для расчёта нужна ставка за час.</p>
+              <>
+                <Row label="Подтверждено">{duration(time.actual)}</Row>
+                <Row label="На проверке">{duration(time.pending)}</Row>
+                <p className="note">Для расчёта нужна ставка за час.</p>
+              </>
             )}
           </section>
-          <h3 className="pay-month">Часы · {monthTitle(focus).toLowerCase()}</h3>
-          <Row label="По плану">
-            {countShifts(mine.length)} · {duration(sum(mine))}
-          </Row>
-          <Row label="Подтверждено">{duration(sum(fact))}</Row>
-          <Row label="На проверке">{duration(sum(waiting))}</Row>
+          <h3 className="pay-month">
+            {countShifts(mine.length)} · {duration(time.plan)} по плану
+          </h3>
           {mine.length > 0 && (
             <div className="mini-ledger">
               <div>
