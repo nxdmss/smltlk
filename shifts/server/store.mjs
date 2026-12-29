@@ -22,6 +22,7 @@ import {
   Invalid,
   moscowNow,
   swapOptions,
+  transferOptions,
 } from "./domain.mjs";
 
 export const DOMAIN = process.env.ST_DOMAIN || "shifts.example.com";
@@ -328,7 +329,9 @@ export function store(
       if (path === "options") {
         requireValue(!manager, 403, "Доступно только сотрудникам.");
         requireValue(body.version === row.version, 409, conflict);
-        return swapOptions(d, uid, body.give, moscowNow(), accountIds());
+        const options =
+          body.mode === "transfer" ? transferOptions : swapOptions;
+        return options(d, uid, body.give, moscowNow(), accountIds());
       }
       const change = body.change;
       requireValue(
@@ -338,8 +341,8 @@ export function store(
       );
       requireValue(
         manager
-          ? !["offer", "answer"].includes(change.type)
-          : ["seen", "offer", "answer"].includes(change.type),
+          ? !["offer", "transfer", "answer"].includes(change.type)
+          : ["seen", "offer", "transfer", "answer"].includes(change.type),
         403,
         "Недоступно для этого профиля.",
       );
@@ -374,7 +377,9 @@ export function store(
         manager ? "" : uid,
         manager,
         moscowNow(),
-        change.type === "offer" ? accountIds() : undefined,
+        change.type === "offer" || change.type === "transfer"
+          ? accountIds()
+          : undefined,
       );
       if (reset) setPin(change.person.id || d.people.at(-1).id, reset);
       const content = JSON.stringify(d);

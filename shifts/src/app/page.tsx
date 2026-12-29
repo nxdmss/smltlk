@@ -363,8 +363,9 @@ export default function App() {
   if (!view || !focus)
     return <Gate {...{ busy, error, unlock }} onInput={() => setError("")} />;
   const self = view.people.find((p) => p.id === view.profile);
+  const offers = [...(view.transfers ?? []), ...(view.exchanges ?? [])];
   const unread =
-    view.notices.some((n) => !n.seen) || view.exchanges?.some((x) => !x.seen);
+    view.notices.some((n) => !n.seen) || offers.some((x) => !x.seen);
   function openNotices() {
     setNotices(true);
     void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
@@ -443,10 +444,10 @@ export default function App() {
       </main>
       {notices && (
         <Modal title="Уведомления" onClose={() => setNotices(false)}>
-          {view.exchanges?.map((exchange) => (
+          {offers.map((exchange) => (
             <ExchangeCard key={exchange.id} {...{ exchange, busy, mutate }} />
           ))}
-          {view.notices.length === 0 && !view.exchanges?.length ? (
+          {view.notices.length === 0 && !offers.length ? (
             <p className="muted">Изменений в графике пока нет.</p>
           ) : (
             view.notices.map((n) => (

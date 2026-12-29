@@ -4,6 +4,7 @@ import {
   type Change,
   type Data,
   type Exchange,
+  type Transfer,
   type PendingSwap,
   type Shift,
   type SwapChoice,
@@ -16,7 +17,7 @@ import {
 } from "./schedule";
 import { collision } from "./weekly";
 
-type Pair = [Duty, Duty];
+type Pair = [Duty, Duty | null];
 const summary = (s: Duty) =>
   [fullDay(s.day), locationName(s.shop), hoursLabel(s), roleLabel({ mark: s.mark, switchAt: roleChange(s) })]
     .filter(Boolean)
@@ -56,22 +57,26 @@ function index(data: Data, now: string) {
       JSON.stringify(roleChange(a)) === JSON.stringify(roleChange(b));
     return a.who !== b.who && !identical && fits(a, b) && fits(b, a);
   }
+  // A transfer is to a colleague with the entire date off at every shop.
+  // Check drafts separately so an uncommitted edit cannot cancel a request.
+  function dayOff(a: Duty, recipient: string, includeDraft = false) {
+    return (
+      recipient !== a.who &&
+      people.has(recipient) &&
+      !assignments.has(a.day + recipient) &&
+      (!includeDraft || !data.drafts[monday(a.day)]?.some((r) => r.day === a.day && r.who === recipient))
+    );
+  }
   function current(s: PendingSwap): Pair | null {
-    const a = shifts.get(s.give),
-      b = shifts.get(s.take);
-    if (
-      !a ||
-      !b ||
-      a.who !== s.from ||
-      b.who !== s.to ||
-      signature(a) + signature(b) !== s.signature ||
-      !allowed(a, b)
-    )
-      return null;
+    const a = shifts.get(s.give);
+    if (!a || a.who !== s.from) return null;
+    if (s.take === null) return signature(a) === s.signature && dayOff(a, s.to) ? [a, null] : null;
+    const b = shifts.get(s.take);
+    if (!b || b.who !== s.to || signature(a) + signature(b) !== s.signature || !allowed(a, b)) return null;
     return [a, b];
   }
   const draftShifts = new Map<string, Map<string, Duty>>();
-  function unchanged(a: Duty, b: Duty) {
+  function unchanged(a: Duty, b?: Duty) {
     const w = monday(a.day),
       draft = data.drafts[w];
     if (!draft) return true;
@@ -81,16 +86,16 @@ function index(data: Data, now: string) {
       copy &&
       signature(copy) === signature(a) &&
       !partsOf(copy).some((p, i) => p.actual || p.note !== partsOf(a)[i].note) &&
-      fits(a, b, draft)
+      (!b || fits(a, b, draft))
     );
   }
   function choice(s: Duty, profile: string): SwapChoice {
     return { ...publicDuty(s, people.get(s.who)!, s.who === profile), id: s.id };
   }
-  return { people, shifts, allowed, current, unchanged, choice };
+  return { people, shifts, allowed, current, unchanged, choice, dayOff };
 }
 
-function eligible(data: Data, profile: string, give: string, now: string, accounts: ReadonlySet<string>) {
+function source(data: Data, profile: string, give: string, now: string, accounts: ReadonlySet<string>) {
   const book = index(data, now);
   const a = book.shifts.get(give);
   check(a && a.who === profile && accounts.has(profile), "Выберите свою будущую смену.");
@@ -98,6 +103,11 @@ function eligible(data: Data, profile: string, give: string, now: string, accoun
     (data.swaps ?? []).filter((s) => book.current(s)).flatMap((s) => [s.give, s.take]),
   );
   check(!reserved.has(give), "По этой смене уже есть предложение.");
+  return { a, book, reserved };
+}
+
+function eligible(data: Data, profile: string, give: string, now: string, accounts: ReadonlySet<string>) {
+  const { a, book, reserved } = source(data, profile, give, now, accounts);
   const choices = [...book.shifts.values()].filter(
     (b) =>
       accounts.has(b.who) &&
@@ -143,26 +153,78 @@ export function proposeSwap(
   });
 }
 
-// The only requests visible to a staff member are their own. Never send
-// another person's notes, actual hours, rate, credentials or profile.
-export function currentExchanges(data: Data, profile: string, now: string): Exchange[] {
-  const mine = data.swaps?.filter((s) => s.from === profile || s.to === profile);
-  if (!mine?.length) return [];
-  const book = index(data, now);
-  return mine.flatMap((s) => {
-    const pair = book.current(s);
-    if (!pair) return [];
-    const incoming = s.to === profile;
-    return [
-      {
-        id: s.id,
-        incoming,
-        seen: !incoming || s.seen,
-        mine: book.choice(pair[incoming ? 1 : 0], profile),
-        other: book.choice(pair[incoming ? 0 : 1], profile),
-      },
-    ];
+function recipients(data: Data, profile: string, give: string, now: string, accounts: ReadonlySet<string>) {
+  const { a, book } = source(data, profile, give, now, accounts);
+  check(book.unchanged(a), "Смену сейчас меняет администратор. Повторите после публикации.");
+  const list = [...book.people].filter(([id]) => accounts.has(id) && book.dayOff(a, id, true));
+  return { a, list };
+}
+
+export function transferOptions(
+  data: Data,
+  profile: string,
+  give: string,
+  now: string,
+  accounts: ReadonlySet<string>,
+) {
+  const { list } = recipients(data, profile, give, now, accounts);
+  return list.map(([, name]) => name).sort((a, b) => a.localeCompare(b, "ru"));
+}
+
+export function proposeTransfer(
+  data: Data,
+  profile: string,
+  give: string,
+  recipient: string,
+  now: string,
+  accounts: ReadonlySet<string>,
+) {
+  const { a, list } = recipients(data, profile, give, now, accounts);
+  // Roster names are unique (including the trainee qualifier). Resolve the
+  // selected name at the version the employee saw, then persist the stable id.
+  const matches = list.filter(([, name]) => name === recipient);
+  check(matches.length === 1, "Коллега недоступен. Выберите сотрудника с выходным в этот день.");
+  data.swaps ??= [];
+  data.swaps.unshift({
+    id: crypto.randomUUID(),
+    give: a.id,
+    take: null,
+    from: a.who,
+    to: matches[0][0],
+    signature: signature(a),
+    seen: false,
   });
+}
+
+// Keep one-way requests separate so already-open clients never render them as
+// a swap. Both projections expose only published duty details to participants.
+export function currentExchanges(data: Data, profile: string, now: string) {
+  const exchanges: Exchange[] = [],
+    transfers: Transfer[] = [];
+  const mine = data.swaps?.filter((s) => s.from === profile || s.to === profile);
+  if (mine?.length) {
+    const book = index(data, now);
+    for (const s of mine) {
+      const pair = book.current(s);
+      if (!pair) continue;
+      const [a, b] = pair;
+      const incoming = s.to === profile;
+      const base = { id: s.id, incoming, seen: !incoming || s.seen };
+      if (b)
+        exchanges.push({
+          ...base,
+          mine: book.choice(incoming ? b : a, profile),
+          other: book.choice(incoming ? a : b, profile),
+        });
+      else
+        transfers.push({
+          ...base,
+          slot: book.choice(a, profile),
+          colleague: book.people.get(incoming ? s.from : s.to)!,
+        });
+    }
+  }
+  return { exchanges, transfers };
 }
 
 export function removeInvalidSwaps(data: Data, now: string) {
@@ -177,8 +239,8 @@ export function removeInvalidSwaps(data: Data, now: string) {
       notify(
         data,
         id,
-        "Обмен отменён",
-        (book.people.get(other) ?? "Коллега") + " · Смена изменилась или уже началась.",
+        s.take === null ? "Передача смены отменена" : "Обмен отменён",
+        (book.people.get(other) ?? "Коллега") + " · График изменился или смена уже началась.",
         now,
       );
     }
@@ -201,48 +263,64 @@ export function answerSwap(data: Data, profile: string, c: Extract<Change, { typ
   const [a, b] = pair;
   if (c.action === "accept") {
     check(
-      book.unchanged(a, b) && book.unchanged(b, a),
-      "Эти смены сейчас меняет администратор. Повторите после публикации.",
+      b
+        ? book.unchanged(a, b) && book.unchanged(b, a)
+        : book.unchanged(a) && book.dayOff(a, request.to, true),
+      "График сейчас меняет администратор. Повторите после публикации.",
     );
-    // Apply just the two agreed assignments. Preserve unrelated edits in
-    // either weekly draft so a later publish cannot silently undo a swap.
+    // Keep an unrelated draft in sync. Publishing it must not undo consent.
     const owners = new Map<string, string>();
-    for (const part of partsOf(a)) owners.set(part.id, b.who);
-    for (const part of partsOf(b)) owners.set(part.id, a.who);
+    for (const part of partsOf(a)) owners.set(part.id, request.to);
+    if (b) for (const part of partsOf(b)) owners.set(part.id, a.who);
     const reassign = (s: Shift) => {
       const who = owners.get(s.id);
       return who ? { ...s, who, note: "" } : s;
     };
     data.live = data.live.map(reassign);
-    for (const w of new Set([monday(a.day), monday(b.day)])) {
-      if (data.drafts[w]) data.drafts[w] = data.drafts[w].map(reassign);
-    }
-    notify(
-      data,
-      "manager",
-      "Сотрудники обменялись сменами",
-      book.people.get(a.who) + " · " + summary(b) + "\n" + book.people.get(b.who) + " · " + summary(a),
-      now,
-    );
-    for (const [before, after] of [
-      [a, b],
-      [b, a],
-    ]) {
+    const weeks = new Set([monday(a.day)]);
+    if (b) weeks.add(monday(b.day));
+    for (const w of weeks) if (data.drafts[w]) data.drafts[w] = data.drafts[w].map(reassign);
+    const from = book.people.get(request.from)!,
+      to = book.people.get(request.to)!;
+    if (b) {
       notify(
         data,
-        before.who,
-        "Обмен состоялся · " + book.people.get(after.who),
-        "Ваша новая смена · " + summary(after),
+        "manager",
+        "Сотрудники обменялись сменами",
+        from + " · " + summary(b) + "\n" + to + " · " + summary(a),
         now,
       );
+      for (const [before, after] of [
+        [a, b],
+        [b, a],
+      ]) {
+        notify(
+          data,
+          before.who,
+          "Обмен состоялся · " + book.people.get(after.who),
+          "Ваша новая смена · " + summary(after),
+          now,
+        );
+      }
+    } else {
+      const off = !data.live.some((s) => s.who === a.who && s.day === a.day);
+      notify(data, "manager", "Смена передана", from + " → " + to + "\n" + summary(a), now);
+      notify(
+        data,
+        request.from,
+        "Смена передана · " + to,
+        off ? fullDay(a.day) + " у вас выходной." : summary(a),
+        now,
+      );
+      notify(data, request.to, "Смена принята · " + from, summary(a), now);
     }
   } else {
     const cancel = c.action === "cancel";
     notify(
       data,
-      cancel ? b.who : a.who,
-      cancel ? "Предложение отозвано" : "Обмен отклонён",
-      book.people.get(profile) + " · " + summary(a) + " ↔ " + summary(b),
+      cancel ? request.to : request.from,
+      cancel ? "Предложение отозвано" : b ? "Обмен отклонён" : "Передача смены отклонена",
+      book.people.get(profile) + " · " + summary(a) + (b ? " ↔ " + summary(b) : ""),
       now,
     );
   }

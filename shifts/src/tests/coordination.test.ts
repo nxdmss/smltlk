@@ -4,7 +4,7 @@ import { applyChange, project } from "../lib/roster";
 import { type Shift, type Data, monday, type Change } from "../lib/schedule";
 import { hourlyRate, payFor, readRate } from "../lib/pay";
 import { replacements } from "../lib/weekly";
-import { swapOptions } from "../lib/swaps";
+import { swapOptions, transferOptions } from "../lib/swaps";
 import { testTeam } from "./people";
 
 const now = "2026-12-29T04:30",
@@ -120,6 +120,96 @@ test("No offers for colleagues without access, inactive, already scheduled or al
   delete d.drafts[week];
   d.live.push({ ...c, id: "taken", who: "p0", shop: 2 });
   assert.throws(() => offer(d));
+});
+const handoff = { type: "transfer", give: a.id, recipient: "Бариста03" } as const;
+test("A free employee can take a full day without returning a shift, only on their own consent", () => {
+  const d = sample();
+  const extra = { ...a, shop: 2, who: "p3", id: "extra" };
+  d.drafts[week] = structuredClone([a, b, extra]);
+  assert.deepEqual(transferOptions(d, "p0", "a", now, accounts), ["Бариста02", "Бариста03"]);
+  act(d, "p0", handoff);
+  assert.deepEqual(d.live, [a, b, c]);
+  const pending = view(d, "p2").transfers![0];
+  const approve = { type: "answer", id: pending.id, action: "accept" } as const;
+  assert.equal(pending.incoming, true);
+  assert.equal(pending.seen, false);
+  assert.equal(pending.colleague, "Бариста01");
+  assert.equal(pending.slot.end, "23:00");
+  assert.equal(pending.slot.switchAt?.mark, "К");
+  assert.doesNotMatch(JSON.stringify(pending), /private|rates|43210/);
+  assert.equal(view(d, "p0").transfers![0].colleague, "Бариста03");
+  assert.equal(view(d, "p1").transfers!.length, 0);
+  assert.equal(view(d, "p2").exchanges!.length, 0);
+  act(d, "p2", { type: "seen" });
+  assert.equal(view(d, "p2").transfers![0].seen, true);
+  assert.throws(() => offer(d));
+  assert.throws(() => act(d, "p0", handoff));
+  for (const who of ["p0", "p1", ""]) assert.throws(() => act(d, who, approve));
+  assert.equal(view(d, "").notices.length, 0);
+  act(d, "p2", approve);
+  assert.deepEqual(d.live, [{ ...a, who: "p2", note: "" }, { ...b, who: "p2", note: "" }, c]);
+  assert.equal(view(d, "p0").live.length, 0);
+  assert.match(view(d, "p0").notices[0].text, /выходной/);
+  assert.equal(view(d, "p2").board.find((s) => s.mine)?.full, true);
+  assert.equal(view(d, "p2").transfers!.length, 0);
+  assert.equal(view(d, "").notices.length, 1);
+  assert.match(view(d, "").notices[0].text, /Бариста01 → Бариста03.*ST-1/s);
+  assert.throws(() => act(d, "p2", approve));
+  act(d, "", { type: "publish", week });
+  assert.equal(d.live.find((s) => s.id === "a")?.who, "p2");
+  assert.equal(d.live.find((s) => s.id === "b")?.who, "p2");
+  assert.equal(d.live.find((s) => s.id === "extra")?.who, "p3");
+});
+test("A one-way offer can be refused or withdrawn without touching either schedule", () => {
+  const d = sample();
+  for (const action of ["cancel", "decline"] as const) {
+    act(d, "p0", handoff);
+    const id = d.swaps![0].id;
+    assert.throws(() => act(d, action === "cancel" ? "p2" : "p0", { type: "answer", id, action }));
+    act(d, action === "cancel" ? "p0" : "p2", { type: "answer", id, action });
+    assert.equal(d.swaps!.length, 0);
+    assert.deepEqual(d.live, [a, b, c]);
+    assert.equal(view(d, "").notices.length, 0);
+  }
+});
+test("Handing off requires a whole day off across all shops, checked again at acceptance", () => {
+  const d = sample();
+  d.live = [a, c];
+  d.people[3].archived = true;
+  const late = { ...b, who: "p2", id: "late", shop: 2 };
+  for (const recipient of ["Бариста01", "Бариста04", "Бариста05", "Nobody"]) {
+    assert.throws(() => act(d, "p0", { ...handoff, recipient }));
+  }
+  assert.throws(() => act(d, "p1", handoff));
+  d.live.push(late);
+  assert.deepEqual(transferOptions(d, "p0", a.id, now, accounts), ["Бариста02"]);
+  assert.throws(() => act(d, "p0", handoff));
+  d.live.pop();
+  act(d, "p0", handoff);
+  const accept = { type: "answer", id: d.swaps![0].id, action: "accept" } as const;
+  assert.throws(() => act(d, "p2", accept, a.day + "T07:30"));
+  d.drafts[week] = [a, late];
+  assert.throws(() => act(d, "p2", accept), /администратор/);
+  act(d, "", { type: "publish", week });
+  assert.equal(d.swaps!.length, 0);
+  assert.throws(() => act(d, "p2", accept));
+  assert.equal(d.live.find((s) => s.id === "a")?.who, "p0");
+  assert.equal(view(d, "").notices.length, 0);
+});
+test("Taking one of two offers for the same date automatically closes the other", () => {
+  const d = sample();
+  d.live = [a, { ...b, who: "p1", shop: 1 }, c];
+  act(d, "p0", handoff);
+  const first = d.swaps![0].id;
+  act(d, "p1", { ...handoff, give: "b" });
+  const secondId = d.swaps![0].id;
+  act(d, "p2", { type: "answer", id: first, action: "accept" });
+  assert.equal(d.swaps!.length, 0);
+  assert.throws(() => act(d, "p2", { type: "answer", id: secondId, action: "accept" }));
+  assert.deepEqual(
+    d.live.map((s) => s.who),
+    ["p2", "p1", "p1"],
+  );
 });
 test("Replacement respects published, drafted and actual hours, prefers free days, preserves positions on a full day", () => {
   const d = sample();

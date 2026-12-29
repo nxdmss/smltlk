@@ -25,7 +25,7 @@ export type WeekPattern = Record<number, Hours[]>;
 export type PendingSwap = {
   id: string;
   give: string;
-  take: string;
+  take: string | null; // No shift in return for a one-way transfer.
   from: string;
   to: string;
   signature: string;
@@ -59,7 +59,15 @@ export type Exchange = {
   mine: SwapChoice;
   other: SwapChoice;
 };
+export type Transfer = {
+  id: string;
+  incoming: boolean;
+  seen: boolean;
+  colleague: string;
+  slot: SwapChoice;
+};
 export type View = Data & {
+  transfers?: Transfer[];
   exchanges?: Exchange[];
   board: PublicShift[];
   profile: string;
@@ -76,6 +84,7 @@ export type Change =
   | { type: "person"; person: Person; rate?: { month: string; amount: number } }
   | { type: "replace"; week: string; ids: string[]; who: string }
   | { type: "offer"; give: string; take: string }
+  | { type: "transfer"; give: string; recipient: string }
   | { type: "answer"; id: string; action: "accept" | "decline" | "cancel" }
   | { type: "weeks"; action: "discard" | "publish"; weeks: string[] }
   | { type: "pattern"; week: string; shop: number; hours: Hours[] }

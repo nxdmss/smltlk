@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ArrowLeftRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   type View,
   type PublicShift,
   type SwapChoice,
   type Exchange,
+  type Transfer,
   shortDay,
   locationName,
   weekNames,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/schedule";
 import { roleLabel } from "@/lib/full-shifts";
 import { Message, Modal } from "./ui";
-import { swapChoices } from "./api";
+import { swapChoices, transferChoices } from "./api";
 import type { Mutate } from "./page";
 
 type Actions = { mutate: Mutate; busy: boolean };
@@ -38,6 +39,7 @@ function Brief({ s }: { s: PublicShift }) {
 export function Offer({
   view,
   give,
+  mode,
   busy,
   mutate,
   close,
@@ -45,21 +47,29 @@ export function Offer({
 }: Actions & {
   view: View;
   give: string;
+  mode: "swap" | "transfer";
   close: () => void;
   back: () => void;
 }) {
-  const [choices, setChoices] = useState<SwapChoice[] | null>(null);
+  const transfer = mode === "transfer";
+  const [options, setOptions] = useState<{ names: string[]; shifts: SwapChoice[] } | null>(null);
   const [person, select] = useState("");
   const [selected, choose] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
-    setChoices(null);
+    setOptions(null);
     select("");
     choose("");
-    swapChoices(give, view.version)
-      .then((rows) => {
-        if (current) setChoices(rows);
+    async function load() {
+      if (transfer) return { names: await transferChoices(give, view.version), shifts: [] };
+      const shifts = await swapChoices(give, view.version);
+      const names = [...new Set(shifts.map((s) => s.name))].sort((a, b) => a.localeCompare(b, "ru"));
+      return { names, shifts };
+    }
+    load()
+      .then((result) => {
+        if (current) setOptions(result);
       })
       .catch((e) => {
         if (current) setError(e.message);
@@ -67,17 +77,27 @@ export function Offer({
     return () => {
       current = false;
     };
-  }, [give, view.version]);
-  const names = [...new Set(choices?.map((s) => s.name))].sort((a, b) => a.localeCompare(b, "ru"));
+  }, [give, view.version, transfer]);
+  const choices = options?.shifts;
+  const names = options?.names;
   const mine = view.live.find((s) => s.id === give);
   const own = view.board.find(
     (s) => s.mine && s.day === mine?.day && s.shop === mine.shop && s.start === mine.start,
   );
   const target = choices?.find((s) => s.id === selected);
-  const title = target ? "Обмен · " + target.name : person || "С кем поменяться?";
+  const title = transfer
+    ? person
+      ? "Передача · " + person
+      : "Кому отдать смену?"
+    : target
+      ? "Обмен · " + target.name
+      : person || "С кем поменяться?";
   async function send() {
     try {
-      if (await mutate({ type: "offer", give, take: selected }, "Предложение отправлено")) close();
+      const change = transfer
+        ? { type: "transfer" as const, give, recipient: person }
+        : { type: "offer" as const, give, take: selected };
+      if (await mutate(change, "Предложение отправлено")) close();
     } catch (e) {
       setError((e as Error).message);
     }
@@ -110,15 +130,27 @@ export function Offer({
       <Message error={error} />
       {!choices && !error && (
         <p className="muted" role="status">
-          Ищем подходящие смены…
+          {transfer ? "Ищем коллег с выходным…" : "Ищем подходящие смены…"}
         </p>
       )}
-      {choices && !choices.length && (
-        <p className="muted">У коллег с доступом нет подходящих смен для обмена.</p>
+      {names && !names.length && (
+        <p className="muted">
+          {transfer
+            ? "В этот день нет свободных коллег с кодом входа."
+            : "У коллег с доступом нет подходящих смен для обмена."}
+        </p>
       )}
-      {own && target ? (
+      {own && (target || (transfer && person)) ? (
         <>
-          <SwapDetails mine={own} other={target} />
+          {target ? (
+            <SwapDetails mine={own} other={target} />
+          ) : (
+            <div className="swap-details">
+              <small>Отдаёте без обмена</small>
+              <Brief s={own} />
+              <p className="note">Смена перейдёт коллеге после согласия.</p>
+            </div>
+          )}
           <button type="button" className="primary full" disabled={busy} onClick={() => void send()}>
             Отправить предложение
           </button>
@@ -141,7 +173,7 @@ export function Offer({
               </button>
             ))}
         </div>
-      ) : choices && choices.length > 0 ? (
+      ) : names && names.length > 0 ? (
         <div className="name-grid swap-names">
           {names.map((name) => (
             <button key={name} type="button" onClick={() => select(name)}>
@@ -165,9 +197,10 @@ function SwapDetails({ mine, other }: { mine: PublicShift; other: PublicShift })
   );
 }
 
-export function ExchangeCard({ exchange, busy, mutate }: Actions & { exchange: Exchange }) {
+export function ExchangeCard({ exchange, busy, mutate }: Actions & { exchange: Exchange | Transfer }) {
   const [error, setError] = useState("");
-  const { id, mine, other, incoming } = exchange;
+  const { id, incoming } = exchange;
+  const transfer = "slot" in exchange;
   async function answer(action: "accept" | "decline" | "cancel") {
     setError("");
     try {
@@ -179,11 +212,18 @@ export function ExchangeCard({ exchange, busy, mutate }: Actions & { exchange: E
   return (
     <section className="swap-card">
       <h3>
-        <ArrowLeftRight />
-        {incoming ? "Предложение · " : "Ждём ответа · "}
-        {other.name}
+        {transfer ? <ArrowRight /> : <ArrowLeftRight />}
+        {incoming ? (transfer ? "Смена от коллеги · " : "Предложение · ") : "Ждём ответа · "}
+        {transfer ? exchange.colleague : exchange.other.name}
       </h3>
-      <SwapDetails mine={mine} other={other} />
+      {transfer ? (
+        <div className="swap-details">
+          <small>{incoming ? "Взять смену без обмена" : "Отдаёте без обмена"}</small>
+          <Brief s={exchange.slot} />
+        </div>
+      ) : (
+        <SwapDetails mine={exchange.mine} other={exchange.other} />
+      )}
       <Message error={error} />
       <div className="swap-actions">
         {incoming ? (
@@ -197,7 +237,7 @@ export function ExchangeCard({ exchange, busy, mutate }: Actions & { exchange: E
               Отклонить
             </button>
             <button type="button" className="primary" disabled={busy} onClick={() => void answer("accept")}>
-              Поменяться
+              {transfer ? "Взять смену" : "Поменяться"}
             </button>
           </>
         ) : (

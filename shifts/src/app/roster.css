@@ -1556,3 +1556,37 @@
 .notice p {
   white-space: pre-line;
 }
+
+.duty-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 16px;
+}
+.duty-actions button {
+  padding: 0 4px;
+  font-size: clamp(0.85rem, 3.8vw, 0.94rem);
+  gap: 6px;
+}
+.duty-actions svg,
+.duty-calendar svg {
+  width: 17px;
+  height: 17px;
+}
+.duty-calendar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  color: var(--mute);
+  font-size: 0.9rem;
+  font-weight: 520;
+}
+@media (max-width: 355px) {
+  .duty-actions svg {
+    display: none;
+  }
+}

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CalendarPlus, CheckCheck, ChevronRight, ArrowLeftRight } from "lucide-react";
+import { CalendarPlus, CheckCheck, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
 import {
   type View,
   add,
@@ -48,7 +48,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
   const [shared, setShared] = useState(false),
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "calendar" | "totals" | null>(null);
-  const [offering, offer] = useState(false);
+  const [offering, offer] = useState<"swap" | "transfer" | null>(null);
   const pay = payFor(view.people[0], view.live, month, view.now);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);
@@ -63,9 +63,12 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
     cells = days(add(month, -offset), Math.ceil((range.length + offset) / 7) * 7);
   const selected = mine.filter((s) => s.day === focus);
   const active = typeof pop === "object" && pop ? shifts.find((s) => s.id === pop.id) : undefined;
-  const exchange = active && view.exchanges?.find((s) => s.mine.id === active.id);
+  const exchange =
+    active &&
+    (view.exchanges?.find((s) => s.mine.id === active.id) ??
+      view.transfers?.find((s) => !s.incoming && s.slot.id === active.id));
   function closeDuty() {
-    offer(false);
+    offer(null);
     setPop(null);
   }
   return (
@@ -325,7 +328,13 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
           </button>
         </Modal>
       ) : active && offering && !exchange ? (
-        <Offer give={active.id} {...{ view, busy, mutate }} close={closeDuty} back={() => offer(false)} />
+        <Offer
+          mode={offering}
+          give={active.id}
+          {...{ view, busy, mutate }}
+          close={closeDuty}
+          back={() => offer(null)}
+        />
       ) : active ? (
         <Modal title={active.full ? "Полная смена" : "Моя смена"} small onClose={closeDuty}>
           {exchange ? (
@@ -348,13 +357,17 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                 pair={view.patterns?.[monday(active.day)]?.[active.shop]}
               />
               {!started(active, view.now) && !partsOf(active).some((s) => s.actual) && (
-                <button type="button" className="primary full" disabled={busy} onClick={() => offer(true)}>
-                  <ArrowLeftRight />
-                  Обменяться
-                </button>
+                <div className="duty-actions">
+                  <button type="button" className="primary" disabled={busy} onClick={() => offer("transfer")}>
+                    <ArrowRight /> Отдать смену
+                  </button>
+                  <button type="button" className="secondary" disabled={busy} onClick={() => offer("swap")}>
+                    <ArrowLeftRight /> Обменяться
+                  </button>
+                </div>
               )}
               <button
-                className="secondary full"
+                className="duty-calendar"
                 onClick={() => {
                   downloadCalendar([active]);
                   setPop(null);

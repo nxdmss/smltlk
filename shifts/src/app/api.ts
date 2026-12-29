@@ -99,3 +99,5 @@ export async function request(
 }
 export const swapChoices = (give: string, version: number) =>
   post<SwapChoice[]>("options", { give, version });
+export const transferChoices = (give: string, version: number) =>
+  post<string[]>("options", { give, version, mode: "transfer" });

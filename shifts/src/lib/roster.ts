@@ -37,7 +37,7 @@ import {
 
 import { Invalid, check, notify } from "./events";
 export { Invalid };
-import { answerSwap, proposeSwap, currentExchanges, removeInvalidSwaps } from "./swaps";
+import { answerSwap, proposeSwap, proposeTransfer, currentExchanges, removeInvalidSwaps } from "./swaps";
 
 const uid = () => crypto.randomUUID();
 
@@ -92,7 +92,7 @@ export function project(
     version,
     now,
     admin: false,
-    exchanges: currentExchanges(data, profile, now),
+    ...currentExchanges(data, profile, now),
     published: data.published,
     drafts: {},
     notices: data.notices.filter((n) => n.who === profile).map((n) => ({ ...n, text: noticeText(n.text) })),
@@ -231,12 +231,13 @@ export function applyChange(
   now: string,
   accounts: ReadonlySet<string> = new Set(),
 ) {
-  if (c.type === "offer" || c.type === "answer") {
+  if (c.type === "offer" || c.type === "transfer" || c.type === "answer") {
     check(
       !owner && d.people.some((p) => p.id === profile && !p.archived),
       "Обмен доступен только сотрудникам.",
     );
     if (c.type === "offer") proposeSwap(d, profile, c.give, c.take, now, accounts);
+    else if (c.type === "transfer") proposeTransfer(d, profile, c.give, c.recipient, now, accounts);
     else answerSwap(d, profile, c, now);
   } else {
     changeSchedule(d, c, profile, owner, now);
@@ -246,7 +247,7 @@ export function applyChange(
 
 function changeSchedule(
   d: Data,
-  c: Exclude<Change, { type: "offer" | "answer" }>,
+  c: Exclude<Change, { type: "offer" | "transfer" | "answer" }>,
   profile: string,
   owner: boolean,
   now: string,

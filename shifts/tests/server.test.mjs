@@ -532,7 +532,7 @@ test("Local enrollment links the right person once. Conflicts, archives and repe
   );
 });
 
-test("Actual SQLite sessions can complete a swap after a restart. Payroll information stays scoped to each account", (t) => {
+test("SQLite sessions can complete swaps and one-way transfers after restarts. Payroll information stays scoped to each account", (t) => {
   const dir = root();
   const data = structuredClone(base);
   const week = nextWeek;
@@ -591,4 +591,29 @@ test("Actual SQLite sessions can complete a swap after a restart. Payroll inform
   assert.ok(change(admin, { type: "seen" }).notices[0].seen);
   assert.equal(get(a).notices[0].seen, false);
   assert.throws(() => change(b, accept), /недоступно/);
+  db.enroll("Бариста3", "543");
+  const free = auth("543");
+  const opts = { mode: "transfer", give: "test1", version: db.read().version };
+  assert.deepEqual(db.perform(a, "options", opts), ["Бариста3"]);
+  const transfer = { type: "transfer", give: "test1", recipient: "Бариста3" };
+  assert.throws(
+    () => change(admin, transfer),
+    (e) => e.status === 403,
+  );
+  const pending = change(a, transfer).transfers[0];
+  assert.equal(pending.incoming, false);
+  assert.equal(get(free).live.length, 0);
+  assert.equal(get(admin).notices.length, 1);
+  db.close();
+  db = store(dir);
+  assert.equal(get(free).transfers[0].id, pending.id);
+  const result = change(free, {
+    type: "answer",
+    id: pending.id,
+    action: "accept",
+  });
+  assert.equal(result.live[0].id, "test1");
+  assert.equal(get(a).live.length, 0);
+  assert.equal(get(b).live[0].id, "test0");
+  assert.equal(get(admin).notices[0].title, "Смена передана");
 });
