@@ -1,5 +1,5 @@
 "use client";
-import { Plus, CheckCheck } from "lucide-react";
+import { Plus, Pencil } from "lucide-react";
 import {
   type View,
   type Shift,
@@ -16,7 +16,7 @@ import {
   different,
 } from "@/lib/schedule";
 import { assignments, hoursFor, periodTiles } from "@/lib/weekly";
-import { duties, fullyConfirmed, roleChange, roleLabel, partsOf, type Duty } from "@/lib/full-shifts";
+import { duties, attendanceLabel, roleChange, roleLabel, partsOf, type Duty } from "@/lib/full-shifts";
 
 type Props = {
   view: View;
@@ -45,7 +45,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
   function tile(s: Duty, period?: number) {
     const name = names.get(s.who) || "Сотрудник";
     const job = { mark: s.mark, switchAt: roleChange(s) };
-    const confirmed = fullyConfirmed(s);
+    const correction = attendanceLabel(s);
     const changed =
       before.size > 0 &&
       partsOf(s).some((part) => {
@@ -59,7 +59,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
       name,
       hoursLabel(s),
       roleLabel(job, true) || station(),
-      confirmed && "Часы подтверждены",
+      correction,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -73,7 +73,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
         onClick={() => onChoose(s)}
       >
         <span className="spot-name">{name}</span>
-        {confirmed && <CheckCheck />}
+        {correction && <Pencil aria-hidden="true" />}
         <span className="role-letter">{roleLabel(job) || "?"}</span>
       </button>
     );

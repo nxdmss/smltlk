@@ -1,4 +1,5 @@
-import { confirmedMinutes, duties, type Duty } from "./full-shifts";
+import { duties, type Duty } from "./full-shifts";
+import { payrollHours } from "./pay";
 import { weeksInMonth } from "./month-grid";
 import { type Data, type Person, normalizeSearch, planned, startOfMonth, sum } from "./schedule";
 
@@ -13,8 +14,10 @@ export type TeamMember = {
 
 const byName = new Intl.Collator("ru", { sensitivity: "base", numeric: true });
 
-export function teamMonth(data: Data, focus: string): TeamMember[] {
+export function teamMonth(data: Data, focus: string, now: string): TeamMember[] {
   const month = startOfMonth(focus);
+  // Plans can contain drafts. Credited time only comes from published shifts.
+  const worked = payrollHours(data, month, now);
   const rows = weeksInMonth(month)
     .flatMap((w) => planned(data, w))
     .filter((s) => startOfMonth(s.day) === month);
@@ -33,7 +36,7 @@ export function teamMonth(data: Data, focus: string): TeamMember[] {
         list,
         count: list.length,
         plan: sum(list),
-        actual: list.reduce((t, duty) => t + confirmedMinutes(duty), 0),
+        actual: Array.from(worked.get(person.id)?.values() ?? []).reduce((t, d) => t + d.actual, 0),
       };
     });
 }

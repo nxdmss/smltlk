@@ -9,7 +9,7 @@ import {
   cleanPattern,
   replacements,
 } from "./weekly";
-import type { Change, Data, Person, Shift, View } from "./schedule";
+import type { Change, Data, Hours, Person, Shift, View } from "./schedule";
 import {
   monday,
   startOfMonth,
@@ -28,6 +28,7 @@ import {
   different,
   hoursLabel,
   endStamp,
+  hasCorrection,
   minutes,
   duration,
   stationOptions,
@@ -317,28 +318,50 @@ function changeSchedule(
   if (c.type === "person") return staffChange(d, c.person, c.rate);
   if (c.type === "confirm") {
     const s = d.live.find((v) => v.id === c.id);
-    check(s && endStamp(s) <= now, "Подтверждать можно только завершённые смены.");
-    const w = monday(s.day);
-    check(!d.drafts[w], "Сначала опубликуйте или отмените правки недели.");
-    if (c.hours) {
+    check(
+      s && d.published.includes(monday(s.day)) && endStamp(s) <= now,
+      "Изменить часы можно после окончания опубликованной смены.",
+    );
+    const draft = d.drafts[monday(s.day)];
+    const copy = draft?.find((item) => item.id === s.id);
+    check(!draft || (copy && !different(s, copy)), "Сначала опубликуйте или отмените правки этой смены.");
+    const absent = c.hours === "absent";
+    let override: Hours | undefined;
+    if (c.hours !== null && c.hours !== "absent") {
+      check(c.hours && typeof c.hours === "object", "Проверьте время.");
       const error = hourError(c.hours);
       check(!error, error);
-      const test = { ...s, start: c.hours.start, end: c.hours.end };
-      check(endStamp(test) <= now, "Смена ещё не закончилась.");
-      const other = d.live.find((b) => overlap(test, { ...b, ...b.actual }));
-      check(!other, "Это время пересекается с другой сменой.");
-      s.actual = { start: c.hours.start, end: c.hours.end };
-      notify(
-        d,
-        s.who,
-        "Часы подтверждены",
-        fullDay(s.day) + ", " + hoursLabel(s.actual) + " · " + duration(minutes(s.actual)),
-        now,
-      );
-    } else {
-      delete s.actual;
-      notify(d, s.who, "Подтверждение снято", details(s), now);
+      if (c.hours.start !== s.start || c.hours.end !== s.end)
+        override = { start: c.hours.start, end: c.hours.end };
     }
+    const test = { ...s, ...override };
+    if (!absent) {
+      check(endStamp(test) <= now, "Укажите уже отработанное время.");
+      const conflict = (b: Shift) => !b.absent && overlap(test, { ...b, ...b.actual });
+      check(!d.live.some(conflict), "Это время пересекается с другой сменой.");
+      check(!draft?.some(conflict), "Это время пересекается со сменой в черновике.");
+    }
+    // A later publish of an unrelated draft must not undo the exception.
+    for (const row of [s, copy]) {
+      if (!row) continue;
+      delete row.actual;
+      delete row.absent;
+      if (absent) row.absent = true;
+      else if (override) row.actual = { ...override };
+    }
+    notify(
+      d,
+      s.who,
+      absent ? "Отмечен невыход" : override ? "Часы изменены" : "Часы восстановлены по графику",
+      fullDay(s.day) +
+        " · " +
+        locationName(s.shop) +
+        " · " +
+        hoursLabel(test) +
+        " · " +
+        duration(absent ? 0 : minutes(test)),
+      now,
+    );
     return;
   }
   const w = c.week;
@@ -353,7 +376,7 @@ function changeSchedule(
     check(Array.isArray(c.ids) && c.ids.length >= 1 && c.ids.length <= 2, "Выберите смену.");
     const slots = rows.filter((s) => c.ids.includes(s.id));
     check(
-      slots.length === c.ids.length && slots.every((s) => !s.actual && endStamp(s) > now),
+      slots.length === c.ids.length && slots.every((s) => !s.actual && !s.absent && endStamp(s) > now),
       "Смена недоступна для замены.",
     );
     if (slots.length === 2) {
@@ -391,6 +414,7 @@ function changeSchedule(
     rows = from.map((s) => {
       const copy = { ...s, day: add(s.day, 7), id: uid() };
       delete copy.actual;
+      delete copy.absent;
       return copy;
     });
     const source = add(w, -7);
@@ -411,7 +435,7 @@ function changeSchedule(
     const id = c.type === "save" ? c.item.id : c.id,
       prev = rows.find((s) => s.id === id);
     check(!id || prev, "Смена не найдена.");
-    check(!prev?.actual, "Сначала снимите подтверждение часов.");
+    check(!prev || !hasCorrection(prev), "Сначала верните часы по графику.");
     rows = rows.filter((s) => s.id !== id);
     if (c.type === "save") {
       const { who, shop, start, end, note, mark = "" } = c.item;

@@ -18,7 +18,8 @@ export type Shift = Hours & {
   day: string;
   note: string;
   mark?: string;
-  actual?: Hours;
+  actual?: Hours; // Explicit override only. Completed shifts default to their published hours.
+  absent?: true;
 };
 export type Notice = { id: string; who: string; title: string; text: string; date: string; seen: boolean };
 export type WeekPattern = Record<number, Hours[]>;
@@ -81,7 +82,7 @@ export type Change =
   | { type: "save"; week: string; item: Shift; dates: string[] }
   | { type: "delete"; week: string; id: string }
   | { type: "copy" | "publish" | "discard"; week: string }
-  | { type: "confirm"; id: string; hours: Hours | null }
+  | { type: "confirm"; id: string; hours: Hours | "absent" | null }
   | { type: "rates"; month: string; entries: RateUpdate[] }
   | { type: "person"; person: Person; rate?: { month: string; amount: number } }
   | { type: "replace"; week: string; ids: string[]; who: string }
@@ -189,6 +190,14 @@ export const countShifts = (n: number) =>
         : "смен");
 export const hoursLabel = (s: Hours) => s.start + " – " + s.end;
 export const endStamp = (s: Shift) => (s.end === "00:00" ? add(s.day, 1) + "T00:00" : s.day + "T" + s.end);
+// Only published shifts are passed here. No timer job or database write is
+// necessary when a shift ends. The clock comes from the server in Moscow time.
+export function workedMinutes(s: Shift, now: string) {
+  return !s.absent && endStamp(s) <= now ? minutes(s.actual ?? s) : 0;
+}
+export function hasCorrection(s: Shift) {
+  return !!s.absent || !!(s.actual && (s.actual.start !== s.start || s.actual.end !== s.end));
+}
 export const started = (s: Shift, now: string) => s.day + "T" + s.start <= now;
 export function isMorning(s: Hours, pair?: Hours[]) {
   // For a custom week use its shift boundaries, including an early handover.

@@ -5,7 +5,8 @@ import { teamMonth, visibleTeam } from "../lib/team";
 import { testTeam } from "./people";
 
 const day = "2026-12-31",
-  week = monday(day);
+  week = monday(day),
+  now = day + "T17:00";
 const morning: Shift = {
   id: "a",
   day,
@@ -39,31 +40,31 @@ function roster(): Data {
 }
 test("The team overview counts a full day once, keeps exact confirmed minutes and respects month boundaries", () => {
   const d = roster();
-  const dec = teamMonth(d, day);
+  const dec = teamMonth(d, day, now);
   assert.deepEqual(
     dec.map((r) => [r.person.id, r.count, r.plan, r.actual]),
     [
       ["p0", 1, 930, 445],
       ["p1", 1, 450, 480],
-      ["p2", 1, 450, 0],
+      ["p2", 1, 450, 450],
       ["p3", 0, 0, 0],
     ],
   );
   assert.equal(dec[0].list[0].full, true);
-  assert.equal(teamMonth(d, "2027-01-15")[1].list[0].id, "c");
+  assert.equal(teamMonth(d, "2027-01-15", now)[1].list[0].id, "c");
   d.drafts[week] = d.live.filter((s) => s.id !== "b");
-  assert.equal(teamMonth(d, day)[0].plan, 450);
+  assert.equal(teamMonth(d, day, now)[0].plan, 450);
   assert.equal(d.live.length, 5);
 });
 test("Team search retains job and trainee matches, with numeric sorts and alphabetic ties", () => {
-  const rows = teamMonth(roster(), day);
+  const rows = teamMonth(roster(), day, now);
   const names = (term: string, key: "name" | "count" | "plan" | "actual", descending = false) =>
     visibleTeam(rows, term, { key, descending }).map((r) => r.person.name);
   assert.deepEqual(names(" ИсЛаМ ", "name"), ["Ислам", "Ислам стажёр"]);
   assert.deepEqual(names("стажер", "name"), ["Ислам стажёр"]);
   assert.deepEqual(names("бариста", "plan", true), ["Умар", "Ислам", "Ислам стажёр", "Адам"]);
   assert.deepEqual(names("", "count"), ["Адам", "Ислам", "Ислам стажёр", "Умар"]);
-  assert.deepEqual(names("", "actual", true), ["Ислам стажёр", "Умар", "Адам", "Ислам"]);
+  assert.deepEqual(names("", "actual", true), ["Ислам стажёр", "Ислам", "Умар", "Адам"]);
   assert.deepEqual(names("декабрь", "name"), []);
   assert.equal(rows[0].person.name, "Умар");
 });

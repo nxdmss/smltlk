@@ -96,17 +96,16 @@ test("Admin and employee earnings agree, including a partial full day. Totals ex
       ["p1", { text: "220,50", previous: null }],
     ]),
   );
-  assert.deepEqual(preview.rows.get("p0")!.time, { actual: 430, pending: 450, plan: 1830 });
-  assert.deepEqual(preview.rows.get("p1")!.time, { actual: 0, pending: 450, plan: 450 });
+  assert.deepEqual(preview.rows.get("p0")!.time, { actual: 880, plan: 1830 });
+  assert.deepEqual(preview.rows.get("p1")!.time, { actual: 450, plan: 450 });
   assert.deepEqual(preview.entries, edits);
   assert.deepEqual(preview.errors, []);
   assert.equal(hourlyRate(d.people[0], month), 15000);
   assert.equal(preview.rows.get("p2")!.pay, null);
   assert.deepEqual(preview.total, {
-    confirmed: 143333,
-    pending: 315375,
+    actual: 1330,
+    planPay: 775375,
     earned: 458708,
-    estimate: true,
     missing: 1,
   });
   applyChange(d, { type: "rates", month, entries: preview.entries }, "", true, now);
@@ -158,19 +157,16 @@ test("Count every published shift from the first to last calendar day, separatin
   p.rates = { [month]: 19000, "2027-01-01": 30000 };
   for (const day of dates.slice(1, 7)) {
     const mine = employeeMonth(p, d, day, after);
-    assert.deepEqual(mine.time, { actual: 870, pending: 1800, plan: 2700 });
+    assert.deepEqual(mine.time, { actual: 2670, plan: 2700 });
     assert.deepEqual(mine.pay, {
       rate: 19000,
-      confirmed: 275500,
-      pending: 570000,
       earned: 845500,
-      estimate: true,
     });
     assert.equal(mine.planPay, 855000);
     const payroll = payrollPreview([p], payrollHours(d, day, after), day, new Map());
     assert.deepEqual(payroll.rows.get(p.id)?.pay, mine.pay);
     assert.equal(payroll.total.earned, 845500);
-    assert.equal(payroll.total.confirmed, 275500);
+    assert.equal(payroll.total.actual, 2670);
   }
   assert.equal(employeeMonth(p, d, dates[0], after).pay, null);
   assert.equal(employeeMonth(p, d, dates[7], "2027-01-01T00:00").pay!.earned, 0);

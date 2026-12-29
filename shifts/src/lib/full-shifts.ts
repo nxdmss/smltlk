@@ -6,11 +6,13 @@ import {
   isMorning,
   monday,
   presetHours,
-  sum,
+  workedMinutes,
+  hasCorrection,
+  endStamp,
   station,
 } from "./schedule";
 
-// Display only. The original shifts remain individually editable and confirmable.
+// Display only. The original shifts remain individually editable.
 export type Duty = Shift & {
   full?: true;
   parts?: [Shift, Shift];
@@ -18,9 +20,12 @@ export type Duty = Shift & {
 export function partsOf(duty: Duty): Shift[] {
   return duty.parts ?? [duty];
 }
-export const fullyConfirmed = (s: Duty) => partsOf(s).every((part) => !!part.actual);
-export const confirmedMinutes = (s: Duty) =>
-  sum(partsOf(s).flatMap((part) => (part.actual ? [part.actual] : [])));
+export const fullyConfirmed = (s: Duty, now: string) => partsOf(s).every((part) => endStamp(part) <= now);
+export const confirmedMinutes = (s: Duty, now: string) =>
+  partsOf(s).reduce((total, part) => total + workedMinutes(part, now), 0);
+export const correctedDuty = (s: Duty) => partsOf(s).some(hasCorrection);
+export const attendanceLabel = (s: Duty) =>
+  partsOf(s).some((p) => p.absent) ? "Невыход" : correctedDuty(s) ? "Часы изменены" : "";
 
 // Employee identity, not display name or station, determines a continuous shift.
 export function duties(rows: Shift[], data: Pick<Data, "patterns" | "draftPatterns">): Duty[] {
@@ -43,6 +48,7 @@ export function duties(rows: Shift[], data: Pick<Data, "patterns" | "draftPatter
         parts: [s, next],
         end: next.end,
         actual: undefined,
+        absent: undefined,
         note: [...new Set([s.note, next.note].filter(Boolean))].join(" · "),
       });
     } else if (s.start === pair[0].start && s.end === pair[1].end) {

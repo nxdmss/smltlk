@@ -90,7 +90,8 @@ export function imported(json) {
           Number.isInteger(s.shop) &&
           shops[s.shop] &&
           stationOptions.includes(s.mark ?? "") &&
-          text(s.note, 180),
+          text(s.note, 180) &&
+          (s.absent == null || (s.absent === true && !s.actual)),
       );
       used.add(s.id);
       return {
@@ -102,6 +103,7 @@ export function imported(json) {
         note: s.note,
         ...times(s),
         ...(s.actual ? { actual: times(s.actual) } : {}),
+        ...(s.absent ? { absent: true } : {}),
       };
     });
   }

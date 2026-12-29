@@ -323,7 +323,7 @@ export default function App() {
         working.current ||
         document.hidden ||
         !active.current ||
-        (!notices && document.querySelector("dialog[open]"))
+        (!notices && document.querySelector("dialog[open]:not([data-live])"))
       )
         return;
       const id = ++seq.current;
@@ -331,7 +331,7 @@ export default function App() {
         const data = await request();
         if (
           seq.current !== id ||
-          (!notices && document.querySelector("dialog[open]"))
+          (!notices && document.querySelector("dialog[open]:not([data-live])"))
         )
           return;
         setOffline(false);

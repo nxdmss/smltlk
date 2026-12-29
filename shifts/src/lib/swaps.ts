@@ -32,7 +32,7 @@ function index(data: Data, now: string) {
   const rows = data.live.filter((s) => weeks.has(monday(s.day)) && s.day >= now.slice(0, 10));
   const shifts = new Map(
     duties(rows, { patterns: data.patterns })
-      .filter((s) => people.has(s.who) && !started(s, now) && !partsOf(s).some((p) => !!p.actual))
+      .filter((s) => people.has(s.who) && !started(s, now) && !partsOf(s).some((p) => p.absent || !!p.actual))
       .map((s) => [s.id, s]),
   );
   const assignments = new Map<string, Shift[]>();
@@ -85,7 +85,7 @@ function index(data: Data, now: string) {
     return (
       copy &&
       signature(copy) === signature(a) &&
-      !partsOf(copy).some((p, i) => p.actual || p.note !== partsOf(a)[i].note) &&
+      !partsOf(copy).some((p, i) => p.absent || p.actual || p.note !== partsOf(a)[i].note) &&
       (!b || fits(a, b, draft))
     );
   }

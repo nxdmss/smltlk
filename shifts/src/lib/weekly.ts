@@ -39,7 +39,7 @@ export function patternError(pair: Hours[]) {
 
 export function retime(rows: Shift[], shop: number, from: Hours[], to: Hours[], now: string) {
   return rows.map((s) => {
-    if (s.actual || s.shop !== shop || s.day + "T" + s.start <= now) return s;
+    if (s.actual || s.absent || s.shop !== shop || s.day + "T" + s.start <= now) return s;
     const k = from.findIndex((t) => sameHours(s, t));
     if (k < 0 || sameHours(to[k], s)) return s;
     return { ...s, start: to[k].start, end: to[k].end };

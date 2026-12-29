@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Check, Trash2, ChevronDown } from "lucide-react";
+import { Trash2, ChevronDown } from "lucide-react";
 import {
   type Hours,
   type Shift,
@@ -14,6 +14,9 @@ import {
   hourError,
   overlap,
   endStamp,
+  locationName,
+  different,
+  hasCorrection,
   planned,
   days,
   startOfMonth,
@@ -28,7 +31,7 @@ import {
   duration,
 } from "@/lib/schedule";
 import { readRate, hourlyRate, rateInput } from "@/lib/pay";
-import { hoursFor } from "@/lib/weekly";
+import { hoursFor, sameHours } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
 
 export type Save = (c: Change, message: string) => Promise<void>;
@@ -117,16 +120,24 @@ export function Edit({
   const presets = (i: number) => hoursFor(view, w, i);
   const [item, setItem] = useState({ ...s }),
     [deleting, setDeleting] = useState(false);
-  const eligible = endStamp(s) <= view.now && view.live.some((x) => x.id === s.id);
-  const [fact, setFact] = useState(!!s.actual || eligible),
-    [actual, setActual] = useState<Hours>(s.actual || { start: s.start, end: s.end });
-  const draft = !!view.drafts[w],
-    person = view.people.find((p) => p.id === s.who)!;
+  const eligible =
+    endStamp(s) <= view.now &&
+    view.published.includes(w) &&
+    view.live.some((x) => x.id === s.id && !different(s, x));
+  const corrected = hasCorrection(s);
+  const [fact, setFact] = useState(eligible);
+  const [absent, setAbsent] = useState(!!s.absent);
+  const [actual, setActual] = useState<Hours>(s.actual ?? { start: s.start, end: s.end });
+  const changed = absent !== !!s.absent || (!absent && !sameHours(actual, s.actual ?? s));
+  const person = view.people.find((p) => p.id === s.who)!;
   const clash = planned(view, w).find(
     (b) => overlap(item, b) || (b.actual && overlap(item, { ...b, ...b.actual })),
   );
   const warning = hourError(item) || (clash ? conflictMessage(clash) : "");
-  const actualError = hourError(actual);
+  const actualError = absent
+    ? ""
+    : hourError(actual) ||
+      (endStamp({ ...s, ...actual }) > view.now ? "Укажите уже отработанное время." : "");
   if (deleting)
     return (
       <>
@@ -151,67 +162,69 @@ export function Edit({
     );
   return (
     <>
-      {eligible && !s.actual && (
+      {eligible && !corrected && (
         <div className="segments form-toggle">
-          <button className={!fact ? "active" : ""} onClick={() => setFact(false)}>
-            По графику
-          </button>
           <button className={fact ? "active" : ""} onClick={() => setFact(true)}>
-            Фактические часы
+            Часы
+          </button>
+          <button className={!fact ? "active" : ""} onClick={() => setFact(false)}>
+            График
           </button>
         </div>
       )}
       {fact ? (
         <form
+          className="attendance"
           onSubmit={(e) => {
             e.preventDefault();
-            void save({ type: "confirm", id: s.id, hours: actual }, "Часы подтверждены");
+            if (busy || !changed || actualError) return;
+            const hours = absent ? "absent" : sameHours(actual, s) ? null : actual;
+            void save(
+              { type: "confirm", id: s.id, hours },
+              absent ? "Отмечен невыход" : hours ? "Часы изменены" : "Часы по графику",
+            );
           }}
         >
           <div className="detail-head">
             <Phase s={s} pair={view.patterns?.[w]?.[s.shop]} />
             <div>
-              <h3>{person.name}</h3>
+              <h3>
+                {person.name} · {locationName(s.shop)}
+              </h3>
               <span>
-                {fullDay(s.day)}, {hoursLabel(s)}
+                {fullDay(s.day)} · {hoursLabel(s)}
               </span>
             </div>
           </div>
           {s.note && <p className="note">{s.note}</p>}
-          {draft ? (
-            <p className="soft">Чтобы изменить часы, опубликуйте или отмените правки этой недели.</p>
-          ) : (
-            <>
-              <TimeFields value={actual} onChange={setActual} />
-              {!actualError && <Row label="Отработано">{duration(minutes(actual))}</Row>}
-              <Message error={actualError || error} />
-              <button className="primary full" disabled={!!actualError || busy}>
-                <Check />
-                Подтвердить часы
-              </button>
-              {s.actual && (
-                <button
-                  type="button"
-                  className="secondary full"
-                  disabled={busy}
-                  onClick={() => void save({ type: "confirm", id: s.id, hours: null }, "Подтверждение снято")}
-                >
-                  Снять подтверждение
-                </button>
-              )}
-            </>
+          {!absent && <TimeFields value={actual} onChange={setActual} />}
+          <div className="attendance-line">
+            <label>
+              <input
+                type="checkbox"
+                checked={absent}
+                disabled={busy}
+                onChange={(e) => setAbsent(e.target.checked)}
+              />
+              Невыход
+            </label>
+            {!actualError && <strong>{absent ? "0 ч" : duration(minutes(actual))}</strong>}
+          </div>
+          <Message error={actualError || error} />
+          <button type="submit" className="primary full" disabled={!changed || !!actualError || busy}>
+            Сохранить
+          </button>
+          {corrected && (
+            <button
+              type="button"
+              className="secondary full"
+              disabled={busy}
+              onClick={() => void save({ type: "confirm", id: s.id, hours: null }, "Часы по графику")}
+            >
+              Вернуть по графику
+            </button>
           )}
         </form>
-      ) : s.actual ? (
-        <div>
-          <p className="soft">
-            {person.name} · {fullDay(s.day)}, {hoursLabel(s)}
-          </p>
-          <p className="note">
-            Часы уже подтверждены. Чтобы редактировать график, снимите подтверждение во вкладке «Фактические
-            часы».
-          </p>
-        </div>
       ) : (
         <form
           className="edit-form"

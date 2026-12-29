@@ -13,7 +13,7 @@ import {
   type PublicShift,
   type View,
 } from "@/lib/schedule";
-import { roleLabel, type Duty } from "@/lib/full-shifts";
+import { attendanceLabel, roleLabel, type Duty } from "@/lib/full-shifts";
 import { monthGrid, weekdayClass, type SheetEntry } from "@/lib/month-grid";
 
 export function useTableView(area: "admin" | "staff") {
@@ -86,12 +86,14 @@ export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Prop
   }, [month, today]);
   function spot(entry: SheetEntry) {
     const job = roleLabel(entry);
+    const correction = entry.duty && attendanceLabel(entry.duty);
     const label = [
       fullDay(entry.day),
       locationName(entry.shop),
       entry.vacant ? "Назначить" : entry.name,
       hoursLabel(entry),
       roleLabel(entry, true),
+      correction,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -99,7 +101,7 @@ export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Prop
     return (
       <button
         type="button"
-        className={"sheet-spot " + style + (entry.mine ? " mine" : "")}
+        className={"sheet-spot " + style + (entry.mine ? " mine" : "") + (correction ? " corrected" : "")}
         aria-label={label}
         title={label}
         onClick={() => (entry.duty ? onEdit?.(entry.duty) : onDetail?.(entry))}

@@ -3,7 +3,7 @@ import {
   type Person,
   type RateUpdate,
   type Shift,
-  endStamp,
+  workedMinutes,
   minutes,
   add,
   monday,
@@ -56,17 +56,16 @@ export function rateInput(rate: number | undefined) {
   return rate === undefined ? "" : String(rate / 100).replace(".", ",");
 }
 
-export type WorkedTime = { actual: number; pending: number; plan: number };
+export type WorkedTime = { actual: number; plan: number };
 
 // Count each part separately, so a finished morning counts during the evening.
 function addWorked(time: WorkedTime, s: Shift, now: string) {
   time.plan += minutes(s);
-  if (s.actual) time.actual += minutes(s.actual);
-  else if (endStamp(s) <= now) time.pending += minutes(s);
+  time.actual += workedMinutes(s, now);
 }
 
 type DailyTime = Map<string, WorkedTime>;
-const noTime = (): WorkedTime => ({ actual: 0, pending: 0, plan: 0 });
+const noTime = (): WorkedTime => ({ actual: 0, plan: 0 });
 
 // Publication is weekly, but the salary period follows the shift's calendar date.
 export function payrollHours(data: Data, day: string, now: string) {
@@ -102,7 +101,6 @@ function calculate(
   ];
   const time = noTime();
   let actualValue = 0,
-    pendingValue = 0,
     planValue = 0;
   const periods = starts.map((from, i) => {
     const key = i ? person.id + "/" + from : person.id;
@@ -112,7 +110,6 @@ function calculate(
       if (day >= from && day < end) {
         part.plan += worked.plan;
         part.actual += worked.actual;
-        part.pending += worked.pending;
       }
     }
     const saved = rateOn(rates, from);
@@ -121,11 +118,9 @@ function calculate(
     const rate = draft ? (readRate(text) ?? undefined) : saved;
     time.plan += part.plan;
     time.actual += part.actual;
-    time.pending += part.pending;
     if (rate !== undefined) {
       planValue += part.plan * rate;
       actualValue += part.actual * rate;
-      pendingValue += part.pending * rate;
     }
     let issue = "";
     if (draft && rate === undefined && (saved !== undefined || text.trim())) {
@@ -149,17 +144,9 @@ function calculate(
     };
   });
   // Round once per employee per month, not per shift or per rate.
-  const confirmed = Math.round(actualValue / 60);
-  const earned = Math.round((actualValue + pendingValue) / 60);
   const pay = periods.some((p) => p.rate === undefined)
     ? null
-    : {
-        rate: periods.length === 1 ? periods[0].rate : undefined,
-        confirmed,
-        earned,
-        estimate: time.pending > 0,
-        pending: earned - confirmed,
-      };
+    : { rate: periods.length === 1 ? periods[0].rate : undefined, earned: Math.round(actualValue / 60) };
   return { pay, time, periods, planPay: pay ? Math.round(planValue / 60) : null };
 }
 
@@ -174,7 +161,7 @@ export function payrollPreview(
   edits: ReadonlyMap<string, DraftRate>,
 ) {
   const month = startOfMonth(day);
-  const total = { earned: 0, confirmed: 0, pending: 0, missing: 0, estimate: false };
+  const total = { earned: 0, planPay: 0, actual: 0, missing: 0 };
   const entries: RateUpdate[] = [];
   const errors: string[] = [];
   const unmatched = new Set(edits.keys());
@@ -193,11 +180,10 @@ export function payrollPreview(
           });
       }
       const { pay } = row;
+      total.actual += row.time.actual;
       if (pay) {
         total.earned += pay.earned;
-        total.confirmed += pay.confirmed;
-        total.pending += pay.pending;
-        total.estimate ||= pay.estimate;
+        total.planPay += row.planPay!;
       } else total.missing++;
       return [person.id, row] as const;
     }),

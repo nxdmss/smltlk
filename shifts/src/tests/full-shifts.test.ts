@@ -114,12 +114,12 @@ test("A station change survives, with no private fields on the shared board", ()
   assert.equal(roleLabel(view.board[0]), "К → Э");
   const [whole] = duties([b, a], data);
   assert.deepEqual(roleChange(whole), view.board[0].switchAt);
-  assert.equal(confirmedMinutes(whole), 420);
-  assert.equal(fullyConfirmed(whole), false);
+  assert.equal(confirmedMinutes(whole, now), 420);
+  assert.equal(fullyConfirmed(whole, now), false);
   assert.equal(whole.note, a.note);
   const [done] = duties([a, { ...b, actual: { start: "15:00", end: "22:30" } }], data);
-  assert.ok(fullyConfirmed(done));
-  assert.equal(confirmedMinutes(done), 870);
+  assert.ok(fullyConfirmed(done, am.day + "T23:00"));
+  assert.equal(confirmedMinutes(done, am.day + "T23:00"), 870);
   assert.equal(minutes(done), 930);
 });
 

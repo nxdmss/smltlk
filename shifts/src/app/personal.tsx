@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CalendarPlus, CheckCheck, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
+import { CalendarPlus, Pencil, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
 import {
   type View,
   add,
@@ -26,7 +26,7 @@ import {
   duties,
   partsOf,
   confirmedMinutes,
-  fullyConfirmed,
+  attendanceLabel,
   roleChange,
   roleLabel,
   type Duty,
@@ -113,7 +113,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
               <strong>{duration(time.plan)}</strong>
             </span>
             <span>
-              <small>Подтверждено</small>
+              <small>Отработано</small>
               <strong>{duration(time.actual)}</strong>
             </span>
           </span>
@@ -122,19 +122,12 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
               Зарплата за месяц
               {pay && (
                 <span className="own-rate">
-                  {duration(time.actual + time.pending)}
+                  {duration(time.actual)}
                   {pay.rate !== undefined ? " × " + money(pay.rate) + "/ч" : " · разные ставки"}
                 </span>
               )}
             </span>
-            {pay ? (
-              <b>
-                {pay.estimate && "≈ "}
-                {money(pay.earned)}
-              </b>
-            ) : (
-              <small>Ставка не указана</small>
-            )}
+            {pay ? <b>{money(pay.earned)}</b> : <small>Ставка не указана</small>}
           </span>
           <ChevronRight />
         </button>
@@ -234,7 +227,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                         <b>{locationName(s.shop)}</b>
                         <span>
                           {job(s)}
-                          {fullyConfirmed(s) && <CheckCheck />}
+                          {attendanceLabel(s) && <Pencil aria-label={attendanceLabel(s)} />}
                         </span>
                       </span>
                       {job(s) && <em>{job(s)}</em>}
@@ -270,7 +263,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
         </>
       )}
       {pop === "totals" ? (
-        <Modal title="Мои часы и зарплата" onClose={() => setPop(null)}>
+        <Modal live title="Мои часы и зарплата" onClose={() => setPop(null)}>
           <div className="pay-period">
             <MonthBar
               focus={startOfMonth(today) === month ? today : focus}
@@ -279,7 +272,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
             />
           </div>
           <section className="pay-detail">
-            {planPay !== null && (time.plan !== time.actual + time.pending || planPay !== pay?.earned) && (
+            {planPay !== null && (time.plan !== time.actual || planPay !== pay?.earned) && (
               <Row label={"План · " + duration(time.plan)}>{money(planPay)}</Row>
             )}
             {pay &&
@@ -287,31 +280,17 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                 <Row
                   key={key}
                   label={
-                    (periods.length === 1 ? "" : rateDates({ from, last }) + " · ") +
-                    duration(part.actual + part.pending)
+                    (periods.length === 1 ? "" : rateDates({ from, last }) + " · ") + duration(part.actual)
                   }
                 >
                   {rate === undefined ? "Без ставки" : "× " + money(rate) + "/ч"}
                 </Row>
               ))}
             {pay ? (
-              <>
-                <Row label={"Подтверждено · " + duration(time.actual)}>{money(pay.confirmed)}</Row>
-                {pay.estimate && (
-                  <Row label={"На проверке · " + duration(time.pending)}>≈ {money(pay.pending)}</Row>
-                )}
-                <Row label="За месяц">
-                  {pay.estimate && "≈ "}
-                  {money(pay.earned)}
-                </Row>
-                {pay.estimate && (
-                  <small>Пока часы на проверке, для завершённых смен берём время по графику.</small>
-                )}
-              </>
+              <Row label="За месяц">{money(pay.earned)}</Row>
             ) : (
               <>
-                <Row label="Подтверждено">{duration(time.actual)}</Row>
-                <Row label="На проверке">{duration(time.pending)}</Row>
+                <Row label="Отработано">{duration(time.actual)}</Row>
                 <p className="note">Для расчёта нужна ставка за час.</p>
               </>
             )}
@@ -333,10 +312,10 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                   </b>
                   <span>{duration(minutes(s))}</span>
                   <span>
-                    {confirmedMinutes(s)
-                      ? duration(confirmedMinutes(s))
-                      : endStamp(s) <= view.now
-                        ? "Проверка"
+                    {partsOf(s).every((part) => part.absent)
+                      ? "Невыход"
+                      : partsOf(s).some((p) => endStamp(p) <= view.now)
+                        ? duration(confirmedMinutes(s, view.now))
                         : "План"}
                   </span>
                 </button>
@@ -371,7 +350,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
           back={() => offer(null)}
         />
       ) : active ? (
-        <Modal title={active.full ? "Полная смена" : "Моя смена"} small onClose={closeDuty}>
+        <Modal live={!exchange} title={active.full ? "Полная смена" : "Моя смена"} small onClose={closeDuty}>
           {exchange ? (
             <ExchangeCard
               {...{
@@ -391,7 +370,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                 now={view.now}
                 pair={view.patterns?.[monday(active.day)]?.[active.shop]}
               />
-              {!started(active, view.now) && !partsOf(active).some((s) => s.actual) && (
+              {!started(active, view.now) && !partsOf(active).some((s) => s.actual || s.absent) && (
                 <div className="duty-actions">
                   <button type="button" className="primary" disabled={busy} onClick={() => offer("transfer")}>
                     <ArrowRight /> Отдать смену

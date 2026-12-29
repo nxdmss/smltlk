@@ -30,6 +30,7 @@ import {
   locationName,
   shortDay,
   endStamp,
+  hasCorrection,
   hoursLabel,
   station,
 } from "@/lib/schedule";
@@ -107,7 +108,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
     if (s.parts) return open({ type: "full", s, parts: s.parts });
     if (!s.id) return open({ type: "pick", s });
     const ended = endStamp(s) <= view.now && view.live.some((x) => x.id === s.id);
-    open({ type: ended || s.actual ? "shift" : "pick", s });
+    open({ type: ended || hasCorrection(s) ? "shift" : "pick", s });
   }
   function assignmentActions(s: Shift) {
     if (!s.id) return null;
@@ -154,9 +155,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
                 hoursLabel(pop.s),
               ].join(" · ")
             : pop?.type === "shift"
-              ? pop.s.actual
-                ? "Фактические часы"
-                : "Изменить смену"
+              ? "Изменить смену"
               : pop?.type === "person"
                 ? pop.p.id
                   ? "Профиль"
@@ -353,13 +352,11 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
                     {index ? "Вечер" : "Утро"}
                     <small>{station(part.mark)}</small>
                   </span>
-                  <span>
-                    {part.start}–{part.end}
-                  </span>
-                  {part.actual ? <Check /> : <ChevronRight />}
+                  <span>{part.absent ? "Невыход" : hoursLabel(part.actual ?? part)}</span>
+                  {hasCorrection(part) ? <Pencil aria-label="Исправлено" /> : <ChevronRight />}
                 </button>
               ))}
-              {pop.parts.every((part) => !part.actual && endStamp(part) > view.now) && (
+              {pop.parts.every((part) => !part.actual && !part.absent && endStamp(part) > view.now) && (
                 <button type="button" onClick={() => open({ type: "cover", s: pop.s })}>
                   <UserRoundSearch /> Заменить на весь день
                 </button>

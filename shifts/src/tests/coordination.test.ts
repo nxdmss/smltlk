@@ -239,7 +239,7 @@ test("Replacement respects published, drafted and actual hours, prefers free day
   );
   assert.equal(d.live[0].who, "p0");
 });
-test("Individual rate is effective from selected month. Pay uses actual minutes, estimates only finished parts, excludes future shifts and other employees", () => {
+test("Individual rate is effective from selected month. Pay uses actual minutes, automatically credits finished parts, excludes future shifts and other employees", () => {
   const d = sample();
   const p = d.people[0];
   const set = (month: string, amount: number) =>
@@ -262,17 +262,11 @@ test("Individual rate is effective from selected month. Pay uses actual minutes,
   assert.deepEqual(payFor(a.day, a.day + "T16:00"), {
     rate: 20000,
     earned: 150000,
-    confirmed: 0,
-    pending: 150000,
-    estimate: true,
   });
   rows[0].actual = { start: "07:42", end: "15:00" };
   assert.deepEqual(payFor(a.day, "2027-01-29T00:00"), {
     rate: 20000,
     earned: 306000,
-    confirmed: 146000,
-    pending: 160000,
-    estimate: true,
   });
   assert.equal(payFor(c.day, "2027-01-29T00:00")!.earned, 160000);
 });

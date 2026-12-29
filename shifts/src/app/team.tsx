@@ -1,6 +1,6 @@
 "use client";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Pencil, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Pencil, Plus, Search, X } from "lucide-react";
 import {
   type Person,
   type View,
@@ -16,7 +16,7 @@ import {
   startOfMonth,
   dow,
 } from "@/lib/schedule";
-import { type Duty, fullyConfirmed, roleChange, roleLabel } from "@/lib/full-shifts";
+import { type Duty, attendanceLabel, roleChange, roleLabel } from "@/lib/full-shifts";
 import { hoursFor } from "@/lib/weekly";
 import { money, employeeMonth } from "@/lib/pay";
 import { teamMonth, visibleTeam, type TeamMember, type TeamSort } from "@/lib/team";
@@ -91,12 +91,7 @@ function Details({
           <button type="button" className="edit-rate" onClick={onRate}>
             {!pay ? "Указать ставку" : pay.rate === undefined ? "Ставки" : money(pay.rate) + "/ч"}
           </button>
-          {pay && (
-            <strong title="Заработано за месяц">
-              {pay.estimate && "≈ "}
-              {money(pay.earned)}
-            </strong>
-          )}
+          {pay && <strong title="Заработано за месяц">{money(pay.earned)}</strong>}
         </div>
         <button type="button" onClick={() => onPerson(person)}>
           <Pencil />
@@ -109,7 +104,7 @@ function Details({
           <button type="button" key={s.id} className={phase(view, s)} onClick={() => onShift(s)}>
             <b>
               {shortDay(s.day)}
-              {fullyConfirmed(s) && <Check aria-label="Часы подтверждены" />}
+              {attendanceLabel(s) && <Pencil aria-label={attendanceLabel(s)} />}
             </b>
             <span>{locationName(s.shop)}</span>
             <span>
@@ -137,7 +132,7 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
   const month = startOfMonth(focus),
     today = view.now.slice(0, 10);
   const dates = useMemo(() => monthDays(month), [month]);
-  const members = useMemo(() => teamMonth(view, month), [view, month]);
+  const members = useMemo(() => teamMonth(view, month, view.now), [view, month]);
   const people = visibleTeam(members, query, payroll === null ? sort : { key: "name", descending: false });
   const changeQuery = (q: string) => {
     setQuery(q);
@@ -291,7 +286,7 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
                     <td className="team-planned" title={duration(plan)}>
                       {compactHours(plan)}
                     </td>
-                    <td title={actual ? duration(actual) : "Нет подтверждённых часов"}>
+                    <td title={actual ? duration(actual) : "Нет отработанных часов"}>
                       {compactHours(actual)}
                     </td>
                     <td className="team-month" aria-hidden="true">

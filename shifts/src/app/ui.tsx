@@ -1,7 +1,14 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
 import { X, ChevronLeft, ChevronRight, Sun, Moon, SunMoon } from "lucide-react";
-import { type Duty, roleChange } from "@/lib/full-shifts";
+import {
+  type Duty,
+  partsOf,
+  roleChange,
+  fullyConfirmed,
+  correctedDuty,
+  confirmedMinutes,
+} from "@/lib/full-shifts";
 import {
   station,
   type Hours,
@@ -14,6 +21,7 @@ import {
   shops,
   prettyDay,
   endStamp,
+  workedMinutes,
 } from "@/lib/schedule";
 
 export function Brand() {
@@ -67,12 +75,14 @@ export function Modal({
   children,
   onClose,
   small = false,
+  live = false,
 }: {
   title: string;
   heading?: ReactNode;
   children: ReactNode;
   onClose: () => void;
   small?: boolean;
+  live?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -84,6 +94,7 @@ export function Modal({
     <dialog
       className={small ? "narrow" : ""}
       aria-label={title}
+      data-live={live || undefined}
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
@@ -115,7 +126,9 @@ export function Row({ label, children }: { label: string; children: ReactNode })
 }
 export function ShiftInfo({ item, now, pair }: { item: Duty; now: string; pair?: Hours[] }) {
   const location = shops[item.shop],
-    change = roleChange(item);
+    change = roleChange(item),
+    corrected = correctedDuty(item),
+    worked = confirmedMinutes(item, now);
   return (
     <>
       <div className="detail-head">
@@ -134,26 +147,19 @@ export function ShiftInfo({ item, now, pair }: { item: Duty; now: string; pair?:
       ) : (
         item.mark && <Row label="Позиция">{station(item.mark)}</Row>
       )}
-      <Row label="По графику">{duration(minutes(item))}</Row>
-      {item.parts ? (
-        item.parts.map((part) =>
-          part.actual ? (
-            <Row key={part.id} label={"Подтверждено · " + part.start}>
-              {hoursLabel(part.actual)} · {duration(minutes(part.actual))}
-            </Row>
-          ) : endStamp(part) <= now ? (
-            <Row key={part.id} label={hoursLabel(part)}>
-              На проверке
-            </Row>
-          ) : null,
-        )
-      ) : item.actual ? (
-        <Row label="Подтверждено">
-          {hoursLabel(item.actual)} · {duration(minutes(item.actual))}
-        </Row>
-      ) : endStamp(item) <= now ? (
-        <Row label="По факту">Ожидает подтверждения</Row>
-      ) : null}
+      {(!fullyConfirmed(item, now) || corrected) && <Row label="По графику">{duration(minutes(item))}</Row>}
+      {corrected
+        ? partsOf(item).map(
+            (part, i) =>
+              endStamp(part) <= now && (
+                <Row key={part.id} label={item.parts ? (i ? "Вечер" : "Утро") : "Факт"}>
+                  {part.absent
+                    ? "Невыход · 0 ч"
+                    : hoursLabel(part.actual ?? part) + " · " + duration(workedMinutes(part, now))}
+                </Row>
+              ),
+          )
+        : worked > 0 && <Row label="Отработано">{duration(worked)}</Row>}
       {item.note && <p className="soft">{item.note}</p>}
     </>
   );

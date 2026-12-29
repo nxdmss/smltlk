@@ -86,27 +86,23 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
           <span>
             {dirty ? "Предпросмотр" : known && total.missing ? "Итого по ставкам" : "Итого за месяц"}
           </span>
-          <strong>{known ? (total.estimate ? "≈ " : "") + money(total.earned) : "–"}</strong>
+          <strong>{known ? money(total.earned) : "–"}</strong>
         </div>
         <div>
-          <span>Подтверждено</span>
-          <strong>{known ? money(total.confirmed) : "–"}</strong>
+          <span>План на месяц</span>
+          <strong>{known ? money(total.planPay) : "–"}</strong>
         </div>
         <div>
-          <span>На проверке</span>
-          <strong>{known ? money(total.pending) : "–"}</strong>
+          <span>Отработано</span>
+          <strong>{hours(total.actual)}</strong>
         </div>
       </div>
-      <div className="pay-caption">
-        <span>
-          {!known
-            ? "Введите ставки в столбце ₽/ч"
-            : total.estimate
-              ? "≈ Часть часов пока по графику"
-              : "Учтены подтверждённые часы"}
-        </span>
-        {total.missing > 0 && <b>Без ставки · {total.missing}</b>}
-      </div>
+      {total.missing > 0 && (
+        <div className="pay-caption">
+          <span>{known ? "В суммы входят сотрудники со ставкой" : "Введите ставки в столбце ₽/ч"}</span>
+          <b>Без ставки · {total.missing}</b>
+        </div>
+      )}
       <table className="pay-table" aria-label="Ставки и заработок">
         <thead>
           <tr>
@@ -116,8 +112,8 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                 Ставка, ₽/ч <Pencil aria-hidden="true" />
               </span>
             </th>
-            <th scope="col">Подтверждено</th>
-            <th scope="col">На проверке</th>
+            <th scope="col">Часы по плану</th>
+            <th scope="col">Сумма по плану</th>
             <th scope="col">Отработано</th>
             <th scope="col">Заработано</th>
           </tr>
@@ -125,7 +121,7 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
         <tbody>
           {people.map(({ person: { id, name } }, index) => {
             const { pay, time, periods, planPay } = rows.get(id)!;
-            const all = time.actual + time.pending;
+            const all = time.actual;
             const open = detail === id;
             const toggle = () => expand(open ? "" : id);
             const inputId = "rate-" + id;
@@ -179,8 +175,8 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                       );
                     })}
                   </td>
-                  <td>{time.actual ? hours(time.actual) : "–"}</td>
-                  <td>{time.pending ? hours(time.pending) : "–"}</td>
+                  <td>{time.plan ? hours(time.plan) : "–"}</td>
+                  <td>{planPay !== null ? money(planPay) : "–"}</td>
                   <td>{hours(all)}</td>
                   <td>
                     <button
@@ -190,9 +186,7 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                       aria-describedby={"sum-" + id}
                       onClick={toggle}
                     >
-                      <span id={"sum-" + id}>
-                        {pay ? (pay.estimate ? "≈ " : "") + money(pay.earned) : "–"}
-                      </span>
+                      <span id={"sum-" + id}>{pay ? money(pay.earned) : "–"}</span>
                       <ChevronDown aria-hidden="true" />
                     </button>
                   </td>
@@ -207,29 +201,18 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                             <b>{planPay !== null ? money(planPay) : "–"}</b>
                           </>
                         )}
-                        <span>Подтверждено · {duration(time.actual)}</span>
-                        <b>{pay ? money(pay.confirmed) : "–"}</b>
-                        {time.pending > 0 && (
-                          <>
-                            <span>На проверке · {duration(time.pending)}</span>
-                            <b>{pay ? "≈ " + money(pay.pending) : "–"}</b>
-                          </>
-                        )}
                         {pay ? (
                           <>
                             <span>
                               {periods.map((p) => (
                                 <span className="rate-math" key={p.key}>
                                   {periods.length > 1 ? rateDates(p) + " · " : ""}
-                                  {duration(p.time.actual + p.time.pending)}
+                                  {duration(p.time.actual)}
                                   {p.rate !== undefined && " × " + money(p.rate) + "/ч"}
                                 </span>
                               ))}
                             </span>
-                            <strong>
-                              {pay.estimate && "≈ "}
-                              {money(pay.earned)}
-                            </strong>
+                            <strong>{money(pay.earned)}</strong>
                           </>
                         ) : (
                           <small>Укажите ставку за час для расчёта.</small>

@@ -40,6 +40,7 @@ const localCode = "873",
 test("The worker can import the private export including a full day, confirmed times, drafts and weekly patterns", () => {
   const roster = structuredClone(base.data);
   roster.live[0].actual = { start: "07:40", end: "14:55" };
+  roster.live[1].absent = true;
   roster.drafts = {
     "2026-12-28": roster.live.filter((s) => s.day === "2026-12-28"),
   };
