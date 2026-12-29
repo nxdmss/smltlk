@@ -27,7 +27,7 @@ import {
   minutes,
   duration,
 } from "@/lib/schedule";
-import { readRate, hourlyRate } from "@/lib/pay";
+import { readRate, hourlyRate, rateInput } from "@/lib/pay";
 import { hoursFor } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
 
@@ -317,7 +317,7 @@ export function Edit({
 }
 export function Profile({ p, month, save, busy, error }: FormProps & { p: Person; month: string }) {
   const previous = hourlyRate(p, month);
-  const [field, setField] = useState(previous === undefined ? "" : String(previous / 100).replace(".", ","));
+  const [field, setField] = useState(rateInput(previous));
   const value = readRate(field);
   const invalid = (field !== "" || previous !== undefined) && !value;
   const [person, set] = useState({ ...p });

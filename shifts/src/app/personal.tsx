@@ -100,7 +100,10 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
           type="button"
           className="monthly-hours"
           onClick={() => setPop("totals")}
-          aria-label={"Мои часы и заработок за месяц" + (pay ? ", " + money(pay.earned) : "")}
+          aria-label={
+            "Мои часы и заработок за месяц" +
+            (pay ? ", " + money(pay.earned) + ", ставка " + money(pay.rate) + " в час" : "")
+          }
         >
           <span className="hours-caption">{monthTitle(focus)}</span>
           <span className="hour-numbers">
@@ -118,7 +121,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
             </span>
           </span>
           <span className="earned">
-            <span>Заработано</span>
+            <span>Заработано{pay && <span className="own-rate"> · {money(pay.rate)}/ч</span>}</span>
             {pay ? (
               <b>
                 {pay.estimate && "≈ "}

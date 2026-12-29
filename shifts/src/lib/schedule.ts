@@ -75,12 +75,14 @@ export type View = Data & {
   now: string;
   admin: boolean;
 };
+export type RateUpdate = { id: string; previous: number | null; amount: number };
 export type Change =
   | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }
   | { type: "delete"; week: string; id: string }
   | { type: "copy" | "publish" | "discard"; week: string }
   | { type: "confirm"; id: string; hours: Hours | null }
+  | { type: "rates"; month: string; entries: RateUpdate[] }
   | { type: "person"; person: Person; rate?: { month: string; amount: number } }
   | { type: "replace"; week: string; ids: string[]; who: string }
   | { type: "offer"; give: string; take: string }

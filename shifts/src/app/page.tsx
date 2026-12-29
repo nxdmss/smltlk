@@ -145,6 +145,11 @@ export default function App() {
     [toast, setToast] = useState(""),
     [offline, setOffline] = useState(false);
   const [team, setTeam] = useState(false);
+  const [editingRates, setEditingRates] = useState(false);
+  const rates = {
+    setDirty: setEditingRates,
+    canLeave: () => !editingRates || (!busy && window.confirm("Выйти без сохранения ставок?")),
+  };
   const [starting, setStarting] = useState(true);
   const active = useRef(false),
     seq = useRef(0),
@@ -163,6 +168,7 @@ export default function App() {
     setBusy(false);
     setToast("");
     setNotices(false);
+    setEditingRates(false);
     setTeam(false);
     setError(message);
     setOffline(false);
@@ -222,6 +228,7 @@ export default function App() {
     };
   }, [starting, offline, restore]);
   async function exitAccount() {
+    if (!rates.canLeave()) return;
     lock();
     const id = seq.current;
     working.current = true;
@@ -378,6 +385,7 @@ export default function App() {
             className="home"
             aria-label="Сегодня"
             onClick={() => {
+              if (!rates.canLeave()) return;
               setTeam(false);
               setFocus(view.now.slice(0, 10));
               window.scrollTo(0, 0);
@@ -400,6 +408,7 @@ export default function App() {
                 className="team-link"
                 disabled={busy}
                 onClick={() => {
+                  if (!rates.canLeave()) return;
                   setTeam(!team);
                   window.scrollTo(0, 0);
                 }}
@@ -437,7 +446,7 @@ export default function App() {
           </div>
         )}
         {view.admin ? (
-          <Management {...{ view, focus, setFocus, mutate, busy, team }} />
+          <Management {...{ view, focus, setFocus, mutate, busy, team, rates }} />
         ) : (
           <Personal {...{ view, focus, setFocus, mutate, busy }} />
         )}

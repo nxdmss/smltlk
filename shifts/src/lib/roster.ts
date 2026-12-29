@@ -35,6 +35,7 @@ import {
   normalizeSearch,
 } from "./schedule";
 
+import { hourlyRate } from "./pay";
 import { Invalid, check, notify } from "./events";
 export { Invalid };
 import { answerSwap, proposeSwap, proposeTransfer, currentExchanges, removeInvalidSwaps } from "./swaps";
@@ -99,6 +100,38 @@ export function project(
     people: [{ ...person, email: "", code: "" }],
   };
 }
+function checkRate(month: string, amount: number) {
+  check(
+    validDay(month) &&
+      startOfMonth(month) === month &&
+      Number.isSafeInteger(amount) &&
+      amount > 0 &&
+      amount <= 999999999,
+    "Проверьте ставку за час.",
+  );
+}
+
+function changeRates(d: Data, { month, entries }: Extract<Change, { type: "rates" }>) {
+  check(Array.isArray(entries) && entries.length > 0 && entries.length <= 100, "Укажите ставки.");
+  const people = new Map(d.people.filter((p) => !p.archived).map((p) => [p.id, p]));
+  // Check the whole batch first. A background refresh can advance the roster
+  // version while a different administrator is editing the same hourly rate.
+  const updates = entries.map((entry) => {
+    const person = people.get(entry?.id);
+    check(person, "Проверьте список сотрудников.");
+    people.delete(person.id);
+    checkRate(month, entry.amount);
+    check(
+      (hourlyRate(person, month) ?? null) === entry.previous,
+      "Ставка уже изменилась. Проверьте сумму у сотрудника " + person.name + ".",
+    );
+    return { person, amount: entry.amount };
+  });
+  for (const { person, amount } of updates) {
+    person.rates ??= {};
+    person.rates[month] = amount;
+  }
+}
 function staffChange(d: Data, form: Person, rate?: { month: string; amount: number }) {
   check(
     typeof form.name === "string" && typeof form.job === "string" && typeof form.email === "string",
@@ -128,15 +161,8 @@ function staffChange(d: Data, form: Person, rate?: { month: string; amount: numb
   const existing = d.people.find((p) => p.id === form.id)?.rates;
   if (existing) person.rates = { ...existing };
   if (rate !== undefined) {
-    check(
-      rate &&
-        validDay(rate.month) &&
-        startOfMonth(rate.month) === rate.month &&
-        Number.isSafeInteger(rate.amount) &&
-        rate.amount > 0 &&
-        rate.amount <= 999999999,
-      "Проверьте ставку за час.",
-    );
+    check(rate, "Проверьте ставку за час.");
+    checkRate(rate.month, rate.amount);
     person.rates ??= {};
     person.rates[rate.month] = rate.amount;
   }
@@ -275,6 +301,7 @@ function changeSchedule(
     }
     return;
   }
+  if (c.type === "rates") return changeRates(d, c);
   if (c.type === "person") return staffChange(d, c.person, c.rate);
   if (c.type === "confirm") {
     const s = d.live.find((v) => v.id === c.id);

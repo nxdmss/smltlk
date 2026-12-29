@@ -21,9 +21,14 @@ import { hoursFor } from "@/lib/weekly";
 import { money, payFor } from "@/lib/pay";
 import { teamMonth, visibleTeam, type TeamMember, type TeamSort } from "@/lib/team";
 import { MonthBar, monthDays, type DateProps } from "./board";
+import { Payroll, type RateGuard } from "./payroll";
+import type { Mutate } from "./page";
 
 type Props = DateProps & {
   view: View;
+  mutate: Mutate;
+  busy: boolean;
+  rates: RateGuard;
   onPerson: (p: Person) => void;
   addPerson: () => void;
   onShift: (s: Duty) => void;
@@ -74,22 +79,25 @@ function Details({
   focus,
   onPerson,
   onShift,
-}: Pick<Props, "view" | "focus" | "onPerson" | "onShift"> & { member: TeamMember }) {
+  onRate,
+}: Pick<Props, "view" | "focus" | "onPerson" | "onShift"> & { member: TeamMember; onRate: () => void }) {
   const { person, list } = member;
   const pay = payFor(person, view.live, startOfMonth(focus), view.now);
   return (
     <div className="team-assignments">
       <div className="team-detail-head">
         {normalizeSearch(person.job) === "бариста" && <span>{person.job}</span>}
-        {pay && (
-          <div className="team-pay">
-            <span>{money(pay.rate)}/ч</span>
+        <div className="team-pay">
+          <button type="button" className="edit-rate" onClick={onRate}>
+            {pay ? money(pay.rate) + "/ч" : "Указать ставку"}
+          </button>
+          {pay && (
             <strong title="Заработано за месяц">
               {pay.estimate && "≈ "}
               {money(pay.earned)}
             </strong>
-          </div>
-        )}
+          )}
+        </div>
         <button type="button" onClick={() => onPerson(person)}>
           <Pencil />
           Профиль
@@ -115,7 +123,9 @@ function Details({
   );
 }
 
-export function Team({ view, focus, setFocus, onPerson, addPerson, onShift }: Props) {
+export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy, mutate, rates }: Props) {
+  // null shows shifts. A person id opens the wage sheet at their rate.
+  const [payroll, showPayroll] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selected, select] = useState("");
   const directory = useRef<HTMLDivElement>(null);
@@ -128,7 +138,7 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift }: Pr
     today = view.now.slice(0, 10);
   const dates = useMemo(() => monthDays(month), [month]);
   const members = useMemo(() => teamMonth(view, month), [view, month]);
-  const people = visibleTeam(members, query, sort);
+  const people = visibleTeam(members, query, payroll === null ? sort : { key: "name", descending: false });
   const changeQuery = (q: string) => {
     setQuery(q);
     select("");
@@ -165,7 +175,39 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift }: Pr
           <h1>Команда</h1>
           <span aria-live="polite">{people.length}</span>
         </div>
-        <MonthBar focus={startOfMonth(today) === month ? today : focus} setFocus={setFocus} today={today} />
+        <MonthBar
+          focus={startOfMonth(today) === month ? today : focus}
+          setFocus={(d) => {
+            if (rates.canLeave()) {
+              if (payroll !== null) showPayroll("");
+              setFocus(d);
+            }
+          }}
+          today={today}
+        />
+        <div className="crew-tabs view-switch" role="group" aria-label="Раздел команды">
+          <button
+            type="button"
+            aria-pressed={payroll === null}
+            onClick={() => {
+              if (payroll !== null && rates.canLeave()) showPayroll(null);
+            }}
+          >
+            Смены
+          </button>
+          <button
+            type="button"
+            aria-pressed={payroll !== null}
+            onClick={() => {
+              if (payroll === null) {
+                select("");
+                showPayroll("");
+              }
+            }}
+          >
+            Зарплаты
+          </button>
+        </div>
         <div className="search">
           <Search aria-hidden="true" />
           <input
@@ -194,80 +236,90 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift }: Pr
           <span>Сотрудник</span>
         </button>
       </div>
-      <table className="team-list" aria-label="Смены и часы сотрудников за месяц">
-        <thead>
-          <tr>
-            {sortHeader("name")}
-            {sortHeader("count")}
-            {sortHeader("plan")}
-            {sortHeader("actual")}
-            <th className="team-month" scope="col" aria-label="Дни месяца">
-              <div className="team-days">
-                {dates.map((day) => (
-                  <span
-                    key={day}
-                    className={dow(day) === 0 ? "week-start" : ""}
-                    aria-current={day === today ? "date" : undefined}
-                  >
-                    {num(day)}
-                  </span>
-                ))}
-              </div>
-            </th>
-            <th className="team-chevron" aria-label="Подробности" />
-          </tr>
-        </thead>
-        <tbody>
-          {people.map((member) => {
-            const { person: p, count, plan, actual, list } = member;
-            const active = selected === p.id;
-            const job = normalizeSearch(p.job);
-            return (
-              <Fragment key={p.id}>
-                <tr
-                  className="team-row"
-                  ref={active ? activeRow : null}
-                  data-active={active}
-                  onClick={() => select(active ? "" : p.id)}
-                >
-                  <th scope="row">
-                    <button
-                      type="button"
-                      aria-expanded={active}
-                      aria-controls={active ? "team-details" : undefined}
+      {payroll !== null ? (
+        <Payroll key={month} {...{ view, month, people, members, mutate, busy, rates }} focusId={payroll} />
+      ) : (
+        <table className="team-list" aria-label="Смены и часы сотрудников за месяц">
+          <thead>
+            <tr>
+              {sortHeader("name")}
+              {sortHeader("count")}
+              {sortHeader("plan")}
+              {sortHeader("actual")}
+              <th className="team-month" scope="col" aria-label="Дни месяца">
+                <div className="team-days">
+                  {dates.map((day) => (
+                    <span
+                      key={day}
+                      className={dow(day) === 0 ? "week-start" : ""}
+                      aria-current={day === today ? "date" : undefined}
                     >
-                      {p.name}
-                      {job !== "бариста" && !normalizeSearch(p.name).endsWith(" " + job) && (
-                        <small>{p.job}</small>
-                      )}
-                    </button>
-                  </th>
-                  <td title={countShifts(count)}>{count}</td>
-                  <td className="team-planned" title={duration(plan)}>
-                    {compactHours(plan)}
-                  </td>
-                  <td title={actual ? duration(actual) : "Нет подтверждённых часов"}>
-                    {compactHours(actual)}
-                  </td>
-                  <td className="team-month" aria-hidden="true">
-                    <DayStrip {...{ list, dates, view }} />
-                  </td>
-                  <td className="team-chevron">
-                    <ChevronRight aria-hidden="true" />
-                  </td>
-                </tr>
-                {active && (
-                  <tr id="team-details">
-                    <td colSpan={6}>
-                      <Details {...{ member, view, focus, onPerson, onShift }} />
+                      {num(day)}
+                    </span>
+                  ))}
+                </div>
+              </th>
+              <th className="team-chevron" aria-label="Подробности" />
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((member) => {
+              const { person: p, count, plan, actual, list } = member;
+              const active = selected === p.id;
+              const job = normalizeSearch(p.job);
+              return (
+                <Fragment key={p.id}>
+                  <tr
+                    className="team-row"
+                    ref={active ? activeRow : null}
+                    data-active={active}
+                    onClick={() => select(active ? "" : p.id)}
+                  >
+                    <th scope="row">
+                      <button
+                        type="button"
+                        aria-expanded={active}
+                        aria-controls={active ? "team-details" : undefined}
+                      >
+                        {p.name}
+                        {job !== "бариста" && !normalizeSearch(p.name).endsWith(" " + job) && (
+                          <small>{p.job}</small>
+                        )}
+                      </button>
+                    </th>
+                    <td title={countShifts(count)}>{count}</td>
+                    <td className="team-planned" title={duration(plan)}>
+                      {compactHours(plan)}
+                    </td>
+                    <td title={actual ? duration(actual) : "Нет подтверждённых часов"}>
+                      {compactHours(actual)}
+                    </td>
+                    <td className="team-month" aria-hidden="true">
+                      <DayStrip {...{ list, dates, view }} />
+                    </td>
+                    <td className="team-chevron">
+                      <ChevronRight aria-hidden="true" />
                     </td>
                   </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
+                  {active && (
+                    <tr id="team-details">
+                      <td colSpan={6}>
+                        <Details
+                          {...{ member, view, focus, onPerson, onShift }}
+                          onRate={() => {
+                            select("");
+                            showPayroll(p.id);
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
       {!people.length && (
         <p className="muted team-empty" role="status">
           {query ? "Сотрудник не найден" : "В команде пока нет сотрудников"}

@@ -617,3 +617,56 @@ test("SQLite sessions can complete swaps and one-way transfers after restarts. P
   assert.equal(get(b).live[0].id, "test0");
   assert.equal(get(admin).notices[0].title, "Смена передана");
 });
+
+test("Only managers can save several rates. SQLite preserves sessions and exposes just the employee's own rate", (t) => {
+  const dir = root(),
+    month = "2026-12-01";
+  let db = store(dir);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  db.init(structuredClone(base), localCode, staffCode);
+  db.enroll("Бариста2", "476");
+  const login = (pin) => ({ ...db.login({ pin }, PUBLIC), origin: PUBLIC });
+  const a = login(staffCode),
+    b = login("476"),
+    manager = login(localCode);
+  const version = db.read().version;
+  const entries = [
+    { id: "p0", amount: 22111, previous: null },
+    { id: "p1", amount: 35678, previous: null },
+  ];
+  const change = { type: "rates", month, entries };
+  assert.throws(
+    () => db.perform(a, "change", { change, version }),
+    (e) => e.status === 403,
+  );
+  assert.throws(() =>
+    db.perform(manager, "change", {
+      change: {
+        ...change,
+        entries: [entries[0], { ...entries[1], amount: 0 }],
+      },
+      version,
+    }),
+  );
+  assert.equal(db.read().version, version);
+  const v = db.perform(manager, "change", { change, version });
+  assert.equal(v.people[0].rates[month], 22111);
+  assert.equal(v.people[1].rates[month], 35678);
+  assert.equal(v.version, version + 1);
+  assert.throws(
+    () => db.perform(manager, "change", { change, version }),
+    (e) => e.status === 409,
+  );
+  db.close();
+  db = store(dir);
+  const self = db.perform(a, "view", {}),
+    other = db.perform(b, "view", {});
+  assert.equal(self.people[0].rates[month], 22111);
+  assert.equal(other.people[0].rates[month], 35678);
+  assert.doesNotMatch(JSON.stringify(self), /35678/);
+  assert.doesNotMatch(JSON.stringify(other), /22111/);
+  assert.equal(db.perform(manager, "view", {}).people[1].rates[month], 35678);
+});
