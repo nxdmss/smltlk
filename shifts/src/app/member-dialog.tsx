@@ -19,6 +19,7 @@ import { type Duty, attendanceLabel, roleChange, roleLabel } from "@/lib/full-sh
 import { hoursFor } from "@/lib/weekly";
 import { employeeMonth, money } from "@/lib/pay";
 import { compactHours, type TeamMember } from "@/lib/team";
+import { autoSheetColor } from "@/lib/sheet-color";
 import type { Mutate } from "./page";
 import { Profile, type Save } from "./shift-forms";
 import { MonthBar, monthDays, type DateProps } from "./board";
@@ -106,6 +107,7 @@ export function MemberDialog({ member, view, focus, setFocus, onShift, mutate, b
         <Profile
           key={month}
           p={member?.person ?? empty}
+          automatic={autoSheetColor(member ? view.people.findIndex((p) => p.id === member.person.id) : view.people.length)}
           {...{ month, save, busy, error, setDirty }}
         />
         {member && (

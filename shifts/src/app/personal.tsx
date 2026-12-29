@@ -13,7 +13,6 @@ import {
   num,
   startOfMonth,
   monthTitle,
-  minutes,
   hoursLabel,
   duration,
   countShifts,
@@ -48,10 +47,14 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "day" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
-  const { pay, time, periods, planPay } = employeeMonth(view.people[0], view, month, view.now);
+  const { pay, time, periods } = employeeMonth(view.people[0], view, month, view.now);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);
   const mine = shifts.filter((s) => startOfMonth(s.day) === month);
+  const history = mine
+    .filter((s) => partsOf(s).some((part) => endStamp(part) <= view.now))
+    .map((shift) => ({ shift, worked: confirmedMinutes(shift, view.now) }));
+  const workedCount = history.filter(({ worked }) => worked > 0).length;
   const pub = (d: string) => view.published.includes(monday(d));
   const range = monthDays(focus),
     offset = dow(month),
@@ -205,15 +208,11 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
           <span className="hours-caption">{monthTitle(focus)}</span>
           <span className="hour-numbers">
             <span>
-              <small>Смен</small>
-              <strong>{mine.length}</strong>
+              <small>Смен отработано</small>
+              <strong>{workedCount}</strong>
             </span>
             <span>
-              <small>По плану</small>
-              <strong>{duration(time.plan)}</strong>
-            </span>
-            <span>
-              <small>Отработано</small>
+              <small>Часов</small>
               <strong>{duration(time.actual)}</strong>
             </span>
           </span>
@@ -257,11 +256,8 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
             />
           </div>
           <section className="pay-detail">
-            {planPay !== null && (time.plan !== time.actual || planPay !== pay?.earned) && (
-              <Row label={"План · " + duration(time.plan)}>{money(planPay)}</Row>
-            )}
             {pay &&
-              periods.map(({ key, rate, time: part, from, last }) => (
+              periods.filter((p) => periods.length === 1 || p.time.actual > 0).map(({ key, rate, time: part, from, last }) => (
                 <Row
                   key={key}
                   label={
@@ -280,29 +276,19 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
               </>
             )}
           </section>
-          <h3 className="pay-month">
-            {countShifts(mine.length)} · {duration(time.plan)} по плану
-          </h3>
-          {mine.length > 0 && (
+          <h3 className="pay-month">Отработано · {countShifts(workedCount)}</h3>
+          {history.length > 0 && (
             <div className="mini-ledger">
               <div>
                 <span>Дата</span>
-                <span>План</span>
-                <span>Факт</span>
+                <span>Отработано</span>
               </div>
-              {mine.map((s) => (
+              {history.map(({ shift: s, worked }) => (
                 <button key={s.id} onClick={() => setPop(s)}>
                   <b>
                     {num(s.day)} · {locationName(s.shop)}
                   </b>
-                  <span>{duration(minutes(s))}</span>
-                  <span>
-                    {partsOf(s).every((part) => part.absent)
-                      ? "Невыход"
-                      : partsOf(s).some((p) => endStamp(p) <= view.now)
-                        ? duration(confirmedMinutes(s, view.now))
-                        : "План"}
-                  </span>
+                  <span>{worked > 0 ? duration(worked) : "Невыход"}</span>
                 </button>
               ))}
             </div>

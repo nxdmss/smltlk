@@ -7,6 +7,7 @@ export type Person = {
   name: string;
   job: string;
   skill?: Skill;
+  sheetColor?: string; // Optional monthly table override, stored on the person.
   priorName?: string; // Admin view only, to identify old names with a trainee suffix.
   archived?: true;
   hasPin?: boolean;
@@ -49,6 +50,7 @@ export type Data = {
 };
 export type PublicShift = Hours & {
   status?: string;
+  sheetColor?: string;
   full?: true;
   switchAt?: { start: string; mark: string };
   day: string;

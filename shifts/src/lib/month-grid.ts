@@ -16,6 +16,7 @@ import {
 } from "./schedule";
 import { duties, publicDuty, type Duty } from "./full-shifts";
 import { hoursFor, periodSlots } from "./weekly";
+import { sheetColors } from "./sheet-color";
 
 export const datesInMonth = (day: string) => days(startOfMonth(day), num(add(stepMonth(day, 1), -1)));
 export const weeksInMonth = (day: string) => [...new Set(datesInMonth(day).map(monday))];
@@ -75,10 +76,15 @@ export function monthGrid(view: View, focus: string, branch = -1) {
     ? weeks.flatMap((w) => planned(view, w)).filter((s) => startOfMonth(s.day) === first)
     : [];
   const staff = new Map(view.people.map((p) => [p.id, p]));
+  const colors = sheetColors(view.people);
   const entries: SheetEntry[] = view.admin
     ? duties(rows, view).map((s) => {
         const p = staff.get(s.who);
-        return { ...publicDuty(s, p?.name || "Сотрудник", false, p?.job), duty: s };
+        return {
+          ...publicDuty(s, p?.name || "Сотрудник", false, p?.job),
+          sheetColor: colors.get(s.who),
+          duty: s,
+        };
       })
     : view.board.filter((s) => startOfMonth(s.day) === first);
   const publish = new Set(view.published);

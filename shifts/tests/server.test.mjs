@@ -55,6 +55,7 @@ test("The worker can import the private export including a full day, confirmed t
   };
   roster.people[0].code = "789";
   roster.people[0].email = "example@example.invalid";
+  roster.people[0].sheetColor = "#8ffed1";
   const file = { format: "smalltalk-roster-v1", version: 19, roster };
   const data = imported(file);
   assert.deepEqual(data.live, roster.live);
@@ -62,6 +63,7 @@ test("The worker can import the private export including a full day, confirmed t
   assert.deepEqual(data.draftPatterns, roster.draftPatterns);
   assert.equal(data.people[0].code, "");
   assert.equal(data.people[0].email, "");
+  assert.equal(data.people[0].sheetColor, "#8FFED1");
   assert.equal(data.notices.length, 0);
   assert.equal(data.live.length, 2);
   assert.equal(data.people.filter((p) => !p.archived).length, 4);
@@ -733,7 +735,7 @@ test("Only admins grant station access. Editing a legacy profile preserves PINs,
   assert.throws(() => change(employee, { type: "person", person: { ...p, skill: "barista" } }),
     (e) => e.status === 403);
   const rate = { month: nextWeek.slice(0, 7) + "-01", amount: 23550 };
-  const person = { ...p, name: "Альфа", skill: "cashier" };
+  const person = { ...p, name: "Альфа", skill: "cashier", sheetColor: "#490d60" };
   change(manager, { type: "person", person, rate });
   assert.equal(get(employee).people[0].job, "Кассир");
   assert.equal(get(employee).people[0].rates[rate.month], rate.amount);
@@ -752,6 +754,8 @@ test("Only admins grant station access. Editing a legacy profile preserves PINs,
   const saved = get(employee).people[0];
   assert.equal(saved.skill, "cashier");
   assert.equal(saved.name, "Альфа");
+  assert.equal(saved.sheetColor, "#490D60");
+  assert.equal(get(sender).board[1].sheetColor, saved.sheetColor);
   assert.equal(saved.rates[rate.month], rate.amount);
   assert.equal(auth("476").view.profile, old.id);
   assert.equal(get(sender).board[1].status, "Кассир");

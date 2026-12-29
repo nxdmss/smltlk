@@ -16,6 +16,7 @@ import {
 import { attendanceLabel, roleLabel, type Duty } from "@/lib/full-shifts";
 import { StaffName } from "./ui";
 import { monthGrid, weekdayClass, type SheetEntry } from "@/lib/month-grid";
+import { sheetStyle } from "@/lib/sheet-color";
 
 export function useTableView(area: "admin" | "staff") {
   const key = "st-layout-" + area;
@@ -62,9 +63,6 @@ export function ViewSwitch({ table, select }: ReturnType<typeof useTableView>) {
   );
 }
 
-function tone(name: string) {
-  return Array.from(name).reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 12;
-}
 type Props = {
   view: View;
   focus: string;
@@ -99,18 +97,19 @@ export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Prop
     ]
       .filter(Boolean)
       .join(" · ");
-    const style = entry.vacant ? "open" : entry.full ? "long" : "t" + tone(entry.name);
+    const kind = entry.vacant ? " open" : entry.full ? " long" : "";
     return (
       <button
         type="button"
-        className={"sheet-spot " + style + (entry.mine ? " mine" : "") + (correction ? " corrected" : "")}
+        className={"sheet-spot" + kind + (entry.mine ? " mine" : "") + (correction ? " corrected" : "")}
+        style={entry.sheetColor ? sheetStyle(entry.sheetColor) : undefined}
         aria-label={label}
         title={label}
         onClick={() => (entry.duty ? onEdit?.(entry.duty) : onDetail?.(entry))}
         disabled={busy}
       >
         {entry.vacant ? <Plus /> : <StaffName name={entry.name} status={entry.status} />}
-        {job && <small>{job}</small>}
+        {job && <small>{job.replaceAll(" ", "")}</small>}
       </button>
     );
   }

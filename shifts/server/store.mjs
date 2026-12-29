@@ -450,6 +450,7 @@ export function store(
         change.person = {
           name: p.name,
           skill: p.skill,
+          sheetColor: p.sheetColor,
           id: p.id,
           code: "",
           email: "",

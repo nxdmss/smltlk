@@ -250,7 +250,7 @@
 .mini-ledger > div,
 .mini-ledger > button {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
   width: 100%;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);

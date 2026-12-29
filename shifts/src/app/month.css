@@ -237,7 +237,7 @@
   letter-spacing: -0.022em;
 }
 .sheet-spot small {
-  opacity: 0.76;
+  color: inherit;
   flex: none;
   font-size: 10px;
   font-weight: 660;
@@ -255,64 +255,39 @@
   margin-left: auto;
   margin-right: auto;
 }
-.sheet-spot.t0 {
-  background: #f9ddc9;
-}
-.sheet-spot.t1 {
-  background: #bce6f3;
-}
-.sheet-spot.t2 {
-  background: #f6cbdb;
-}
-.sheet-spot.t3 {
-  background: #cee8c3;
-}
-.sheet-spot.t4 {
-  background: #ffe5a0;
-}
-.sheet-spot.t5 {
-  background: #dacff5;
-}
-.sheet-spot.t6 {
-  background: #bce8de;
-}
-.sheet-spot.t7 {
-  background: #ffcbab;
-}
-.sheet-spot.t8 {
-  background: #c9dcf9;
-}
-.sheet-spot.t9 {
-  background: #daeabc;
-}
-.sheet-spot.t10 {
-  background: #ead5c5;
-}
-.sheet-spot.t11 {
-  background: #e8cdea;
-}
+/* Keep the person's fill visible on full, corrected and personal shifts. */
 .sheet-spot.long {
-  background: var(--ink);
-  color: white;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  row-gap: 1px;
+  border-inline-start: 4px solid currentColor;
+}
+.sheet-spot.long .staff-name {
+  display: contents;
+}
+.sheet-spot.long b {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.sheet-spot.long small {
+  max-width: none;
+  white-space: nowrap;
 }
 .sheet-spot.mine {
-  background: var(--red);
-  color: white;
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px currentColor;
   font-weight: 700;
 }
-.sheet-spot.mine.long {
-  box-shadow: inset 0 0 0 2px var(--ink);
-}
 .sheet-spot:focus-visible {
+  outline: 2px solid currentColor;
   outline-offset: -2px;
 }
 @media (hover: hover) {
-  .sheet-spot:enabled:hover {
-    box-shadow: inset 0 0 0 1.5px var(--ink);
-    filter: brightness(0.96);
-  }
-  .sheet-spot.long:enabled:hover {
-    box-shadow: inset 0 0 0 1.5px var(--red);
+  .sheet-spot:enabled:not(.mine):hover {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
   }
 }
 @media (max-width: 1100px) {
@@ -436,7 +411,7 @@
   }
 }
 .sheet-spot.corrected {
-  box-shadow:inset 0 -3px currentColor;
+  box-shadow: inset 0 -3px currentColor;
 }
 
 @media (min-width: 1181px) {

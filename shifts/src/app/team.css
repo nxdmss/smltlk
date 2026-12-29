@@ -113,6 +113,7 @@
 }
 .sheet-spot .staff-status {
   font-size: 10.5px;
+  opacity: 1;
 }
 .site-header.shifts-head .user .who small {
   display: block;
@@ -164,6 +165,126 @@ dialog:has(.profile-form),
 }
 .profile-form {
   gap: 15px;
+}
+.profile-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(122px, 42%);
+  gap: 12px 10px;
+  align-items: start;
+  min-width: 0;
+}
+.sheet-swatch,
+.color-example {
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.sheet-swatch {
+  display: grid;
+  place-items: center;
+  height: 46px;
+}
+.sheet-swatch[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.color-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(104px, 35%);
+  gap: 14px;
+  max-width: 344px;
+  width: 100%;
+}
+.color-controls {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  align-content: start;
+}
+.color-square {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.color-square > span {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 2px solid white;
+  outline: 1px solid var(--ink);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.profile-form .color-controls input.color-saturation {
+  height: 26px;
+  padding: 0;
+  border: none;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 14px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.color-saturation::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 22px;
+  background: white;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+.color-saturation::-moz-range-thumb {
+  width: 9px;
+  height: 18px;
+  background: white;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+.color-options {
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.color-example {
+  display: flex;
+  align-items: center;
+  padding: 7px;
+  min-height: 48px;
+  font-size: .83rem;
+  overflow-wrap: anywhere;
+}
+.color-example .staff-status {
+  opacity: 1;
+}
+.profile-form .color-options input[type="text"] {
+  padding-inline: 5px;
+  height: 40px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.color-options input:invalid {
+  border-color: var(--tea);
+}
+.color-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  gap: 7px;
+  background: var(--soft);
+  font-size: .88rem;
+  font-weight: 570;
+}
+.color-reset svg {
+  width: 16px;
+}
+@media (max-width: 540px) {
+  .member-overview .sheet-swatch {
+    height: 40px;
+  }
 }
 .skill-switch {
   display: grid;

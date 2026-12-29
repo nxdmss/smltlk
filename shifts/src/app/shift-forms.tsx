@@ -35,6 +35,7 @@ import { type DraftRate, payrollPreview, rateDates } from "@/lib/pay";
 import { getStaffCode } from "./api";
 import { hoursFor, sameHours } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
+import { SheetColor } from "./sheet-color";
 
 export type Save = (c: Change, message: string) => Promise<void>;
 export function Select({
@@ -335,8 +336,9 @@ export function Edit({
     </>
   );
 }
-export function Profile({ p, month, save, busy, error, setDirty }: FormProps & {
+export function Profile({ p, automatic, month, save, busy, error, setDirty }: FormProps & {
   p: Person;
+  automatic: string;
   month: string;
   setDirty: (changed: boolean) => void;
 }) {
@@ -363,7 +365,7 @@ export function Profile({ p, month, save, busy, error, setDirty }: FormProps & {
     : savedCode === undefined ? "Загрузка…"
     : p.hasPin ? "Задан ранее" : "Три цифры";
   const changed = person.name.trim() !== p.name || person.skill !== p.skill ||
-    codeChanged || !!entries.length || !!errors.length;
+    (person.sheetColor || "") !== (p.sheetColor || "") || codeChanged || !!entries.length || !!errors.length;
   useEffect(() => setDirty(changed), [changed, setDirty]);
   return (
     <form
@@ -379,17 +381,26 @@ export function Profile({ p, month, save, busy, error, setDirty }: FormProps & {
         );
       }}
     >
-      <label className="profile-name">
-        Имя
-        <input
-          required
-          minLength={2}
-          maxLength={52}
-          value={person.name}
-          onChange={(e) => set({ ...person, name: e.target.value })}
+      <div className="profile-identity">
+        <label className="profile-name">
+          Имя
+          <input
+            required
+            minLength={2}
+            maxLength={52}
+            value={person.name}
+            onChange={(e) => set({ ...person, name: e.target.value })}
+          />
+          {p.priorName && <small>Раньше в графике · {p.priorName}</small>}
+        </label>
+        <SheetColor
+          automatic={automatic}
+          value={person.sheetColor}
+          name={person.name}
+          status={person.skill === p.skill ? p.job : person.skill ? skillNames[person.skill] : "Без статуса"}
+          onChange={(sheetColor) => set({ ...person, sheetColor })}
         />
-        {p.priorName && <small>Раньше в графике · {p.priorName}</small>}
-      </label>
+      </div>
       <div className="field">
         Статус
         <div className="skill-switch" role="group" aria-label="Статус">

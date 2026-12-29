@@ -2,6 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import {
   validDay,
   validSkill,
+  validSheetColor,
   monday,
   hourError,
   shops,
@@ -65,6 +66,7 @@ export function imported(json) {
         text(p.job, 36) &&
         p.job.trim() &&
         (p.skill === undefined || validSkill(p.skill)) &&
+        (p.sheetColor === undefined || validSheetColor(p.sheetColor)) &&
         (p.archived === true || p.archived == null),
     );
     ids.add(p.id);
@@ -73,6 +75,7 @@ export function imported(json) {
       name: p.name,
       job: p.job,
       ...(p.skill ? { skill: p.skill } : {}),
+      ...(p.sheetColor ? { sheetColor: p.sheetColor.toUpperCase() } : {}),
       code: "",
       email: "",
       ...(p.archived ? { archived: true } : {}),

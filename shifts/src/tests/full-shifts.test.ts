@@ -13,6 +13,7 @@ import {
 } from "../lib/full-shifts";
 
 import { testTeam } from "./people";
+import { autoSheetColor } from "../lib/sheet-color";
 import type { Data } from "../lib/schedule";
 const now = "2026-12-28T19:00";
 const am: Shift = {
@@ -104,6 +105,7 @@ test("A station change survives, with no private fields on the shared board", ()
       shop: 0,
       name: "Бариста01",
       status: "Бариста",
+      sheetColor: autoSheetColor(0),
       mine: false,
       mark: "К",
       start: "07:30",

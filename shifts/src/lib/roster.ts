@@ -37,6 +37,7 @@ import {
 
 import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validSkill } from "./skills";
 import { effectiveRates, hourlyRate } from "./pay";
+import { sheetColors, validSheetColor } from "./sheet-color";
 import { Invalid, check, notify } from "./events";
 export { Invalid };
 import { answerSwap, proposeSwap, proposeTransfer, currentExchanges, removeInvalidSwaps } from "./swaps";
@@ -90,9 +91,13 @@ export function project(
   const person = data.people.find((p) => p.id === profile);
   check(person, "Профиль не найден.");
   const visible = data.live.filter((s) => data.published.includes(monday(s.day)));
+  const colors = sheetColors(data.people);
   const board = duties(visible, { patterns: data.patterns }).map((s) => {
     const label = labels.get(s.who);
-    return publicDuty(s, label?.name || "Сотрудник", s.who === profile, label?.status);
+    return {
+      ...publicDuty(s, label?.name || "Сотрудник", s.who === profile, label?.status),
+      sheetColor: colors.get(s.who),
+    };
   });
   return {
     live: visible.filter((s) => s.who === profile),
@@ -160,6 +165,9 @@ function staffChange(d: Data, form: Person, rate?: ProfileRate) {
     "Проверьте поля профиля.",
   );
   const previous = d.people.find((p) => p.id === form.id);
+  // An older client can omit the field. Only an explicit empty string resets it.
+  const color = form.sheetColor === undefined ? previous?.sheetColor : form.sheetColor;
+  check(color === undefined || color === "" || validSheetColor(color), "Проверьте цвет в таблице.");
   const name = displayName(form.name),
     email = form.email.trim().toLowerCase() || previous?.email || "",
     skill = form.skill === undefined ? previous?.skill : form.skill;
@@ -179,6 +187,7 @@ function staffChange(d: Data, form: Person, rate?: ProfileRate) {
     job: skill ? skillNames[skill] : "Без статуса",
   };
   if (previous?.rates) person.rates = { ...previous.rates };
+  if (color) person.sheetColor = color.toUpperCase();
   if (rate !== undefined) {
     check(rate && typeof rate === "object", "Проверьте ставку за час.");
     if ("entries" in rate) {
