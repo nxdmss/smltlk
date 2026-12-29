@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CalendarPlus, Pencil, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
+import { Pencil, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
 import {
   type View,
   add,
@@ -34,7 +34,7 @@ import {
 import { Offer, ExchangeCard } from "./exchanges";
 import { money, employeeMonth, rateDates } from "@/lib/pay";
 import type { Mutate } from "./page";
-import { Phase, Modal, ShiftInfo, downloadCalendar, Row } from "./ui";
+import { Phase, Modal, ShiftInfo, Row } from "./ui";
 import { ViewSwitch, useTableView } from "./month-sheet";
 import { Board, BranchPicker, MonthBar, monthDays, type DateProps } from "./board";
 
@@ -46,7 +46,7 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
   const layout = useTableView("staff");
   const [shared, setShared] = useState(false),
     [filter, setFilter] = useState("");
-  const [pop, setPop] = useState<Duty | "calendar" | "day" | "totals" | null>(null);
+  const [pop, setPop] = useState<Duty | "day" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
   const { pay, time, periods, planPay } = employeeMonth(view.people[0], view, month, view.now);
   const shifts = duties(view.live, view),
@@ -94,15 +94,6 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
         <div className="staff-controls">
           <div className="staff-period">
             <MonthBar {...{ focus, setFocus, today }} />
-            <button
-              type="button"
-              className="icon calendar-export"
-              aria-label="Добавить в календарь"
-              title="Добавить в календарь"
-              onClick={() => setPop("calendar")}
-            >
-              <CalendarPlus />
-            </button>
           </div>
           <div className="staff-switch">
             <div className="segments">
@@ -317,24 +308,6 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
             </div>
           )}
         </Modal>
-      ) : pop === "calendar" ? (
-        <Modal title="Добавить в календарь" onClose={() => setPop(null)} small>
-          <Row label={monthTitle(focus)}>{countShifts(mine.length)}</Row>
-          <p className="note">
-            Откройте файл в календаре телефона или компьютера. После изменения графика скачайте его заново.
-          </p>
-          <button
-            className="primary full"
-            disabled={!mine.length}
-            onClick={() => {
-              downloadCalendar(mine);
-              setPop(null);
-            }}
-          >
-            <CalendarPlus />
-            Скачать .ics
-          </button>
-        </Modal>
       ) : active && offering && !exchange ? (
         <Offer
           mode={offering}
@@ -374,16 +347,6 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                   </button>
                 </div>
               )}
-              <button
-                className="duty-calendar"
-                onClick={() => {
-                  downloadCalendar([active]);
-                  setPop(null);
-                }}
-              >
-                <CalendarPlus />
-                Добавить в календарь
-              </button>
             </>
           )}
         </Modal>

@@ -1,16 +1,3 @@
-.crew-tabs.view-switch {
-  margin-inline: 8px;
-}
-.crew-tabs.view-switch button {
-  min-height: 34px;
-  padding-inline: 15px;
-  font-size: 0.91rem;
-}
-.team-detail-head .team-pay .edit-rate {
-  color: var(--deeper);
-  font-weight: 580;
-  margin: 0;
-}
 .earned {
   flex-wrap: wrap;
 }
@@ -263,38 +250,7 @@
     border-color: #a1a39e;
   }
 }
-@media (min-width: 941px) and (max-width: 1120px) {
-  .crew-tabs.view-switch {
-    margin: 0;
-  }
-  .crew-tabs.view-switch button {
-    padding-inline: 10px;
-  }
-  .crew-toolbar {
-    gap: 9px;
-  }
-  .crew .month-bar::before {
-    margin: 0 4px;
-  }
-  .crew .month-bar {
-    gap: 6px;
-  }
-}
 @media (max-width: 940px) {
-  .crew-toolbar {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "heading search add" "month month tabs";
-    gap: 7px 10px;
-  }
-  .crew .search {
-    width: 100%;
-    max-width: 230px;
-  }
-  .crew-tabs.view-switch {
-    grid-area: tabs;
-    justify-self: end;
-    margin: 0;
-  }
   .pay-table thead th:nth-child(2) {
     width: 110px;
   }
@@ -332,34 +288,6 @@
   }
 }
 @media (max-width: 540px) {
-  .crew-toolbar {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "heading search add" "month month month" "tabs tabs tabs";
-    gap: 5px 10px;
-    margin-bottom: 10px;
-  }
-  .crew .search {
-    width: 100%;
-    max-width: 178px;
-  }
-  .crew .month-bar .arrows {
-    margin-left: auto;
-    order: 2;
-  }
-  .crew .month-bar:has(.return) .arrows {
-    margin-left: 2px;
-  }
-  .crew .month-bar .return {
-    margin-left: auto;
-  }
-  .crew-tabs.view-switch {
-    width: 100%;
-  }
-  .crew-tabs.view-switch button {
-    flex: 1;
-    font-size: 0.88rem;
-    min-height: 32px;
-  }
   .payroll {
     --edge: 8px;
   }

@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Trash2, ChevronDown } from "lucide-react";
 import {
   type Hours,
@@ -334,14 +334,19 @@ export function Edit({
     </>
   );
 }
-export function Profile({ p, month, save, busy, error }: FormProps & { p: Person; month: string }) {
+export function Profile({ p, month, save, busy, error, setDirty }: FormProps & {
+  p: Person;
+  month: string;
+  setDirty: (changed: boolean) => void;
+}) {
   const previous = hourlyRate(p, month);
   const [field, setField] = useState(rateInput(previous));
   const value = readRate(field);
   const invalid = (field !== "" || previous !== undefined) && !value;
   const [person, set] = useState({ ...p });
   const changed = person.name.trim() !== p.name || person.skill !== p.skill ||
-    !!person.code || value !== (previous ?? null);
+    !!person.code || field !== rateInput(previous);
+  useEffect(() => setDirty(changed), [changed, setDirty]);
   return (
     <form
       className="edit-form profile-form"
@@ -352,7 +357,7 @@ export function Profile({ p, month, save, busy, error }: FormProps & { p: Person
         void save({ type: "person", person, rate }, "Сотрудник сохранён");
       }}
     >
-      <label>
+      <label className="profile-name">
         Имя
         <input
           required
@@ -379,7 +384,7 @@ export function Profile({ p, month, save, busy, error }: FormProps & { p: Person
           ))}
         </div>
       </div>
-      <label>
+      <label className="profile-rate">
         Ставка, ₽/ч
         <input
           type="text"
@@ -390,11 +395,11 @@ export function Profile({ p, month, save, busy, error }: FormProps & { p: Person
           value={field}
           onChange={(e) => setField(e.target.value)}
         />
-        <small>
-          Новая ставка действует с {fullDay(month)} {month.slice(0, 4)}.
-        </small>
+        {value && value !== previous ? (
+          <small>С {fullDay(month)} {month.slice(0, 4)}</small>
+        ) : null}
       </label>
-      <label>
+      <label className="profile-code">
         {p.hasPin ? "Новый код" : "Код сотрудника"}
         <input
           required={!p.id}
@@ -402,16 +407,19 @@ export function Profile({ p, month, save, busy, error }: FormProps & { p: Person
           autoComplete="new-password"
           pattern="[0-9]{3}"
           inputMode="numeric"
-          placeholder={p.hasPin ? "Оставить прежний" : p.id ? "Без кода вход отключён" : "Три цифры"}
+          placeholder={p.hasPin ? "Без изменений" : "Три цифры"}
           value={person.code}
           maxLength={3}
           onChange={(e) => set({ ...person, code: e.target.value.replace(/[^0-9]/g, "") })}
         />
+        {p.id && !p.hasPin && !person.code && <small>Вход отключён</small>}
       </label>
       <Message error={invalid ? "Укажите положительную ставку, до двух знаков после запятой." : error} />
-      <button className="primary" disabled={busy || invalid || !changed || (!person.id && !person.skill)}>
-        Сохранить
-      </button>
+      {(!p.id || changed) && (
+        <button className="primary" disabled={busy || invalid || !changed || (!person.id && !person.skill)}>
+          Сохранить
+        </button>
+      )}
     </form>
   );
 }

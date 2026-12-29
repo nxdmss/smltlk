@@ -16,7 +16,6 @@ import {
 import {
   type View,
   type Shift,
-  type Person,
   startOfMonth,
   monthTitle,
   add,
@@ -37,7 +36,7 @@ import {
 import { type Duty } from "@/lib/full-shifts";
 import { patternChanges } from "@/lib/weekly";
 import { Arrows, Modal, Message } from "./ui";
-import { Profile, Edit, type Save } from "./shift-forms";
+import { Edit, type Save } from "./shift-forms";
 import { Team } from "./team";
 import type { RateGuard } from "./payroll";
 import { Assignee, WeekTime, WeekJump } from "./week-tools";
@@ -60,7 +59,6 @@ type Popup =
   | { type: "full"; s: Duty; parts: [Shift, Shift] }
   | { type: "pick" | "shift"; s: Shift }
   | { type: "cover"; s: Duty }
-  | { type: "person"; p: Person }
   | { type: "hours"; shop: number }
   | { type: "publishMonth" }
   | { type: "publish" | "discard" | "copy" | "menu" | "jump" };
@@ -156,21 +154,17 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
               ].join(" · ")
             : pop?.type === "shift"
               ? "Изменить смену"
-              : pop?.type === "person"
-                ? pop.p.id
-                  ? "Профиль"
-                  : "Новый сотрудник"
-                : pop?.type === "hours"
-                  ? "Время смен"
-                  : pop?.type === "jump"
-                    ? "Выбрать неделю"
-                    : pop?.type === "menu"
-                      ? range(w)
-                      : pop?.type === "publish"
-                        ? "Опубликовать неделю?"
-                        : pop?.type === "copy"
-                          ? "Повторить прошлую неделю?"
-                          : "Отменить правки?";
+              : pop?.type === "hours"
+                ? "Время смен"
+                : pop?.type === "jump"
+                  ? "Выбрать неделю"
+                  : pop?.type === "menu"
+                    ? range(w)
+                    : pop?.type === "publish"
+                      ? "Опубликовать неделю?"
+                      : pop?.type === "copy"
+                        ? "Повторить прошлую неделю?"
+                        : "Отменить правки?";
   function callAction() {
     if (!pop || (pop.type !== "copy" && pop.type !== "publish" && pop.type !== "discard")) return;
     void save(
@@ -209,11 +203,8 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
       {team ? (
         <Team
           {...{ view, focus, setFocus, mutate, busy, rates }}
-          onPerson={(p) => open({ type: "person", p })}
+          editingShift={!!pop}
           onShift={choose}
-          addPerson={() =>
-            open({ type: "person", p: { id: "", name: "", job: "Без статуса", code: "", email: "" } })
-          }
         />
       ) : (
         <>
@@ -410,8 +401,6 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
               w={monday(pop.s.day)}
               {...{ view, save, busy, error }}
             />
-          ) : pop.type === "person" ? (
-            <Profile p={pop.p} month={startOfMonth(focus)} {...{ save, busy, error }} />
           ) : (
             <>
               <p className="modal-period">{range(w)} · Все точки</p>

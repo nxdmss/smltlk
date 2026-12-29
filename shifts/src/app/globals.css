@@ -1170,10 +1170,6 @@ dialog.narrow {
 .daily + .daily {
   margin-top: 8px;
 }
-.sheet .calendar {
-  padding: 0;
-  border: none;
-}
 .form-actions {
   gap: 12px;
   margin-top: 22px;
@@ -1425,9 +1421,6 @@ input[type="time"]::-webkit-date-and-time-value {
   }
   .week-controls {
     gap: 10px;
-  }
-  .calendar .arrows {
-    gap: 0;
   }
 }
 @media (max-width: 1050px) {

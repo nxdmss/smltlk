@@ -1,7 +1,11 @@
 import { duties, type Duty } from "./full-shifts";
 import { payrollHours } from "./pay";
 import { weeksInMonth } from "./month-grid";
-import { type Data, type Person, normalizeSearch, planned, startOfMonth, sum } from "./schedule";
+import { type Data, type Person, duration, normalizeSearch, planned, startOfMonth, sum } from "./schedule";
+
+export function compactHours(mins: number) {
+  return mins % 60 === 30 ? String(mins / 60).replace(".", ",") + " ч" : duration(mins);
+}
 
 export type TeamSort = { key: "name" | "count" | "plan" | "actual"; descending: boolean };
 export type TeamMember = {

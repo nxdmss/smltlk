@@ -1,10 +1,10 @@
 "use client";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Pencil } from "lucide-react";
 import { duration, fullDay, shortDay, type View, type Person } from "@/lib/schedule";
 import { type DraftRate, money, payrollHours, payrollPreview, rateInput, rateDates } from "@/lib/pay";
 import { StaffName } from "./ui";
-import type { TeamMember } from "@/lib/team";
+import { compactHours, type TeamMember } from "@/lib/team";
 import type { Mutate } from "./page";
 
 export type RateGuard = { setDirty: (dirty: boolean) => void; canLeave: () => boolean };
@@ -14,22 +14,16 @@ type Props = {
   month: string;
   members: TeamMember[];
   people: TeamMember[];
-  focusId: string;
   mutate: Mutate;
   busy: boolean;
   rates: RateGuard;
   onPerson: (p: Person) => void;
 };
 
-function hours(mins: number) {
-  return mins % 60 === 30 ? String(mins / 60).replace(".", ",") + " ч" : duration(mins);
-}
-
-export function Payroll({ view, month, members, people, focusId, mutate, busy, rates, onPerson }: Props) {
+export function Payroll({ view, month, members, people, mutate, busy, rates, onPerson }: Props) {
   const [edits, setEdits] = useState(new Map<string, DraftRate>());
   const [error, setError] = useState("");
   const [detail, expand] = useState("");
-  const target = useRef<HTMLInputElement>(null);
   const worked = useMemo(() => payrollHours(view, month, view.now), [view, month]);
   const { total, rows, entries, errors } = payrollPreview(
     members.map((m) => m.person),
@@ -52,12 +46,6 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
       window.removeEventListener("beforeunload", warn);
     };
   }, [dirty, setDirty]);
-  useLayoutEffect(() => {
-    if (!focusId) return;
-    const input = target.current;
-    input?.focus({ preventScroll: true });
-    input?.scrollIntoView({ block: "center" });
-  }, [focusId]);
   function edit(id: string, text: string, saved: number | undefined) {
     setError("");
     setEdits((prev) => {
@@ -96,7 +84,7 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
         </div>
         <div>
           <span>Отработано</span>
-          <strong>{hours(total.actual)}</strong>
+          <strong>{compactHours(total.actual)}</strong>
         </div>
       </div>
       {total.missing > 0 && (
@@ -150,7 +138,6 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                         <Fragment key={key}>
                           {suffix && <span className="rate-start">{suffix}</span>}
                           <input
-                            ref={!i && focusId === id ? target : undefined}
                             type="text"
                             inputMode="decimal"
                             maxLength={10}
@@ -183,9 +170,9 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                       );
                     })}
                   </td>
-                  <td>{time.plan ? hours(time.plan) : "–"}</td>
+                  <td>{time.plan ? compactHours(time.plan) : "–"}</td>
                   <td>{planPay !== null ? money(planPay) : "–"}</td>
-                  <td>{hours(all)}</td>
+                  <td>{compactHours(all)}</td>
                   <td>
                     <button
                       type="button"

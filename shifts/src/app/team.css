@@ -1,10 +1,6 @@
 /* Team directory */
 .crew-toolbar,
-.crew-heading,
-.team-detail-head,
-.team-detail-head button,
-.team-pay,
-.team-shifts button > span:last-child {
+.crew-heading {
   display: flex;
   align-items: center;
 }
@@ -82,7 +78,7 @@
   width: 16px;
 }
 @media (min-width: 941px) {
-  .crew .month-bar:before {
+  .crew-toolbar .month-bar:before {
     content: "";
     height: 23px;
     width: 1px;
@@ -90,501 +86,14 @@
     margin: 0 14px 0 10px;
   }
 }
-.team-list {
-  width: 100%;
-  border-spacing: 0;
-  table-layout: fixed;
-  font-size: 0.958rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.015em;
-  text-align: right;
-  --pad: 14px;
+.crew-tabs.view-switch {
+  margin-inline: 8px;
 }
-.team-list th,
-.team-list td {
-  padding: 0;
-  font-weight: inherit;
+.crew-tabs.view-switch button {
+  min-height: 34px;
+  padding-inline: 15px;
+  font-size: 0.91rem;
 }
-.team-list thead th {
-  position: sticky;
-  top: env(safe-area-inset-top, 0px);
-  z-index: 1;
-  background: var(--paper);
-  color: #626769;
-  font-size: 0.835rem;
-  letter-spacing: -0.01em;
-  font-weight: 510;
-  border-bottom: 1px solid var(--line);
-}
-.team-list thead th:first-child {
-  border-top-left-radius: 5px;
-}
-.team-list thead th:last-child {
-  border-top-right-radius: 5px;
-}
-.team-list th:first-child {
-  padding-left: var(--pad);
-  text-align: left;
-}
-.team-list th button {
-  min-height: 42px;
-  width: 100%;
-}
-.team-list thead button {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  justify-content: flex-start;
-  flex-direction: row-reverse;
-}
-.team-list thead th:first-child button {
-  flex-direction: row;
-  justify-content: flex-start;
-}
-.team-list thead [aria-sort] button {
-  color: var(--ink);
-  font-weight: 600;
-}
-.team-list thead button svg {
-  width: 13px;
-  height: 13px;
-  color: var(--deeper);
-  stroke-width: 2.35;
-}
-.team-list .column-name {
-  width: clamp(175px, 16vw, 225px);
-}
-.team-list .column-count {
-  width: 65px;
-}
-.team-list .column-plan,
-.team-list .column-actual {
-  width: clamp(83px, 7.8vw, 101px);
-}
-.team-list .team-chevron {
-  width: 37px;
-}
-.team-list .team-month {
-  padding-left: clamp(24px, 3vw, 42px);
-}
-.team-row {
-  scroll-margin-block: 48px min(30vh, 220px);
-  cursor: pointer;
-}
-.team-row th,
-.team-row td {
-  border-bottom: 1px solid var(--rule);
-}
-.team-row th button {
-  display: block;
-  line-height: 1.23;
-  font-weight: 580;
-  padding: 7px 4px 7px 0;
-  overflow-wrap: anywhere;
-}
-.team-row small {
-  font-size: 0.785rem;
-}
-.team-row td {
-  color: #474b4e;
-}
-.team-row .team-planned {
-  font-weight: 580;
-  color: var(--ink);
-}
-.team-none {
-  color: #969a9a;
-  font-weight: 440;
-}
-.team-chevron svg {
-  height: 16px;
-  width: 16px;
-  color: #828789;
-  margin-left: auto;
-  margin-right: calc(var(--pad) - 4px);
-}
-.team-days {
-  display: flex;
-  align-items: center;
-  text-align: center;
-  gap: 3px;
-  font-size: 0.74rem;
-  letter-spacing: -0.03em;
-}
-.team-days > span {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.team-days > .week-start:not(:first-child) {
-  margin-left: 6px;
-}
-.team-days > [aria-current] {
-  color: var(--deeper);
-  font-weight: 800;
-}
-.crew .am {
-  --shift-color: var(--red);
-}
-.crew .pm {
-  --shift-color: var(--aqua);
-}
-.crew .whole {
-  --shift-color: var(--ink);
-}
-.team-row .team-days > span {
-  height: 10px;
-  border-radius: 2px;
-  background: #f0f1ee;
-  gap: 1px;
-  position: relative;
-}
-.team-days i {
-  height: 100%;
-  flex: 1;
-  border-radius: 2px;
-  background: var(--shift-color);
-}
-.team-row[data-active="true"] {
-  background: var(--paper);
-}
-.team-row[data-active="true"] :is(th, td) {
-  border-color: transparent;
-}
-.team-row[data-active="true"] .team-chevron svg {
-  transform: rotate(90deg);
-  color: var(--ink);
-}
-.team-row[data-active="true"] th button {
-  color: var(--deeper);
-}
-.team-empty {
-  padding: 30px 0;
-  text-align: center;
-}
-.team-assignments {
-  padding: 0 var(--pad) 14px;
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-.team-detail-head {
-  min-height: 40px;
-  gap: 6px 18px;
-  flex-wrap: wrap;
-  margin-bottom: 6px;
-  color: var(--mute);
-  font-size: 0.9rem;
-}
-.team-detail-head button {
-  gap: 6px;
-  color: var(--ink);
-  font-weight: 550;
-  min-height: 38px;
-  margin-left: auto;
-}
-.team-detail-head button svg {
-  width: 15px;
-  height: 15px;
-}
-.team-shifts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 6px;
-}
-.team-shifts button {
-  background: white;
-  border-radius: 4px;
-  border-left: 3px solid var(--shift-color);
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 4px;
-  padding: 9px 11px;
-  font-size: 0.86rem;
-  line-height: 1.2;
-}
-.team-shifts b {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 650;
-}
-.team-shifts button > span:nth-child(2) {
-  text-align: right;
-}
-.team-shifts button > span:nth-child(n + 3) {
-  color: #565b5e;
-  font-size: 0.82rem;
-}
-.team-shifts button > span:last-child {
-  justify-content: flex-end;
-  gap: 4px;
-}
-.team-shifts button svg {
-  height: 14px;
-  width: 14px;
-}
-@media (hover: hover) {
-  .team-list thead button:hover,
-  .team-detail-head button:hover {
-    color: var(--deeper);
-  }
-  .team-row .team-days > span:hover {
-    outline: 1px solid var(--ink);
-    outline-offset: 1px;
-  }
-  .team-days > [data-info]:hover:after {
-    content: attr(data-info);
-    position: absolute;
-    z-index: 2;
-    bottom: calc(100% + 6px);
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 6px 9px;
-    color: white;
-    background: var(--ink);
-    border-radius: 4px;
-    width: max-content;
-    max-width: 260px;
-    letter-spacing: -0.01em;
-    font-size: 0.79rem;
-    pointer-events: none;
-  }
-  .team-days > [data-info]:nth-last-child(-n + 8):hover:after {
-    left: auto;
-    right: 0;
-    transform: none;
-  }
-  .team-row:hover {
-    background: #f8f8f6;
-  }
-  .team-shifts button:hover {
-    box-shadow: inset 0 0 0 1px var(--shift-color);
-  }
-}
-@media (min-width: 941px) and (max-width: 1130px) {
-  .team-list {
-    --pad: 10px;
-    font-size: 0.9rem;
-  }
-  .team-list .column-name {
-    width: 160px;
-  }
-  .team-list .column-count {
-    width: 50px;
-  }
-  .team-list .column-plan,
-  .team-list .column-actual {
-    width: 78px;
-  }
-  .team-list .team-chevron {
-    width: 28px;
-  }
-  .team-list .team-month {
-    padding-left: 22px;
-  }
-  .team-days {
-    font-size: 0.675rem;
-    gap: 2px;
-  }
-  .team-days > .week-start:not(:first-child) {
-    margin-left: 4px;
-  }
-}
-@media (max-width: 940px) {
-  .crew-toolbar {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-areas: "heading add" "month search";
-    gap: 6px 10px;
-    margin-bottom: 10px;
-  }
-  .crew-heading {
-    grid-area: heading;
-  }
-  .crew .month-bar {
-    grid-area: month;
-  }
-  .crew-toolbar .primary {
-    grid-area: add;
-    justify-self: end;
-  }
-  .crew .search {
-    grid-area: search;
-    justify-self: end;
-    margin: 0;
-  }
-  .team-list .team-month {
-    width: 0;
-    padding: 0;
-  }
-  .team-list .team-days {
-    display: none;
-  }
-  .team-list .column-name {
-    width: auto;
-  }
-  .team-list .column-count {
-    width: 14%;
-  }
-  .team-list .column-plan,
-  .team-list .column-actual {
-    width: 21%;
-  }
-  .team-list th button {
-    min-height: 44px;
-  }
-}
-@media (max-width: 540px) {
-  .crew-heading {
-    gap: 7px;
-  }
-  .crew-heading > span {
-    font-size: 0.875rem;
-  }
-  .crew-toolbar .primary {
-    padding: 0 12px;
-    gap: 5px;
-    min-height: 38px;
-    font-size: 0.865rem;
-  }
-  .crew .month-bar {
-    gap: 4px;
-  }
-  .crew .month-bar h2 {
-    font-size: 1.045rem;
-  }
-  .crew .search {
-    width: 120px;
-  }
-  .crew .search input {
-    font-size: 16px;
-    padding-right: 24px;
-    padding-left: 30px;
-  }
-  .crew .search > svg {
-    left: 8px;
-  }
-  .crew .search button {
-    width: 26px;
-  }
-  .crew .return {
-    font-size: 0.78rem;
-    padding: 0 6px;
-  }
-  .team-list {
-    --pad: 8px;
-    font-size: 0.875rem;
-  }
-  .team-list thead th {
-    font-size: 0.78rem;
-  }
-  .team-list thead button {
-    gap: 1px;
-  }
-  .team-list .team-chevron {
-    width: 24px;
-  }
-  .team-list .column-count {
-    width: 15%;
-  }
-  .team-list .column-plan {
-    width: 20.5%;
-  }
-  .team-list .column-actual {
-    width: 19%;
-  }
-  .team-detail-head {
-    font-size: 0.85rem;
-    gap: 3px 8px;
-  }
-  .team-pay {
-    order: 1;
-    flex-basis: 100%;
-    justify-content: space-between;
-  }
-  .team-shifts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .team-shifts button {
-    padding: 8px;
-    gap: 4px 1px;
-  }
-}
-@media (max-width: 440px) {
-  .crew-toolbar {
-    grid-template-columns: auto minmax(0, 1fr) 40px;
-    grid-template-areas: "heading search add" "month month month";
-    gap: 4px 9px;
-    margin-bottom: 5px;
-  }
-  .crew .search {
-    width: 100%;
-    max-width: 160px;
-  }
-  .crew-toolbar .primary {
-    min-height: 40px;
-    width: 40px;
-    padding: 0;
-  }
-  .crew-toolbar .primary svg {
-    width: 20px;
-  }
-  .crew-toolbar .primary span {
-    display: none;
-  }
-  .crew .month-bar .arrows {
-    margin-left: auto;
-    order: 2;
-  }
-  .crew .month-bar .return {
-    margin-left: auto;
-  }
-  .crew .month-bar:has(.return) .arrows {
-    margin-left: 2px;
-  }
-  .crew .arrows .icon {
-    width: 38px;
-    height: 40px;
-  }
-  .crew .arrows svg {
-    width: 20px;
-  }
-  .team-list .team-chevron {
-    width: 22px;
-  }
-}
-@media (max-width: 360px) {
-  .team-list {
-    --pad: 5px;
-    font-size: 0.81rem;
-  }
-  .team-list thead th {
-    font-size: 0.72rem;
-  }
-  .team-list thead button svg {
-    width: 11px;
-  }
-  .team-list .team-chevron {
-    width: 18px;
-  }
-  .team-shifts button {
-    padding: 7px 5px;
-  }
-  .team-shifts button > span:nth-child(n + 3) {
-    font-size: 0.76rem;
-  }
-  .crew .search input {
-    padding-right: 3px;
-  }
-  .crew .search input:not(:placeholder-shown) {
-    padding-right: 24px;
-  }
-}
-
 /* Names and station permissions share the same two-line layout in every view. */
 .staff-name {
   display: grid;
@@ -614,7 +123,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.team-row th .profile-link,
 .pay-row th .profile-link {
   display: block;
   text-align: left;
@@ -628,12 +136,6 @@
   color: var(--mute);
   opacity: 1;
   font-size: 0.78rem;
-}
-.team-row .team-chevron button {
-  display: flex;
-  width: 100%;
-  min-height: 44px;
-  align-items: center;
 }
 .pending-staff {
   min-height: 34px;
@@ -656,7 +158,8 @@
   color: white;
 }
 dialog:has(.profile-form),
-.profile-form :is(button, input) {
+.profile-form button,
+.profile-form input:not([type="checkbox"]) {
   border-radius: 0;
 }
 .profile-form {
@@ -693,5 +196,442 @@ dialog:has(.profile-form),
   }
   .skill-switch button[aria-pressed="false"]:hover {
     background: var(--line);
+  }
+}
+
+.crew-toolbar :is(.view-switch, button),
+.crew-toolbar .search input:not([type="checkbox"]) {
+  border-radius: 0;
+}
+.crew-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 10px;
+}
+.crew-tile {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
+  background: var(--paper);
+  padding: 5px;
+  text-align: center;
+}
+.crew-tile .staff-name {
+  width: 100%;
+  gap: 6px;
+}
+.crew-tile b {
+  font-size: 1.01rem;
+  font-weight: 660;
+  letter-spacing: -0.035em;
+}
+.crew-tile .staff-status {
+  opacity: 1;
+  color: #606467;
+  font-size: 0.83rem;
+}
+.crew-tile[data-skill="barista"] {
+  background: #ffebe2;
+}
+.crew-tile[data-skill="barista"] .staff-status {
+  color: #a5310b;
+}
+.crew-tile[data-skill="cashier"] {
+  background: #def4f8;
+}
+.crew-tile[data-skill="cashier"] .staff-status {
+  color: #105869;
+}
+.team-empty {
+  padding: 32px 0;
+  text-align: center;
+}
+@media (hover: hover) {
+  .crew-tile:hover {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .member-duty:hover {
+    filter: brightness(0.9);
+  }
+}
+.crew-tile:active {
+  background: var(--ink);
+  color: white;
+}
+.crew-tile:active .staff-status {
+  color: inherit;
+}
+
+/* The editor and the employee's month stay in one sheet. */
+dialog:has(.member-overview) {
+  width: min(1040px, calc(100vw - 48px));
+}
+.member-overview {
+  display: grid;
+  grid-template-columns: minmax(300px, 1fr) minmax(0, 1.95fr);
+  align-items: start;
+  gap: 30px;
+}
+.member-overview .profile-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px 10px;
+}
+.member-overview .profile-form > :not(.profile-rate, .profile-code) {
+  grid-column: 1 / -1;
+}
+.member-overview .profile-form label small {
+  margin: 0;
+  font-size: 0.76rem;
+}
+.member-overview .profile-form input {
+  padding-inline: 9px;
+  font-weight: 500;
+}
+.member-overview .skill-switch button {
+  padding: 11px 9px;
+}
+.member-month {
+  min-width: 0;
+}
+.member-month .month-bar {
+  justify-content: flex-start;
+  min-height: 34px;
+}
+.member-month .month-bar h2 {
+  font-weight: 690;
+}
+.member-month .arrows {
+  margin-left: auto;
+  order: 2;
+}
+.member-month .month-bar:has(.return) .arrows {
+  margin-left: 0;
+}
+.member-month .return {
+  margin-left: auto;
+  padding-inline: 8px;
+  font-size: 0.78rem;
+  border-radius: 0;
+}
+.member-totals {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 18px;
+  font-variant-numeric: tabular-nums;
+}
+.member-totals dt {
+  color: var(--mute);
+  font-size: 0.84rem;
+}
+.member-totals dd {
+  margin: 3px 0 0;
+  font-weight: 670;
+  font-size: 1.09rem;
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+}
+.member-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  background: var(--line);
+  text-align: center;
+  gap: 1px;
+}
+.member-days > span {
+  background: var(--paper);
+  color: var(--mute);
+  font-size: 0.79rem;
+  font-weight: 560;
+  padding-block: 6px;
+}
+.member-days > div {
+  padding: 3px;
+  background: white;
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+.member-days > div > time {
+  font-size: 0.83rem;
+  font-weight: 575;
+  align-self: center;
+  min-width: 22px;
+  line-height: 20px;
+}
+.member-days time[aria-current] {
+  background: var(--red);
+  color: white;
+}
+.member-duty {
+  display: flex;
+  gap: 2px 6px;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  flex: 1 0 auto;
+  min-height: 42px;
+  font-size: 0.76rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-weight: 560;
+  padding: 4px 1px;
+  background: var(--red);
+}
+.member-duty.pm {
+  background: var(--aqua);
+  color: var(--aqua-ink);
+}
+.member-duty.whole {
+  background: var(--ink);
+  color: white;
+}
+.member-duty span {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.member-duty svg {
+  width: 10px;
+  height: 10px;
+}
+.member-duty .member-time {
+  display: block;
+  flex-basis: 100%;
+  font-size: 0.69rem;
+  font-weight: 490;
+  white-space: nowrap;
+}
+@media (max-width: 1060px) {
+  .crew-tabs.view-switch {
+    margin: 0;
+  }
+  .crew-tabs.view-switch button {
+    padding-inline: 9px;
+  }
+  .crew-toolbar {
+    gap: 9px;
+  }
+  .crew-toolbar .month-bar::before {
+    margin: 0 4px;
+  }
+  .crew .month-bar {
+    gap: 5px;
+  }
+  .member-overview {
+    gap: 22px;
+  }
+  .member-duty .member-time {
+    display: none;
+  }
+}
+@media (max-width: 970px) {
+  .crew-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "heading search add" "month month tabs";
+    gap: 8px 10px;
+    margin-bottom: 12px;
+  }
+  .crew-toolbar.directory-toolbar {
+    grid-template-areas: "heading search add" "tabs tabs tabs";
+  }
+  .crew-heading {
+    grid-area: heading;
+  }
+  .crew-toolbar .month-bar {
+    grid-area: month;
+  }
+  .crew-toolbar .month-bar::before {
+    display: none;
+  }
+  .crew-toolbar .primary {
+    grid-area: add;
+    justify-self: end;
+  }
+  .crew .search {
+    grid-area: search;
+    justify-self: end;
+    width: 100%;
+    max-width: 230px;
+    margin: 0;
+  }
+  .crew-tabs.view-switch {
+    grid-area: tabs;
+    justify-self: end;
+  }
+  .directory-toolbar .crew-tabs {
+    justify-self: start;
+  }
+  .member-duty {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 800px) {
+  dialog:has(.member-overview) {
+    width: min(520px, calc(100vw - 24px));
+    margin-inline: auto;
+  }
+  .member-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .member-overview .profile-form {
+    gap: 10px;
+  }
+  .member-overview .profile-form :is(.field, label) {
+    gap: 5px;
+  }
+  .member-month {
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  .member-totals {
+    margin: 4px 0 12px;
+    gap: 7px;
+  }
+  .member-totals dt {
+    font-size: 0.78rem;
+  }
+  .member-totals dd {
+    font-size: 0.98rem;
+  }
+  .member-days > div {
+    padding: 2px;
+    gap: 2px;
+    min-height: 59px;
+  }
+  .member-duty {
+    min-height: 35px;
+    font-size: 0.7rem;
+    padding: 2px 0;
+  }
+}
+@media (max-width: 600px) {
+  .crew-grid {
+    gap: 7px;
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  }
+  .crew-tile b {
+    font-size: 0.91rem;
+  }
+  .crew-tile .staff-status {
+    font-size: 0.79rem;
+  }
+  .crew-heading {
+    gap: 7px;
+  }
+  .crew-heading > span {
+    font-size: 0.875rem;
+  }
+  .crew-toolbar {
+    grid-template-areas: "heading search add" "month month month" "tabs tabs tabs";
+  }
+  .crew-toolbar .primary {
+    min-height: 40px;
+    width: 40px;
+    padding: 0;
+  }
+  .crew-toolbar .primary svg {
+    width: 20px;
+  }
+  .crew-toolbar .primary span {
+    display: none;
+  }
+  .crew .month-bar h2 {
+    font-size: 1.05rem;
+  }
+  .crew .search input {
+    font-size: 16px;
+    padding-right: 24px;
+    padding-left: 30px;
+  }
+  .crew .search > svg {
+    left: 8px;
+  }
+  .crew .search button {
+    width: 26px;
+  }
+  .crew .month-bar .arrows {
+    margin-left: auto;
+    order: 2;
+  }
+  .crew .month-bar .return {
+    margin-left: auto;
+    font-size: 0.78rem;
+    padding-inline: 5px;
+  }
+  .crew .month-bar:has(.return) .arrows {
+    margin-left: 0;
+  }
+  .crew-tabs.view-switch {
+    width: 100%;
+  }
+  .crew-tabs.view-switch button {
+    flex: 1;
+    font-size: 0.88rem;
+    min-height: 34px;
+  }
+  dialog:has(.member-overview) {
+    width: 100%;
+    max-height: 96dvh;
+  }
+  .sheet:has(.member-overview) {
+    padding-top: 12px;
+  }
+  .sheet:has(.member-overview) .modal-top {
+    margin-bottom: 8px;
+  }
+  .member-overview .profile-form input {
+    height: 40px;
+    font-size: 1rem;
+  }
+  .member-overview .profile-code input::placeholder {
+    font-size: 0.83rem;
+  }
+}
+@media (max-width: 478px) {
+  .crew-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .crew-tile {
+    padding: 3px;
+  }
+  .crew-tile b {
+    font-size: clamp(0.77rem, 3.65vw, 0.97rem);
+  }
+  .crew-tile .staff-status {
+    font-size: clamp(0.7rem, 3.18vw, 0.81rem);
+  }
+}
+@media (max-width: 360px) {
+  .crew .search input {
+    padding-right: 3px;
+  }
+  .crew .search input:not(:placeholder-shown) {
+    padding-right: 24px;
+  }
+  .crew-grid {
+    gap: 5px;
+  }
+  .member-overview .skill-switch span,
+  .member-overview .profile-form label small {
+    font-size: 0.71rem;
+  }
+  .member-duty span:first-child {
+    gap: 0;
+  }
+  .member-totals dd {
+    font-size: 0.88rem;
   }
 }

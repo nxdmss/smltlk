@@ -1072,10 +1072,6 @@
   gap: 8px;
   min-width: 0;
 }
-.calendar-export svg {
-  width: 20px;
-  height: 20px;
-}
 .branch-select select {
   font-size: 0.9rem;
   height: 44px;
@@ -1402,7 +1398,6 @@
 
 /* Earnings stay inside the existing month summary. */
 .earned,
-.team-pay,
 .cover-caption,
 .swap-title,
 .swap-card h3,
@@ -1419,17 +1414,12 @@
   font-size: 0.92rem;
   color: var(--mute);
 }
-.earned b,
-.team-pay strong {
+.earned b {
   color: var(--ink);
   font-size: 1.12rem;
   font-weight: 690;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
-}
-.team-pay {
-  color: var(--mute);
-  font-size: 0.9rem;
 }
 .pay-detail {
   padding: 4px 14px;
@@ -1561,22 +1551,9 @@
   font-size: clamp(0.85rem, 3.8vw, 0.94rem);
   gap: 6px;
 }
-.duty-actions svg,
-.duty-calendar svg {
+.duty-actions svg {
   width: 17px;
   height: 17px;
-}
-.duty-calendar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 8px;
-  color: var(--mute);
-  font-size: 0.9rem;
-  font-weight: 520;
 }
 @media (max-width: 355px) {
   .duty-actions svg {
