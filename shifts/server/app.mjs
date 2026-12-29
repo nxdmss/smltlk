@@ -1,0 +1,206 @@
+import http from "node:http";
+import { isIP } from "node:net";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { store, Refused, LOCAL, PUBLIC, DOMAIN } from "./store.mjs";
+import { Invalid } from "./domain.mjs";
+
+const allowed = {
+  "/": "text/html; charset=utf-8",
+  "/app.js": "text/javascript; charset=utf-8",
+  "/app.css": "text/css; charset=utf-8",
+  "/icon.png": "image/png",
+  "/favicon.svg": "image/svg+xml",
+  "/cappuccino.webp": "image/webp",
+  "/fonts/golos-text-cyrillic-wght-normal.woff2": "font/woff2",
+  "/fonts/golos-text-latin-wght-normal.woff2": "font/woff2",
+};
+const files = new Map(
+  Object.entries(allowed).map(([url, mime]) => [
+    url,
+    {
+      mime,
+      bytes: readFileSync(
+        new URL(
+          "../web" + (url === "/" ? "/index.html" : url),
+          import.meta.url,
+        ),
+      ),
+    },
+  ]),
+);
+const json = (response, status, obj) => {
+  response.setHeader("content-type", "application/json; charset=utf-8");
+  response.writeHead(status);
+  response.end(JSON.stringify(obj));
+};
+async function readJson(req) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || ""))
+    throw new Refused(415, "Неверный формат запроса.");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 32768) throw new Refused(413, "Слишком большой запрос.");
+    chunks.push(chunk);
+  }
+  const b = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (
+    !b ||
+    typeof b !== "object" ||
+    Array.isArray(b) ||
+    "profile" in b ||
+    "admin" in b
+  )
+    throw new Refused(400, "Проверьте параметры.");
+  return b;
+}
+// Short, per-client cooldown for repeated errors. No extra sign-in step.
+function loginGuard() {
+  const failures = new Map();
+  return (req, isPublic, login) => {
+    const forwarded = String(req.headers["x-forwarded-for"] || "")
+      .split(",")
+      .at(-1)
+      .trim();
+    const ip =
+      isPublic && isIP(forwarded) ? forwarded : req.socket.remoteAddress;
+    const now = Date.now();
+    const previous = failures.get(ip);
+    const recent =
+      previous && previous.until > now
+        ? previous
+        : { count: 0, until: now + 60000 };
+    if (recent.count >= 8)
+      throw new Refused(429, "Слишком много попыток. Попробуйте через минуту.");
+    try {
+      const signed = login();
+      failures.delete(ip);
+      return signed;
+    } catch (error) {
+      if (error instanceof Refused && [400, 403].includes(error.status)) {
+        if (failures.size >= 4096 && !failures.has(ip))
+          failures.delete(failures.keys().next().value);
+        recent.count++;
+        failures.set(ip, recent);
+      }
+      throw error;
+    }
+  };
+}
+export function application(db) {
+  const guard = loginGuard();
+  return http.createServer(
+    { requestTimeout: 20000, headersTimeout: 12000, maxHeaderSize: 12288 },
+    async (req, res) => {
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("X-Frame-Options", "DENY");
+      res.setHeader("Referrer-Policy", "no-referrer");
+      res.setHeader("X-Robots-Tag", "noindex, nofollow");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'",
+      );
+      res.setHeader(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=()",
+      );
+      try {
+        const path = req.url.split("?")[0];
+        if (path === "/health" && req.method === "GET")
+          return json(res, 200, {
+            ok: true,
+            service: "smalltalk-shifts",
+            login: "pin",
+            revision: process.env.ST_REVISION || "local",
+          });
+        const isPublic =
+          req.headers.host === DOMAIN &&
+          req.headers["x-forwarded-proto"] === "https";
+        const local =
+          req.headers.host === "127.0.0.1:18084" &&
+          !req.headers["x-forwarded-proto"];
+        if (!local && !isPublic)
+          throw new Refused(421, "Неверный адрес сайта.");
+        if (req.method === "GET" || req.method === "HEAD") {
+          const file = files.get(path);
+          if (!file) throw new Refused(404, "Страница не найдена.");
+          res.setHeader("content-type", file.mime);
+          if (path !== "/")
+            res.setHeader(
+              "cache-control",
+              "public, max-age=0, must-revalidate",
+            );
+          res.writeHead(200);
+          res.end(req.method === "HEAD" ? undefined : file.bytes);
+          return;
+        }
+        const op = /^\/api\/(login|view|change|logout)$/.exec(path)?.[1];
+        if (req.method !== "POST" || !op)
+          throw new Refused(404, "Нет такого запроса.");
+        const origin = isPublic ? PUBLIC : LOCAL;
+        if (
+          req.headers.origin !== origin ||
+          (req.headers["sec-fetch-site"] &&
+            req.headers["sec-fetch-site"] !== "same-origin")
+        )
+          throw new Refused(403, "Неверный источник запроса.");
+        const body = await readJson(req);
+        if (op === "login") {
+          const signed = guard(req, isPublic, () => db.login(body, origin));
+          return json(res, 200, signed);
+        }
+        const session = /^Bearer ([\w-]{43})$/.exec(
+          req.headers.authorization || "",
+        )?.[1];
+        if (!session) throw new Refused(401, "Войдите снова.");
+        return json(res, 200, db.perform({ session, origin }, op, body));
+      } catch (error) {
+        if (res.destroyed || res.headersSent) return;
+        if (error instanceof Refused)
+          return json(res, error.status, { error: error.message });
+        if (error instanceof Invalid)
+          return json(res, 400, { error: error.message });
+        if (
+          error instanceof SyntaxError ||
+          error instanceof TypeError ||
+          error instanceof RangeError
+        )
+          return json(res, 400, { error: "Проверьте введённые данные." });
+        console.error("Сбой приложения", error.code || error.name);
+        return json(res, 500, {
+          error: "Не удалось сохранить данные. Проверьте сервер.",
+        });
+      }
+    },
+  );
+}
+if (
+  process.argv[1] &&
+  pathToFileURL(process.argv[1]).href === import.meta.url
+) {
+  const db = store();
+  if (!db.read()) throw new Error("Создайте график через START.cmd");
+  const app = application(db);
+  function daily() {
+    try {
+      db.backup({ daily: true });
+    } catch (e) {
+      console.error("Не удалось создать ежедневную копию", e.code || e.name);
+    }
+  }
+  daily();
+  setInterval(daily, 3600000).unref();
+  app.listen(3000, process.env.BIND_ADDRESS || "127.0.0.1", () =>
+    console.log("Small Talk запущен"),
+  );
+  function stop() {
+    app.close(() => {
+      db.close();
+      process.exit(0);
+    });
+  }
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+}

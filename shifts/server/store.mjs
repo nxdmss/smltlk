@@ -1,0 +1,364 @@
+import { DatabaseSync } from "node:sqlite";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  pbkdf2Sync,
+  timingSafeEqual,
+} from "node:crypto";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  readdirSync,
+  renameSync,
+  unlinkSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { applyChange, project, Invalid, moscowNow } from "./domain.mjs";
+
+export const DOMAIN = process.env.ST_DOMAIN || "shifts.example.com";
+export const LOCAL = "http://127.0.0.1:18084";
+export const PUBLIC = "https://" + DOMAIN;
+export const randomToken = () => randomBytes(32).toString("base64url");
+export const digest = (value) =>
+  createHash("sha256").update(value).digest("hex");
+export class Refused extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+function requireValue(ok, status, msg) {
+  if (!ok) throw new Refused(status, msg);
+}
+const countByOwner = (d, id) =>
+  d.people.some((p) => p.id === id && !p.archived);
+const msgPin = "Код должен состоять из трёх цифр.";
+const conflict = "График изменился. Обновите данные и повторите действие.";
+const invalid = "Неверный код.";
+const duplicate = "Код уже занят. Выберите другой.";
+const sessionLifetime = 8 * 60 * 60 * 1000;
+
+// Optional lookup accelerator. Existing accounts keep their salted verifiers.
+// The index can be recreated on sign-in after restoring a database on another PC.
+function indexKey(dir) {
+  const name = join(dir, "login-index.key");
+  if (!existsSync(name)) {
+    try {
+      writeFileSync(name, randomBytes(32), { flag: "wx", mode: 0o600 });
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+    }
+  }
+  const key = readFileSync(name);
+  if (key.length !== 32) throw new Error("Повреждён файл login-index.key.");
+  return key;
+}
+export const fileName = "smalltalk.sqlite";
+
+export function store(
+  base = process.env.ST_DATA || "./data",
+  backupDir = process.env.ST_BACKUPS || "./backups",
+) {
+  base = resolve(base);
+  backupDir = resolve(backupDir);
+  mkdirSync(base, { recursive: true, mode: 0o700 });
+  const key = indexKey(base);
+  const keyId = digest(key);
+  const lookup = (pin) => createHmac("sha256", key).update(pin).digest("hex");
+  const db = new DatabaseSync(join(base, fileName));
+  db.exec(`
+    PRAGMA busy_timeout=5000;
+    PRAGMA journal_mode=WAL;
+    PRAGMA synchronous=FULL;
+    PRAGMA foreign_keys=ON;
+    CREATE TABLE IF NOT EXISTS roster(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL, content TEXT NOT NULL,source TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS accounts(uid TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier BLOB NOT NULL);
+    BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS login_index (
+      uid TEXT PRIMARY KEY REFERENCES accounts(uid) ON DELETE CASCADE,
+      key_id TEXT NOT NULL, salt TEXT NOT NULL, tag TEXT NOT NULL, UNIQUE(key_id,tag)
+    );
+    CREATE TABLE IF NOT EXISTS pin_sessions (
+      hash TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES accounts(uid) ON DELETE CASCADE,
+      scope TEXT NOT NULL, expires INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pin_sessions_uid ON pin_sessions(uid);
+    DROP TABLE IF EXISTS sessions;
+    DROP TABLE IF EXISTS grants;
+    COMMIT;
+  `);
+  const run = (s, ...params) => db.prepare(s).run(...params);
+  const first = (s, ...params) => db.prepare(s).get(...params);
+  function tx(callback) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = callback();
+      db.exec("COMMIT");
+      return result;
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+  const read = () =>
+    first("SELECT content,version,source FROM roster WHERE id=1");
+  const account = (uid) => first("SELECT * FROM accounts WHERE uid=?", uid);
+  const revoke = (uid) => run("DELETE FROM pin_sessions WHERE uid=?", uid);
+  function remember(uid, salt, tag) {
+    run(
+      "INSERT INTO login_index(uid,key_id,salt,tag) VALUES(?,?,?,?) ON CONFLICT(uid) DO UPDATE SET key_id=excluded.key_id,salt=excluded.salt,tag=excluded.tag",
+      uid,
+      keyId,
+      salt,
+      tag,
+    );
+  }
+  // Old rows get indexed lazily, using only the PIN supplied by their owner.
+  // Never pick a role by order when two legacy credentials happen to match.
+  function matches(pin, except = "") {
+    const tag = lookup(pin);
+    const candidates = db
+      .prepare(
+        "SELECT a.* FROM accounts a LEFT JOIN login_index i ON i.uid=a.uid " +
+          "WHERE a.uid<>? AND (i.uid IS NULL OR i.key_id<>? OR i.salt<>a.salt OR i.tag=?)",
+      )
+      .all(except, keyId, tag);
+    return candidates.filter((row) =>
+      timingSafeEqual(
+        row.verifier,
+        pbkdf2Sync(pin, row.salt, 600000, 32, "sha256"),
+      ),
+    );
+  }
+  function setPin(uid, pin) {
+    requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
+    if (matches(pin, uid).length) throw new Invalid(duplicate);
+    const salt = randomToken();
+    const verifier = pbkdf2Sync(pin, salt, 600000, 32, "sha256");
+    revoke(uid);
+    run(
+      "INSERT INTO accounts VALUES (?,?,?) ON CONFLICT(uid) DO UPDATE SET salt=excluded.salt,verifier=excluded.verifier",
+      uid,
+      salt,
+      verifier,
+    );
+    remember(uid, salt, lookup(pin));
+  }
+  function init({ data, source }, admin, own) {
+    return tx(() => {
+      requireValue(!read(), 409, "График уже создан.");
+      setPin("manager", admin);
+      setPin("p0", own);
+      run("INSERT INTO roster VALUES(1,1,?,?)", JSON.stringify(data), source);
+    });
+  }
+  function migrate({ data, source }) {
+    return tx(() => {
+      requireValue(read(), 400, "Сначала запустите START.cmd");
+      run("DELETE FROM accounts WHERE uid NOT IN ('manager','p0')");
+      run("DELETE FROM pin_sessions");
+      run(
+        "UPDATE roster SET content=?,version=version+1,source=? WHERE id=1",
+        JSON.stringify(data),
+        source,
+      );
+    });
+  }
+  function view(row, uid) {
+    const data = JSON.parse(row.content);
+    requireValue(uid === "manager" || countByOwner(data, uid), 403, invalid);
+    const v = project(
+      data,
+      uid === "manager",
+      uid === "manager" ? "" : uid,
+      uid === "manager",
+      row.version,
+      moscowNow(),
+    );
+    if (v.admin) {
+      const ids = new Set(
+        db
+          .prepare("SELECT uid FROM accounts")
+          .all()
+          .map((row) => row.uid),
+      );
+      v.people = v.people.map((p) => ({
+        ...p,
+        code: "",
+        email: "",
+        hasPin: ids.has(p.id),
+      }));
+    }
+    return v;
+  }
+  function login({ pin }, origin) {
+    requireValue(origin === LOCAL || origin === PUBLIC, 403, "Неверный адрес.");
+    requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
+    return tx(() => {
+      const found = matches(pin);
+      requireValue(found.length === 1, 403, invalid);
+      const { uid, salt } = found[0];
+      const result = view(read(), uid);
+      remember(uid, salt, lookup(pin));
+      const session = randomToken(),
+        now = Date.now();
+      run("DELETE FROM pin_sessions WHERE expires<=?", now);
+      run(
+        "INSERT INTO pin_sessions VALUES(?,?,?,?)",
+        digest(session),
+        uid,
+        origin,
+        now + sessionLifetime,
+      );
+      return { session, view: result };
+    });
+  }
+  function identity(auth) {
+    const row = first(
+      "SELECT uid FROM pin_sessions WHERE hash=? AND scope=? AND expires>?",
+      digest(auth.session),
+      auth.origin,
+      Date.now(),
+    );
+    requireValue(row, 401, "Войдите снова.");
+    return row.uid;
+  }
+  function perform(auth, path, body) {
+    const op = () => {
+      const uid = identity(auth);
+      const manager = uid === "manager";
+      if (path === "logout") {
+        run("DELETE FROM pin_sessions WHERE hash=?", digest(auth.session));
+        return { ok: true };
+      }
+      const row = read();
+      if (path === "view") return view(row, uid);
+      const d = JSON.parse(row.content);
+      const change = body.change;
+      requireValue(
+        path === "change" && change && typeof change.type === "string",
+        400,
+        "Неизвестная операция.",
+      );
+      requireValue(
+        manager ? change.type !== "seen" : change.type === "seen",
+        403,
+        "Недоступно для этого профиля.",
+      );
+      requireValue(body.version === row.version, 409, conflict);
+      let reset;
+      if (change.type === "person") {
+        const p = change.person;
+        requireValue(
+          p &&
+            typeof p.id === "string" &&
+            typeof p.code === "string" &&
+            (!p.code || /^\d{3}$/.test(p.code)),
+          400,
+          msgPin,
+        );
+        if (!p.id || !account(p.id))
+          requireValue(p.code, 400, "Укажите код сотрудника.");
+        reset = p.code;
+        change.person = {
+          name: p.name,
+          job: p.job,
+          id: p.id,
+          code: "",
+          email: "",
+        };
+      }
+      applyChange(d, change, manager ? "" : uid, manager, moscowNow());
+      if (reset) setPin(change.person.id || d.people.at(-1).id, reset);
+      const content = JSON.stringify(d);
+      requireValue(
+        run(
+          "UPDATE roster SET content=?,version=version+1 WHERE id=1 AND version=?",
+          content,
+          row.version,
+        ).changes,
+        409,
+        conflict,
+      );
+      return view({ content, version: row.version + 1 }, uid);
+    };
+    return path === "view" ? op() : tx(op);
+  }
+  function backup({ daily = false } = {}) {
+    mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+    const stamp = new Date().toISOString().replaceAll(":", "-");
+    const filename = daily
+      ? "daily-" + stamp.slice(0, 10) + ".sqlite"
+      : "manual-" + stamp + ".sqlite";
+    const target = join(backupDir, filename);
+    if (daily && existsSync(target)) return filename;
+    const tmp = join(backupDir, ".snapshot-" + randomToken());
+    run("VACUUM INTO ?", tmp);
+    const checkDb = new DatabaseSync(tmp, { readOnly: true });
+    try {
+      if (
+        checkDb.prepare("PRAGMA integrity_check").get().integrity_check !== "ok"
+      )
+        throw Error("Ошибка проверки копии.");
+    } finally {
+      checkDb.close();
+    }
+    renameSync(tmp, target);
+    if (daily) {
+      const files = readdirSync(backupDir)
+        .filter((x) => /^daily-\d{4}-\d{2}-\d{2}\.sqlite$/.test(x))
+        .sort();
+      for (const file of files.slice(0, -14)) unlinkSync(join(backupDir, file));
+    }
+    return filename;
+  }
+  function restore(file) {
+    const copy = new DatabaseSync(file, { readOnly: true });
+    try {
+      requireValue(
+        copy.prepare("PRAGMA integrity_check").get().integrity_check === "ok",
+        400,
+        "Копия повреждена.",
+      );
+      const saved = copy.prepare("SELECT * FROM roster WHERE id=1").get();
+      const accounts = copy.prepare("SELECT * FROM accounts").all();
+      const data = JSON.parse(saved.content);
+      requireValue(
+        Array.isArray(data.live) &&
+          Array.isArray(data.people) &&
+          accounts.some((a) => a.uid === "manager") &&
+          accounts.some((a) => a.uid === "p0"),
+        400,
+        "Неверный формат копии.",
+      );
+      tx(() => {
+        run("DELETE FROM accounts");
+        run("DELETE FROM roster");
+        run(
+          "INSERT INTO roster VALUES (1,?,?,?)",
+          saved.version + 1,
+          saved.content,
+          saved.source,
+        );
+        for (const a of accounts)
+          run("INSERT INTO accounts VALUES (?,?,?)", a.uid, a.salt, a.verifier);
+      });
+    } finally {
+      copy.close();
+    }
+  }
+  return {
+    read,
+    init,
+    restore,
+    login,
+    perform,
+    backup,
+    migrate,
+    reset: (uid, pin) => tx(() => setPin(uid, pin)),
+    close: () => db.close(),
+  };
+}

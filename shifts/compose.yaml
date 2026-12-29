@@ -1,0 +1,31 @@
+name: smalltalkadmin
+services:
+  app:
+    build: .
+    image: smalltalkadmin-pc:1
+    environment:
+      ST_DOMAIN: ${ST_DOMAIN:-shifts.example.com}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=48m
+    ports:
+      - "127.0.0.1:18084:3000"
+    volumes:
+      - schedule:/data
+      - ./backups:/backups
+      - ./import:/transfer:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 4s
+      retries: 4
+    logging: &logs
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+volumes:
+  schedule:

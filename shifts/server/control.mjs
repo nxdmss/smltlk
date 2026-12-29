@@ -1,0 +1,195 @@
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
+import { existsSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { store, LOCAL, PUBLIC } from "./store.mjs";
+import { loadSchedule } from "./import.mjs";
+
+const db = store(),
+  files = resolve(process.env.ST_IMPORT || "./import"),
+  backupFolder = resolve(process.env.ST_BACKUPS || "./backups");
+let rl,
+  hidden = false;
+function input() {
+  if (!rl) {
+    const terminal = !!process.stdin.isTTY;
+    const out = new Writable({
+      write(chunk, enc, next) {
+        if (!hidden) process.stdout.write(chunk);
+        next();
+      },
+    });
+    rl = createInterface({
+      input: process.stdin,
+      output: out,
+      terminal,
+      historySize: 0,
+    });
+    rl.on("SIGINT", () => {
+      process.exitCode = 1;
+      rl.close();
+    });
+  }
+  return rl;
+}
+async function pin(name) {
+  async function one(label) {
+    const reader = input();
+    if (!process.stdin.isTTY)
+      throw Error("Откройте CMD и запустите команду в интерактивном режиме.");
+    process.stdout.write(label + " (3 цифры, ввод скрыт) > ");
+    hidden = true;
+    try {
+      return (await reader.question("")).trim();
+    } finally {
+      hidden = false;
+      process.stdout.write("\n");
+    }
+  }
+  for (;;) {
+    const value = await one(name);
+    if (!/^\d{3}$/.test(value)) {
+      console.log("Нужно три цифры.");
+      continue;
+    }
+    if (value === (await one("Повторите код"))) return value;
+    console.log("Коды не совпадают.");
+  }
+}
+function info(data, source) {
+  console.log(
+    source +
+      " · Сотрудников " +
+      data.people.filter((p) => !p.archived).length +
+      " · Назначений " +
+      data.live.length +
+      " · Недель в черновике " +
+      Object.keys(data.drafts).length,
+  );
+}
+function manualBackup() {
+  console.log("Копия сохранена в backups/" + db.backup());
+}
+function startFile() {
+  const file = join(files, "smalltalk-roster.json");
+  if (existsSync(file)) return file;
+  const found = readdirSync(files).filter((f) => /\.json$/i.test(f));
+  if (found.length === 1) return join(files, found[0]);
+  if (found.length > 1)
+    throw Error(
+      "Оставьте в папке import один экспорт с именем smalltalk-roster.json.",
+    );
+}
+async function setup() {
+  const row = db.read();
+  if (row) {
+    info(
+      JSON.parse(row.content),
+      "Существующая база сохранена. Версия " + row.version,
+    );
+    return;
+  }
+  const file = startFile();
+  if (!file) {
+    console.log(
+      "В папке import нет файла переноса. Чтобы сохранить последние изменения, скачайте график под администратором и положите JSON в import.",
+    );
+    if (
+      (
+        await input().question(
+          "Создать пустой график? Введите 1 для старта без переноса или Enter для выхода > ",
+        )
+      ).trim() !== "1"
+    )
+      throw Error("После копирования экспорта снова запустите START.cmd.");
+  }
+  const schedule = loadSchedule(file);
+  info(schedule.data, schedule.source);
+  console.log(
+    "Задайте коды сайта. Не используйте коды от кассы, банка или телефона.",
+  );
+  const admin = await pin("Администратор");
+  let own;
+  do {
+    own = await pin(schedule.data.people.find((p) => p.id === "p0")?.name || "Сотрудник");
+    if (own === admin) console.log("Нужны два разных кода.");
+  } while (admin === own);
+  db.init(schedule, admin, own);
+  manualBackup();
+}
+async function action(op) {
+  if (op === "setup") return setup();
+  if (op === "restore") {
+    const versions = readdirSync(backupFolder)
+      .filter((name) => /^(daily|manual)-[\dTZ.\-]+\.sqlite$/.test(name))
+      .sort()
+      .reverse();
+    if (!versions.length) throw Error("В backups нет подходящих файлов.");
+    versions.forEach((v, i) => console.log(i + 1 + "   " + v));
+    const choice = Number(
+      await input().question("Номер копии, Enter для выхода > "),
+    );
+    if (!choice) return;
+    const file = versions[choice - 1];
+    if (!file) throw Error("Нет такой копии.");
+    if (
+      (await input().question(
+        "Восстановить " +
+          file +
+          " и завершить сеансы? Для подтверждения введите RESTORE > ",
+      )) !== "RESTORE"
+    )
+      return;
+    if (db.read()) manualBackup();
+    db.restore(join(backupFolder, file));
+    console.log("Готово. Запустите START.cmd.");
+    return;
+  }
+  if (!db.read()) throw Error("Сначала запустите START.cmd.");
+  if (op === "local") {
+    console.log(LOCAL + "/");
+    return;
+  }
+  if (op === "admin") {
+    console.log(PUBLIC + "/");
+    return;
+  }
+  if (op === "backup") return manualBackup();
+  if (op === "reset") {
+    const newPin = await pin("Новый код администратора");
+    db.reset("manager", newPin);
+    console.log("Код изменён. Войдите с новым кодом.");
+    return;
+  }
+  if (op === "import") {
+    const file = startFile();
+    if (!file) throw Error("Положите один JSON в папку import.");
+    const next = loadSchedule(file);
+    info(next.data, next.source);
+    console.log(
+      "Это заменит локальный график и команду. Активные сеансы завершатся. Сохранятся только коды администратора и первого сотрудника.",
+    );
+    if (
+      (await input().question(
+        "Создать копию и заменить данные? Введите IMPORT > ",
+      )) !== "IMPORT"
+    )
+      return;
+    manualBackup();
+    db.migrate(next);
+    console.log(
+      "Готово. Запустите START.cmd, затем заново настройте коды сотрудников.",
+    );
+    return;
+  }
+  throw Error("Неверная команда.");
+}
+try {
+  await action(process.argv[2]);
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+} finally {
+  rl?.close();
+  db.close();
+}

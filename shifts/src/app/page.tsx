@@ -1,0 +1,390 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bell, Delete, LogOut, CalendarDays, UsersRound } from "lucide-react";
+import { prettyDay, type View, type Change } from "@/lib/schedule";
+import { Brand, Modal, Portrait } from "./ui";
+import { Personal } from "./personal";
+import { signIn, request, clearAccess } from "./api";
+import { Management } from "./management";
+
+export type Mutate = (change: Change, success?: string) => Promise<boolean>;
+const msg = (e: unknown) =>
+  e instanceof Error && e.name !== "TypeError"
+    ? e.message
+    : "Не удалось подключиться. Проверьте соединение.";
+
+function Gate({
+  unlock,
+  busy,
+  error,
+  onInput,
+}: {
+  unlock: (s: string) => void;
+  busy: boolean;
+  error: string;
+  onInput: () => void;
+}) {
+  const [partial, setDigits] = useState("");
+  const digits = busy ? "•••" : partial;
+  useEffect(() => {
+    function clear() {
+      if (document.hidden) setDigits("");
+    }
+    document.addEventListener("visibilitychange", clear);
+    return () => document.removeEventListener("visibilitychange", clear);
+  }, []);
+  function setValue(value: string) {
+    if (busy) return;
+    const clean = value.replace(/\D/g, "").slice(0, 3);
+    onInput();
+    setDigits(clean.length === 3 ? "" : clean);
+    if (clean.length === 3) unlock(clean);
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault();
+        setValue(digits + e.key);
+      }
+      if (e.key === "Backspace" || e.key === "Delete") {
+        e.preventDefault();
+        setValue(digits.slice(0, -1));
+      }
+      if (e.key === "Escape") setValue("");
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  return (
+    <main
+      className="pin-screen"
+      onPaste={(e) => {
+        e.preventDefault();
+        setValue(e.clipboardData.getData("text"));
+      }}
+    >
+      <div className="pin-art">
+        <Brand />
+        <h1>График смен</h1>
+      </div>
+      <div className="pin-panel">
+        <div className="pin-core">
+          <h2>Введите код</h2>
+          <div
+            className="pin-dots"
+            role="status"
+            aria-label={
+              busy ? "Проверяем код" : "Введено цифр " + digits.length + " из 3"
+            }
+          >
+            {[0, 1, 2].map((n) => (
+              <i key={n} className={digits.length > n ? "filled" : ""} />
+            ))}
+          </div>
+          <div className="pin-pad" aria-label="Цифровая клавиатура">
+            {[
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "C",
+              "0",
+              "back",
+            ].map((key) => (
+              <button
+                key={key}
+                type="button"
+                disabled={busy}
+                className={key === "back" || key === "C" ? "pin-action" : ""}
+                aria-label={
+                  key === "back"
+                    ? "Стереть цифру"
+                    : key === "C"
+                      ? "Очистить"
+                      : key
+                }
+                onClick={() =>
+                  setValue(
+                    key === "back"
+                      ? digits.slice(0, -1)
+                      : key === "C"
+                        ? ""
+                        : digits + key,
+                  )
+                }
+              >
+                {key === "back" ? <Delete /> : key}
+              </button>
+            ))}
+          </div>
+          <div
+            role="status"
+            className={"pin-message " + (error ? "wrong" : "")}
+          >
+            {error || (busy ? "Проверяем код…" : "")}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export default function App() {
+  const [view, setView] = useState<View | null>(null),
+    [focus, setFocus] = useState("");
+  const [notices, setNotices] = useState(false),
+    [busy, setBusy] = useState(false);
+  const [error, setError] = useState(""),
+    [toast, setToast] = useState(""),
+    [offline, setOffline] = useState(false);
+  const [team, setTeam] = useState(false);
+  const active = useRef(false),
+    seq = useRef(0),
+    working = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function flash(s: string) {
+    if (timer.current) clearTimeout(timer.current);
+    setToast(s);
+    timer.current = setTimeout(() => setToast(""), 2900);
+  }
+  const lock = useCallback((message = "") => {
+    seq.current++;
+    active.current = false;
+    clearAccess();
+    working.current = false;
+    setView(null);
+    setBusy(false);
+    setToast("");
+    setNotices(false);
+    setTeam(false);
+    setError(message);
+    setOffline(false);
+    setFocus("");
+  }, []);
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem("stc-active-profile-v1");
+    } catch {}
+    const leave = () => lock();
+    const hidden = () => {
+      if (document.visibilityState === "hidden") lock();
+    };
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hidden);
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [lock]);
+  async function unlock(code: string) {
+    if (working.current) return;
+    const id = ++seq.current;
+    working.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await signIn(code);
+      if (id !== seq.current) return;
+      active.current = true;
+      setView(data);
+      setFocus(data.now.slice(0, 10));
+      window.scrollTo(0, 0);
+    } catch (e) {
+      if (id === seq.current) setError(msg(e));
+    } finally {
+      if (id === seq.current) {
+        working.current = false;
+        setBusy(false);
+      }
+    }
+  }
+  const mutate: Mutate = async (change, success) => {
+    if (!view || working.current || !active.current) return false;
+    const id = ++seq.current;
+    working.current = true;
+    setBusy(true);
+    try {
+      const data = await request(change, view.version);
+      if (seq.current !== id) return false;
+      setView(data);
+      setOffline(false);
+      if (success) flash(success);
+      return true;
+    } catch (e) {
+      if (id !== seq.current) return false;
+      const status = (e as { status: number }).status;
+      if ([401, 403, 429].includes(status)) {
+        lock(msg(e));
+        return false;
+      }
+      if (status === 409) {
+        try {
+          const updated = await request();
+          if (seq.current === id) setView(updated);
+        } catch {
+          if (seq.current === id) setOffline(true);
+        }
+        throw new Error(
+          "График обновился. Проверьте изменения и повторите действие.",
+        );
+      }
+      throw new Error(msg(e));
+    } finally {
+      if (seq.current === id) {
+        setBusy(false);
+        working.current = false;
+      }
+    }
+  };
+  const signedIn = !!view;
+  useEffect(() => {
+    if (!signedIn) return;
+    async function refresh() {
+      if (
+        working.current ||
+        document.hidden ||
+        !active.current ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const id = ++seq.current;
+      try {
+        const data = await request();
+        if (seq.current !== id || document.querySelector("dialog[open]"))
+          return;
+        setOffline(false);
+        setView((old) =>
+          old && old.version === data.version && old.now === data.now
+            ? old
+            : data,
+        );
+      } catch (e) {
+        if (id === seq.current) {
+          if ([401, 403, 429].includes((e as { status: number }).status))
+            lock(msg(e));
+          else setOffline(true);
+        }
+      }
+    }
+    const interval = setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [signedIn, lock]);
+  if (!view || !focus)
+    return <Gate {...{ busy, error, unlock }} onInput={() => setError("")} />;
+  const self = view.people.find((p) => p.id === view.profile);
+  const unread = view.notices.some((n) => !n.seen);
+  function openNotices() {
+    setNotices(true);
+    if (unread) void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
+  }
+  return (
+    <>
+      <header className="site-header">
+        <div className="frame head">
+          <button
+            className="home"
+            aria-label="Сегодня"
+            onClick={() => {
+              setTeam(false);
+              setFocus(view.now.slice(0, 10));
+              window.scrollTo(0, 0);
+            }}
+          >
+            <Brand />
+          </button>
+          {!view.admin && <h1 className="staff-heading">Мой график</h1>}
+          <div className="account">
+            {!view.admin && (
+              <button
+                className="icon bell"
+                aria-label="Уведомления"
+                onClick={openNotices}
+              >
+                <Bell />
+                {unread && <i />}
+              </button>
+            )}
+            {view.admin ? (
+              <button
+                className="team-link"
+                disabled={busy}
+                onClick={() => {
+                  setTeam(!team);
+                  window.scrollTo(0, 0);
+                }}
+              >
+                {team ? <CalendarDays /> : <UsersRound />}
+                {team ? "График" : "Команда"}
+              </button>
+            ) : (
+              self && (
+                <div className="user">
+                  <Portrait p={self} />
+                  <span className="who">
+                    <b>{self.name}</b>
+                    <small>{self.job}</small>
+                  </span>
+                </div>
+              )
+            )}
+            <div className="divider" />
+            <button
+              className="logout"
+              aria-label="Выйти"
+              onClick={() => lock()}
+            >
+              <LogOut />
+              <span>Выйти</span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="frame workspace">
+        {offline && (
+          <div className="offline" role="status">
+            Нет связи. Показаны данные последней загрузки.
+          </div>
+        )}
+        {view.admin ? (
+          <Management {...{ view, focus, setFocus, mutate, busy, team }} />
+        ) : (
+          <Personal {...{ view, focus, setFocus }} />
+        )}
+      </main>
+      {!view.admin && notices && (
+        <Modal title="Уведомления" onClose={() => setNotices(false)}>
+          {view.notices.length === 0 ? (
+            <p className="muted">Изменений в графике пока нет.</p>
+          ) : (
+            view.notices.map((n) => (
+              <div className="notice" key={n.id}>
+                <small>
+                  {prettyDay(n.date.slice(0, 10), view.now.slice(0, 10))} ·{" "}
+                  {n.date.slice(11)}
+                </small>
+                <h3>{n.title}</h3>
+                <p>{n.text}</p>
+              </div>
+            ))
+          )}
+        </Modal>
+      )}
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}

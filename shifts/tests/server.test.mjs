@@ -1,0 +1,419 @@
+import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { request } from "node:http";
+import { store, LOCAL, PUBLIC, DOMAIN } from "../server/store.mjs";
+import { imported, loadSchedule } from "../server/import.mjs";
+import { application } from "../server/app.mjs";
+
+const root = () => mkdtempSync(join(tmpdir(), "smalltalk-test-"));
+const base = loadSchedule();
+base.data.people = Array.from({length: 4}, (_,i)=>({id:"p"+i, name:"Бариста"+(i+1),job:"Бариста",code:"",email:""}));
+base.data.published = ["2026-12-28"];
+base.data.live = [["07:30","15:00"],["15:00","23:00"]].map(([start,end],i)=>({
+  id:"test"+i,day:"2026-12-28",who:"p0",shop:0,mark:"К",note:"",start,end,
+}));
+const future = new Date(Date.now()+60*86400000);
+future.setUTCDate(future.getUTCDate()-(future.getUTCDay()+6)%7);
+const nextWeek = future.toISOString().slice(0,10);
+const localCode = "873",
+  staffCode = "013";
+test("The worker can import the private export including a full day, confirmed times, drafts and weekly patterns", () => {
+  const roster = structuredClone(base.data);
+  roster.live[0].actual = { start: "07:40", end: "14:55" };
+  roster.drafts = {
+    "2026-12-28": roster.live.filter((s) => s.day === "2026-12-28"),
+  };
+  roster.draftPatterns = {
+    "2026-12-28": {
+      0: [
+        { start: "07:40", end: "15:00" },
+        { start: "15:00", end: "23:00" },
+      ],
+    },
+  };
+  roster.people[0].code = "789";
+  roster.people[0].email = "example@example.invalid";
+  const file = { format: "smalltalk-roster-v1", version: 19, roster };
+  const data = imported(file);
+  assert.deepEqual(data.live, roster.live);
+  assert.deepEqual(data.drafts, roster.drafts);
+  assert.deepEqual(data.draftPatterns, roster.draftPatterns);
+  assert.equal(data.people[0].code, "");
+  assert.equal(data.people[0].email, "");
+  assert.equal(data.notices.length, 0);
+  assert.equal(data.live.length, 2);
+  assert.equal(data.people.filter((p) => !p.archived).length, 4);
+  roster.live[0].shop = 18;
+  assert.throws(() => imported(file));
+});
+test("Database survives restarts, backup is restorable without reusing old device permissions, only one setup", (t) => {
+  const dir = root();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const open = () => store(join(dir, "db"), join(dir, "copies"));
+  let db = open();
+  db.init(base, localCode, staffCode);
+  assert.throws(() => db.init(base, localCode, staffCode));
+  const first = db.backup({ daily: true });
+  assert.equal(first, db.backup({ daily: true }));
+  assert.equal(readdirSync(join(dir, "copies")).length, 1);
+  db.close();
+  db = open();
+  const a = db.login({ pin: localCode }, LOCAL);
+  const auth = { ...a, origin: LOCAL };
+  const newView = db.perform(auth, "change", {
+    version: 1,
+    change: {
+      type: "save",
+      dates: [nextWeek],
+      week: nextWeek,
+      item: {
+        day: nextWeek,
+        id: "",
+        shop: 0,
+        start: "07:30",
+        end: "15:00",
+        who: "p0",
+        mark: "Э",
+        note: "",
+      },
+    },
+  });
+  assert.equal(newView.drafts[nextWeek].length, 1);
+  const manual = db.backup();
+  db.close();
+  db = open();
+  assert.equal(db.read().version, 2);
+  db.restore(join(dir, "copies", first));
+  assert.deepEqual(JSON.parse(db.read().content).drafts, {});
+  assert.throws(
+    () => db.perform(auth, "view", {}),
+    (e) => e.status === 401,
+  );
+  db.restore(join(dir, "copies", manual));
+  assert.equal(JSON.parse(db.read().content).drafts[nextWeek].length, 1);
+  db.close();
+});
+test("Direct login at both origins, permissions, conflicts, multiple devices, publishing and logout", async (t) => {
+  const dir = root(),
+    db = store(join(dir, "db"), join(dir, "copies"));
+  db.init(base, localCode, staffCode);
+  const app = application(db);
+  await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    app.close();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  function http(path, body = null, auth = {}, extra = {}) {
+    const headers = {
+      host: auth.public ? DOMAIN : "127.0.0.1:18084",
+      "content-type": "application/json",
+      origin: auth.public ? PUBLIC : LOCAL,
+      ...(auth.public ? { "x-forwarded-proto": "https" } : {}),
+      cookie: auth.cookie || "",
+      authorization: auth.session ? "Bearer " + auth.session : "",
+      ...extra,
+    };
+    return new Promise((resolve, reject) => {
+      const req = request(
+        {
+          host: "127.0.0.1",
+          port: app.address().port,
+          path,
+          method: body === null ? "GET" : "POST",
+          headers,
+        },
+        (res) => {
+          let text = "";
+          res.setEncoding("utf8");
+          res.on("data", (c) => (text += c));
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode,
+              headers: res.headers,
+              body: res.headers["content-type"].includes("application/json")
+                ? JSON.parse(text)
+                : text,
+            }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end(body === null ? "" : JSON.stringify(body));
+    });
+  }
+  assert.equal((await http("/health")).body.ok, true);
+  assert.equal((await http("/health")).body.login, "pin");
+  const home = await http("/");
+  assert.match(home.body, /name="robots" content="noindex,nofollow"/);
+  assert.equal(home.headers["x-robots-tag"], "noindex, nofollow");
+  for (const route of ["/api/invite", "/api/revoke"]) {
+    assert.equal((await http(route, {})).status, 404);
+  }
+  assert.match((await http("/")).body, /Смены · Small Talk/);
+  const js = (await http("/app.js")).body;
+  assert.equal(js.includes("dec26-"), false);
+  assert.doesNotMatch(
+    js,
+    /#join=|Подключить телефон|Код для подключения|Отключить устройства|\/api\/invite/,
+  );
+  assert.equal((await http("/server/domain.mjs")).status, 404);
+  assert.equal((await http("/data/smalltalk.sqlite")).status, 404);
+  const params = { pin: localCode };
+  assert.equal(
+    (await http("/api/login", params, {}, { origin: "https://other.invalid" }))
+      .status,
+    403,
+  );
+  const main = await http("/api/login", params);
+  assert.equal(main.status, 200);
+  assert.equal(main.body.view.admin, true);
+  assert.equal(main.headers["set-cookie"], undefined);
+  const owner = { session: main.body.session };
+  assert.equal((await http("/api/view", {}, {})).status, 401);
+  assert.equal(
+    (await http("/api/view", {}, { ...owner, public: true })).status,
+    401,
+  );
+  const mobile = { public: true };
+  for (const pin of ["22", " 12", 123, "1234", null, ""]) {
+    assert.equal((await http("/api/login", { pin }, mobile)).status, 400);
+  }
+  assert.equal((await http("/api/login", { pin: "192" }, mobile)).status, 403);
+  const other = await http("/api/login", { pin: staffCode }, mobile);
+  assert.equal(other.status, 200);
+  assert.equal(other.body.view.profile, "p0");
+  assert.equal(other.body.view.people[0].name, "Бариста1");
+  assert.equal(other.body.view.admin, false);
+  assert.equal(
+    (await http("/api/login", { pin: localCode }, mobile)).body.view.admin,
+    true,
+  );
+  const staleBrowser = {
+    public: true,
+    cookie: "__Host-st-device=" + "X".repeat(43),
+  };
+  assert.equal(
+    (await http("/api/login", { pin: staffCode }, staleBrowser)).body.view
+      .profile,
+    "p0",
+  );
+  const person = main.body.view.people.find(
+    (p) => p.id !== "p0" && !p.archived,
+  );
+  assert.equal(person.hasPin, false);
+  const modify = {
+    change: { type: "person", person: { ...person, code: "094" } },
+    version: main.body.view.version,
+  };
+  const updated = await http("/api/change", modify, owner);
+  assert.equal(updated.status, 200);
+  assert.equal(
+    updated.body.people.find((p) => p.id === person.id).hasPin,
+    true,
+  );
+  assert.equal(
+    updated.body.people.every((p) => !p.code),
+    true,
+  );
+  assert.equal((await http("/api/change", modify, owner)).status, 409);
+  const first = await http("/api/login", { pin: "094" }, mobile);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.view.admin, false);
+  assert.equal(first.body.view.people.length, 1);
+  assert.equal(first.body.view.profile, person.id);
+  assert.equal(first.headers["set-cookie"], undefined);
+  const employee = { public: true, session: first.body.session };
+  const second = await http("/api/login", { pin: "094" }, mobile);
+  assert.notEqual(first.body.session, second.body.session);
+  assert.equal((await http("/api/change", modify, employee)).status, 403);
+  assert.equal(
+    (await http("/api/view", { admin: true }, employee)).status,
+    400,
+  );
+  for (const code of [localCode, staffCode, "094"]) {
+    const attempt = await http(
+      "/api/change",
+      {
+        change: {
+          type: "person",
+          person: { id: "", name: "Тест", job: "Бариста", code },
+        },
+        version: updated.body.version,
+      },
+      owner,
+    );
+    assert.equal(attempt.status, 400);
+    assert.match(attempt.body.error, /Код уже занят/);
+  }
+  assert.equal(
+    (await http("/api/view", {}, owner)).body.version,
+    updated.body.version,
+  );
+  const workday = nextWeek;
+  const save = {
+    type: "save",
+    dates: [workday],
+    week: workday,
+    item: {
+      day: workday,
+      id: "",
+      shop: 0,
+      start: "07:30",
+      end: "15:00",
+      who: person.id,
+      mark: "Э",
+      note: "",
+    },
+  };
+  const draft = await http(
+    "/api/change",
+    { version: updated.body.version, change: save },
+    owner,
+  );
+  assert.equal(draft.status, 200);
+  assert.deepEqual((await http("/api/view", {}, employee)).body.drafts, {});
+  const published = await http(
+    "/api/change",
+    { version: draft.body.version, change: { type: "publish", week: workday } },
+    owner,
+  );
+  assert.equal(published.status, 200);
+  assert.equal(
+    (await http("/api/view", {}, employee)).body.live.some(
+      (s) => s.day === workday,
+    ),
+    true,
+  );
+  assert.equal((await http("/api/logout", {}, employee)).status, 200);
+  assert.equal((await http("/api/view", {}, employee)).status, 401);
+  assert.equal(
+    (
+      await http(
+        "/api/view",
+        {},
+        { public: true, session: second.body.session },
+      )
+    ).status,
+    200,
+  );
+  const updatedPin = await http(
+    "/api/change",
+    {
+      change: { type: "person", person: { ...person, code: "004" } },
+      version: published.body.version,
+    },
+    owner,
+  );
+  assert.equal(updatedPin.status, 200);
+  assert.equal(
+    (
+      await http(
+        "/api/view",
+        {},
+        { public: true, session: second.body.session },
+      )
+    ).status,
+    401,
+  );
+  assert.equal((await http("/api/login", { pin: "094" }, mobile)).status, 403);
+  assert.equal(
+    (await http("/api/login", { pin: "004" }, mobile)).body.view.profile,
+    person.id,
+  );
+  for (let i = 0; i < 8; i++) {
+    const fail = await http("/api/login", { pin: "888" }, mobile, {
+      "x-forwarded-for": "192.0.2.1",
+    });
+    assert.equal(fail.status, 403);
+    assert.equal(fail.body.error, "Неверный код.");
+  }
+  const denied = await http("/api/login", { pin: "888" }, mobile, {
+    "x-forwarded-for": "192.0.2.1",
+  });
+  assert.equal(denied.status, 429);
+  assert.doesNotMatch(denied.body.error, /ссылк/);
+  assert.equal(
+    (
+      await http("/api/login", { pin: localCode }, mobile, {
+        "x-forwarded-for": "192.0.2.2",
+      })
+    ).status,
+    200,
+  );
+});
+
+test("Existing databases keep their PINs, draft edits and shifts and discard old browser credentials", (t) => {
+  const dir = root(),
+    path = join(dir, "smalltalk.sqlite"),
+    copies = join(dir, "copies");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let db = store(dir, copies);
+  db.init(base, localCode, staffCode);
+  const prev = db.read();
+  db.close();
+  const file = new DatabaseSync(path);
+  file.exec(
+    "DROP TABLE login_index; DROP TABLE pin_sessions; CREATE TABLE grants(id TEXT PRIMARY KEY); CREATE TABLE sessions(id TEXT); INSERT INTO grants VALUES('legacy');",
+  );
+  file.close();
+  db = store(dir, copies);
+  assert.deepEqual(db.read(), prev);
+  assert.equal(db.login({ pin: staffCode }, PUBLIC).view.profile, "p0");
+  const admin = db.login({ pin: localCode }, PUBLIC);
+  assert.equal(admin.view.admin, true);
+  assert.throws(() => db.reset("manager", staffCode), /занят/);
+  assert.equal(
+    db.perform({ ...admin, origin: PUBLIC }, "view", {}).admin,
+    true,
+  );
+  db.reset("manager", "000");
+  assert.throws(
+    () => db.perform({ ...admin, origin: PUBLIC }, "view", {}),
+    /снова/,
+  );
+  assert.throws(() => db.login({ pin: localCode }, PUBLIC), /Неверный код/);
+  assert.equal(db.login({ pin: "000" }, PUBLIC).view.admin, true);
+  const snapshot = db.backup();
+  db.close();
+  const snapshotDB = new DatabaseSync(join(copies, snapshot), {
+    readOnly: true,
+  });
+  assert.equal(
+    snapshotDB
+      .prepare(
+        "SELECT count(*) n FROM sqlite_master WHERE name IN ('grants','sessions')",
+      )
+      .get().n,
+    0,
+  );
+  snapshotDB.close();
+  const fresh = store(join(dir, "other"), copies);
+  fresh.restore(join(copies, snapshot));
+  assert.equal(fresh.login({ pin: "000" }, LOCAL).view.admin, true);
+  assert.equal(fresh.login({ pin: staffCode }, PUBLIC).view.profile, "p0");
+  fresh.close();
+});
+test("A colliding legacy code cannot accidentally open a different role", (t) => {
+  const dir = root();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let db = store(dir, join(dir, "copies"));
+  db.init(base, localCode, staffCode);
+  db.close();
+  const file = new DatabaseSync(join(dir, "smalltalk.sqlite"));
+  file.exec(
+    "DELETE FROM login_index; INSERT INTO accounts SELECT 'p1',salt,verifier FROM accounts WHERE uid='p0'",
+  );
+  file.close();
+  db = store(dir, join(dir, "copies"));
+  assert.throws(() => db.login({ pin: staffCode }, PUBLIC), /Неверный код/);
+  assert.equal(db.login({ pin: localCode }, PUBLIC).view.admin, true);
+  db.reset("p1", "001");
+  assert.equal(db.login({ pin: staffCode }, PUBLIC).view.profile, "p0");
+  assert.equal(db.login({ pin: "001" }, PUBLIC).view.profile, "p1");
+  db.close();
+});

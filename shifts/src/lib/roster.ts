@@ -1,0 +1,317 @@
+import { duties, publicDuty } from "./full-shifts";
+import {
+  hoursFor,
+  patternChanges,
+  patternError,
+  retime,
+  firstConflict,
+  samePattern,
+  cleanPattern,
+} from "./weekly";
+import type { Change, Data, Person, Shift, View } from "./schedule";
+import {
+  monday,
+  add,
+  shops,
+  locationName,
+  fullDay,
+  byDate,
+  hourError,
+  validDay,
+  within,
+  planned,
+  overlap,
+  conflictMessage,
+  changes,
+  different,
+  hoursLabel,
+  endStamp,
+  minutes,
+  duration,
+  stationOptions,
+  displayName,
+  normalizeSearch,
+} from "./schedule";
+
+export class Invalid extends Error {}
+function check(ok: unknown, reason: string): asserts ok {
+  if (!ok) throw new Invalid(reason);
+}
+const uid = () => crypto.randomUUID();
+
+export { seed } from "./initial";
+
+// Old notifications contain the street as plain text. Display the shop code
+// in both halves of a change notice without rewriting historical records.
+const previousAddresses = [
+  "ул. Малагусейнова, 23",
+  "ул. Гагарина, 32",
+  "ул. Гамзата Цадаса, 10Б",
+  "пр. Имама Шамиля, 1А",
+];
+function noticeText(text: string) {
+  return previousAddresses.reduce(
+    (result, address, i) => result.replaceAll(address, locationName(i)),
+    text,
+  );
+}
+
+export function project(
+  data: Data,
+  owner: boolean,
+  profile: string,
+  admin: boolean,
+  version: number,
+  now: string,
+): View {
+  check(!admin || owner, "Нет доступа к управлению.");
+  if (admin) {
+    return {
+      ...data,
+      people: data.people.map((p) => (p.id === "p0" ? { ...p, code: "" } : p)),
+      notices: [],
+      board: [],
+      profile: "",
+      version,
+      now,
+      admin: true,
+    };
+  }
+  const person = data.people.find((p) => p.id === profile);
+  check(person, "Профиль не найден.");
+  const names = new Map(data.people.map((p) => [p.id, p.name]));
+  const visible = data.live.filter((s) => data.published.includes(monday(s.day)));
+  const board = duties(visible, { patterns: data.patterns }).map((s) =>
+    publicDuty(s, displayName(names.get(s.who) || "Сотрудник"), s.who === profile),
+  );
+  return {
+    live: visible.filter((s) => s.who === profile),
+    patterns: data.patterns,
+    board,
+    profile,
+    version,
+    now,
+    admin: false,
+    published: data.published,
+    drafts: {},
+    notices: data.notices.filter((n) => n.who === profile).map((n) => ({ ...n, text: noticeText(n.text) })),
+    people: [{ ...person, email: "", code: "" }],
+  };
+}
+function staffChange(d: Data, form: Person) {
+  check(
+    typeof form.name === "string" && typeof form.job === "string" && typeof form.email === "string",
+    "Проверьте поля профиля.",
+  );
+  const name = form.name.replace(/\s+/g, " ").trim(),
+    job = form.job.trim(),
+    email = form.email.trim().toLowerCase();
+  check(
+    name.length >= 2 && name.length <= 52 && job.length > 0 && job.length <= 36,
+    "Проверьте имя и должность.",
+  );
+  check(
+    !email || (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && email.length <= 180),
+    "Проверьте почту сотрудника.",
+  );
+  check(
+    normalizeSearch(displayName(name)) === normalizeSearch(name),
+    "Укажите только имя. Для тёзки добавьте «стажёр».",
+  );
+  check(
+    !d.people.some((p) => p.id !== form.id && normalizeSearch(p.name) === normalizeSearch(name)),
+    "Это имя уже есть в команде. Добавьте уточнение, например «стажёр».",
+  );
+  check(!email || !d.people.some((p) => p.email === email && p.id !== form.id), "Эта почта уже занята.");
+  const person = { id: form.id || uid(), name: displayName(name), job, code: "", email };
+  if (!form.id) {
+    check(d.people.length < 100, "До 100 сотрудников в команде.");
+    d.people.push(person);
+  } else {
+    const index = d.people.findIndex((p) => p.id === form.id);
+    check(index >= 0 && !d.people[index].archived, "Сотрудник не найден.");
+    d.people[index] = person;
+  }
+}
+function notify(d: Data, id: string, title: string, text: string, now: string) {
+  d.notices.unshift({ id: uid(), who: id, title, text, date: now, seen: false });
+  let i = 0;
+  d.notices = d.notices.filter((n) => n.who !== id || ++i <= 35);
+}
+function details(s: Shift) {
+  return (
+    fullDay(s.day) + ", " + hoursLabel(s) + (s.mark ? " · " + s.mark : "") + " · " + locationName(s.shop)
+  );
+}
+function discard(d: Data, w: string) {
+  delete d.drafts[w];
+  if (d.draftPatterns) delete d.draftPatterns[w];
+}
+function publish(d: Data, w: string, now: string) {
+  const before = within(d.live, w),
+    after = d.drafts[w] ?? [];
+  check(d.drafts[w] || !d.published.includes(w), "Нет изменений для публикации.");
+  for (const s of before) {
+    const changed = after.find((b) => b.id === s.id && b.who === s.who);
+    if (!changed) notify(d, s.who, "Смена отменена", details(s), now);
+    else if (different(s, changed))
+      notify(
+        d,
+        s.who,
+        "Смена изменена",
+        "Было " + details(s) + ". Теперь " + details(changed) + (changed.note ? ". " + changed.note : ""),
+        now,
+      );
+  }
+  for (const s of after)
+    if (!before.some((b) => b.id === s.id && b.who === s.who))
+      notify(d, s.who, "Новая смена", details(s), now);
+  d.live = [...d.live.filter((s) => monday(s.day) !== w), ...after].sort(byDate);
+  if (!d.published.includes(w)) d.published.push(w);
+  if (d.draftPatterns?.[w]) {
+    const final = cleanPattern({ ...d.patterns?.[w], ...d.draftPatterns[w] });
+    d.patterns ??= {};
+    if (Object.keys(final).length) d.patterns[w] = final;
+    else delete d.patterns[w];
+  }
+  discard(d, w);
+}
+export function applyChange(d: Data, c: Change, profile: string, owner: boolean, now: string) {
+  if (c.type === "seen") {
+    for (const n of d.notices) if (n.who === profile) n.seen = true;
+    return;
+  }
+  check(owner, "Изменять график может только администратор.");
+  if (c.type === "weeks") {
+    check(
+      (c.action === "publish" || c.action === "discard") &&
+        Array.isArray(c.weeks) &&
+        c.weeks.length >= 1 &&
+        c.weeks.length <= 6 &&
+        new Set(c.weeks).size === c.weeks.length,
+      "Выберите недели.",
+    );
+    for (const w of c.weeks) check(validDay(w) && monday(w) === w && d.drafts[w], "Черновик уже изменён.");
+    for (const w of c.weeks) {
+      if (c.action === "publish") publish(d, w, now);
+      else discard(d, w);
+    }
+    return;
+  }
+  if (c.type === "person") return staffChange(d, c.person);
+  if (c.type === "confirm") {
+    const s = d.live.find((v) => v.id === c.id);
+    check(s && endStamp(s) <= now, "Подтверждать можно только завершённые смены.");
+    const w = monday(s.day);
+    check(!d.drafts[w], "Сначала опубликуйте или отмените правки недели.");
+    if (c.hours) {
+      const error = hourError(c.hours);
+      check(!error, error);
+      const test = { ...s, start: c.hours.start, end: c.hours.end };
+      check(endStamp(test) <= now, "Смена ещё не закончилась.");
+      const other = d.live.find((b) => overlap(test, { ...b, ...b.actual }));
+      check(!other, "Это время пересекается с другой сменой.");
+      s.actual = { start: c.hours.start, end: c.hours.end };
+      notify(
+        d,
+        s.who,
+        "Часы подтверждены",
+        fullDay(s.day) + ", " + hoursLabel(s.actual) + " · " + duration(minutes(s.actual)),
+        now,
+      );
+    } else {
+      delete s.actual;
+      notify(d, s.who, "Подтверждение снято", details(s), now);
+    }
+    return;
+  }
+  const w = c.week;
+  check(validDay(w) && monday(w) === w, "Выберите неделю.");
+  if (c.type === "discard") {
+    discard(d, w);
+    return;
+  }
+  if (c.type === "publish") return publish(d, w, now);
+  let rows = planned(d, w).slice();
+  if (c.type === "pattern") {
+    check(Number.isInteger(c.shop) && shops[c.shop], "Выберите точку.");
+    const error = patternError(c.hours);
+    check(!error, error);
+    const pair = c.hours.map((t) => ({ start: t.start, end: t.end }));
+    const adjusted = retime(rows, c.shop, hoursFor(d, w, c.shop), pair, now);
+    const conflict = firstConflict(
+      adjusted,
+      adjusted.filter((s, i) => s !== rows[i]),
+    );
+    if (conflict) throw new Invalid(conflictMessage(conflict));
+    rows = adjusted;
+    const pattern = { ...d.draftPatterns?.[w], [c.shop]: pair };
+    if (samePattern(hoursFor(d, w, c.shop, true), pair)) delete pattern[c.shop];
+    d.draftPatterns ??= {};
+    if (Object.keys(pattern).length) d.draftPatterns[w] = pattern;
+    else delete d.draftPatterns[w];
+  } else if (c.type === "copy") {
+    check(rows.length === 0, "Скопировать можно только в пустую неделю.");
+    const from = within(d.live, add(w, -7)).filter((s) => !d.people.find((p) => p.id === s.who)?.archived);
+    check(from.length, "На прошлой неделе нет опубликованных смен.");
+    rows = from.map((s) => {
+      const copy = { ...s, day: add(s.day, 7), id: uid() };
+      delete copy.actual;
+      return copy;
+    });
+    const source = add(w, -7);
+    const pattern: NonNullable<Data["patterns"]>[string] = {};
+    for (let i = 0; i < shops.length; i++) {
+      const before = hoursFor(d, source, i, true),
+        after = d.draftPatterns?.[w]?.[i] ?? before;
+      if (!samePattern(before, after)) rows = retime(rows, i, before, after, "");
+      if (!samePattern(after, hoursFor(d, w, i, true))) pattern[i] = after;
+    }
+    const conflict = firstConflict(rows, rows);
+    if (conflict) throw new Invalid(conflictMessage(conflict));
+    if (Object.keys(pattern).length) {
+      d.draftPatterns ??= {};
+      d.draftPatterns[w] = pattern;
+    }
+  } else if (c.type === "save" || c.type === "delete") {
+    const id = c.type === "save" ? c.item.id : c.id,
+      prev = rows.find((s) => s.id === id);
+    check(!id || prev, "Смена не найдена.");
+    check(!prev?.actual, "Сначала снимите подтверждение часов.");
+    rows = rows.filter((s) => s.id !== id);
+    if (c.type === "save") {
+      const { who, shop, start, end, note, mark = "" } = c.item;
+      check(typeof mark === "string" && stationOptions.includes(mark), "Выберите обозначение.");
+      check(
+        d.people.some(
+          (p) =>
+            p.id === who &&
+            (!p.archived ||
+              (prev?.who === who &&
+                c.dates?.length === 1 &&
+                c.dates[0] === prev.day &&
+                prev.shop === shop)),
+        ) &&
+          Number.isInteger(shop) &&
+          shops[shop],
+        "Выберите сотрудника и точку.",
+      );
+      check(typeof note === "string" && note.length <= 180, "Слишком длинная заметка.");
+      const error = hourError({ start, end });
+      check(!error, error);
+      check(
+        Array.isArray(c.dates) && c.dates.length >= 1 && c.dates.length <= (id ? 1 : 7),
+        "Выберите дни смены.",
+      );
+      for (const day of c.dates) {
+        check(validDay(day) && monday(day) === w, "День вне выбранной недели.");
+        const s: Shift = { id: id || uid(), who, shop, start, end, mark, note: note.trim(), day };
+        const other = rows.find((b) => overlap(s, b) || (b.actual && overlap(s, { ...b, ...b.actual })));
+        if (other) throw new Invalid(conflictMessage(other));
+        rows.push(s);
+      }
+    }
+  } else throw new Invalid("Неизвестное действие.");
+  d.drafts[w] = rows.sort(byDate);
+  if (!changes(d, w).total && !patternChanges(d, w).length) discard(d, w);
+}

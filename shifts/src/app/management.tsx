@@ -1,0 +1,391 @@
+"use client";
+import { useState } from "react";
+import {
+  Check,
+  Clock3,
+  ChevronRight,
+  Copy,
+  Ellipsis,
+  CalendarDays,
+  Undo2,
+  Pencil,
+  Trash2,
+  CalendarCheck2,
+} from "lucide-react";
+import {
+  type View,
+  type Shift,
+  type Person,
+  add,
+  monday,
+  planned,
+  within,
+  range,
+  shops,
+  changes,
+  fullDay,
+  locationName,
+  shortDay,
+  endStamp,
+  hoursLabel,
+  station,
+} from "@/lib/schedule";
+import { type Duty } from "@/lib/full-shifts";
+import { patternChanges } from "@/lib/weekly";
+import { Arrows, Modal, Message } from "./ui";
+import { Profile, Edit, type Save } from "./shift-forms";
+import { Assignee, Team, WeekTime, WeekJump } from "./week-tools";
+import { WeekGrid } from "./week-grid";
+import type { Mutate } from "./page";
+
+type Props = {
+  view: View;
+  focus: string;
+  setFocus: (d: string) => void;
+  mutate: Mutate;
+  busy: boolean;
+  team: boolean;
+};
+type Popup =
+  | { type: "full"; s: Duty; parts: [Shift, Shift] }
+  | { type: "pick" | "shift"; s: Shift }
+  | { type: "person"; p: Person }
+  | { type: "hours"; shop: number }
+  | { type: "publish" | "discard" | "copy" | "menu" | "jump" };
+
+export function Management({ view, focus, setFocus, mutate, busy, team }: Props) {
+  const [branch, point] = useState(0);
+  const [pop, setPop] = useState<Popup | null>(null),
+    [error, setError] = useState("");
+  const today = view.now.slice(0, 10),
+    w = monday(focus),
+    current = monday(today);
+  const draft = !!view.drafts[w],
+    pub = view.published.includes(w);
+  const rows = planned(view, w),
+    stats = changes(view, w),
+    timings = patternChanges(view, w);
+  const canCopy = !rows.length && within(view.live, add(w, -7)).length > 0;
+  const all = branch < 0,
+    shop = all ? 0 : branch;
+  function open(next: Popup | null) {
+    if (busy) return;
+    setError("");
+    setPop(next);
+  }
+  function jump(day: string) {
+    open(null);
+    setFocus(day);
+    window.scrollTo(0, 0);
+  }
+  const save: Save = async (change, message) => {
+    setError("");
+    try {
+      if (await mutate(change, message)) setPop(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  function choose(s: Duty) {
+    if (team) setFocus(s.day);
+    if (s.parts) return open({ type: "full", s, parts: s.parts });
+    if (!s.id) return open({ type: "pick", s });
+    const ended = endStamp(s) <= view.now && view.live.some((x) => x.id === s.id);
+    open({ type: ended || s.actual ? "shift" : "pick", s });
+  }
+  function assignmentActions(s: Shift) {
+    if (!s.id) return null;
+    return (
+      <div className="assignment-actions">
+        <button
+          className="icon"
+          type="button"
+          aria-label="Изменить смену"
+          title="Изменить смену"
+          disabled={busy}
+          onClick={() => open({ type: "shift", s })}
+        >
+          <Pencil />
+        </button>
+        <button
+          className="icon"
+          type="button"
+          aria-label="Снять со смены"
+          title="Снять со смены"
+          disabled={busy}
+          onClick={() =>
+            void save({ type: "delete", id: s.id, week: monday(s.day) }, "Смена снята в черновике")
+          }
+        >
+          <Trash2 />
+        </button>
+      </div>
+    );
+  }
+  const title =
+    pop?.type === "full"
+      ? view.people.find((p) => p.id === pop.s.who)?.name + " · " + fullDay(pop.s.day)
+      : pop?.type === "pick"
+        ? [
+            "Выбрать сотрудника",
+            fullDay(pop.s.day),
+            locationName(pop.s.shop),
+            station(pop.s.mark),
+            hoursLabel(pop.s),
+          ].join(" · ")
+        : pop?.type === "shift"
+          ? pop.s.actual
+            ? "Фактические часы"
+            : "Изменить смену"
+          : pop?.type === "person"
+            ? pop.p.id
+              ? "Профиль"
+              : "Новый сотрудник"
+            : pop?.type === "hours"
+              ? "Время смен"
+              : pop?.type === "jump"
+                ? "Выбрать неделю"
+                : pop?.type === "menu"
+                  ? range(w)
+                  : pop?.type === "publish"
+                    ? "Опубликовать неделю?"
+                    : pop?.type === "copy"
+                      ? "Повторить прошлую неделю?"
+                      : "Отменить правки?";
+  function callAction() {
+    if (!pop || (pop.type !== "copy" && pop.type !== "publish" && pop.type !== "discard")) return;
+    void save(
+      { type: pop.type, week: w },
+      pop.type === "copy"
+        ? "Прошлая неделя скопирована в черновик"
+        : pop.type === "publish"
+          ? "График опубликован"
+          : "Правки отменены",
+    );
+  }
+  const label = (s: Shift) =>
+    [
+      shortDay(s.day),
+      locationName(s.shop),
+      view.people.find((p) => p.id === s.who)?.name,
+      s.start + "–" + s.end,
+      s.mark,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const draftCount = stats.total || timings.length;
+  const publish = draft && (
+    <button className="primary release-btn" disabled={busy} onClick={() => open({ type: "publish" })}>
+      Опубликовать
+    </button>
+  );
+  const copy = canCopy && (
+    <button className="week-copy" onClick={() => open({ type: "copy" })}>
+      <Copy />
+      Повторить прошлую неделю
+    </button>
+  );
+  return (
+    <div className="desk">
+      {team ? (
+        <Team
+          {...{ view, focus, setFocus }}
+          onPerson={(p) => open({ type: "person", p })}
+          onShift={choose}
+          addPerson={() =>
+            open({ type: "person", p: { id: "", name: "", job: "Бариста", code: "", email: "" } })
+          }
+        />
+      ) : (
+        <>
+          <div className="wk-toolbar">
+            <h1>
+              <button
+                type="button"
+                aria-label={"Выбрать неделю · " + range(w)}
+                title="Выбрать неделю"
+                onClick={() => open({ type: "jump" })}
+              >
+                <span className="range-full">{range(w)}</span>
+                <span className="range-short">{range(w, true)}</span>
+              </button>
+            </h1>
+            <Arrows unit="неделя" onChange={(i) => jump(add(focus, i * 7))} />
+            <div className="week-actions">
+              {draft ? (
+                <>
+                  <span className="state-text">Черновик · {draftCount}</span>
+                  {publish}
+                </>
+              ) : canCopy ? (
+                copy
+              ) : null}
+            </div>
+            <button
+              className="icon week-more"
+              type="button"
+              aria-label="Действия с неделей"
+              title="Действия с неделей"
+              onClick={() => open({ type: "menu" })}
+            >
+              <Ellipsis />
+            </button>
+          </div>
+          <div className="location-tabs" aria-label="Точки" role="group">
+            {shops.map((b, i) => (
+              <button type="button" aria-pressed={i === branch} key={b.id} onClick={() => point(i)}>
+                {locationName(i)}
+              </button>
+            ))}
+            <button type="button" aria-pressed={all} onClick={() => point(-1)}>
+              Все<span> точки</span>
+            </button>
+          </div>
+          {!draft && canCopy && <div className="copy-mobile">{copy}</div>}
+          <div className={"places-grid" + (all ? " all-places" : "")}>
+            {shops.map(
+              (b, i) =>
+                (all || branch === i) && (
+                  <WeekGrid key={b.id} {...{ view, rows, all, busy }} week={w} shop={i} onChoose={choose} />
+                ),
+            )}
+          </div>
+          {draft && (
+            <div className="mobile-release">
+              <span>Черновик · {draftCount}</span>
+              {publish}
+            </div>
+          )}
+        </>
+      )}
+      {pop && (
+        <Modal
+          key={pop.type}
+          title={title}
+          heading={pop.type === "pick" ? assignmentActions(pop.s) : undefined}
+          small={pop.type === "full" || pop.type === "menu" || pop.type === "jump" || pop.type === "hours"}
+          onClose={() => open(null)}
+        >
+          {pop.type === "full" ? (
+            <div className="menu-list split-duty">
+              <p>{locationName(pop.s.shop)} · Полная смена</p>
+              {pop.parts.map((part, index) => (
+                <button type="button" key={part.id} onClick={() => choose(part)}>
+                  <span>
+                    {index ? "Вечер" : "Утро"}
+                    <small>{station(part.mark)}</small>
+                  </span>
+                  <span>
+                    {part.start}–{part.end}
+                  </span>
+                  {part.actual ? <Check /> : <ChevronRight />}
+                </button>
+              ))}
+            </div>
+          ) : pop.type === "menu" ? (
+            <div className="menu-list week-options">
+              <button onClick={() => open({ type: "hours", shop })}>
+                <Clock3 />
+                Настроить время смен
+              </button>
+              <button onClick={() => open({ type: "jump" })}>
+                <CalendarDays />
+                Выбрать неделю
+              </button>
+              {w !== current && (
+                <button onClick={() => jump(today)}>
+                  <CalendarCheck2 />
+                  Эта неделя
+                </button>
+              )}
+              {draft && (
+                <button className="discard-action" onClick={() => open({ type: "discard" })}>
+                  <Undo2 />
+                  Отменить правки недели
+                </button>
+              )}
+              {!draft && !pub && !rows.length && (
+                <button onClick={() => open({ type: "publish" })}>
+                  <Check />
+                  Опубликовать без смен
+                </button>
+              )}
+            </div>
+          ) : pop.type === "jump" ? (
+            <WeekJump view={view} week={w} onChange={jump} />
+          ) : pop.type === "hours" ? (
+            <WeekTime
+              key={pop.shop}
+              {...{ view, save, busy, error }}
+              week={w}
+              shop={pop.shop}
+              onShop={all ? (i) => open({ type: "hours", shop: i }) : undefined}
+            />
+          ) : pop.type === "pick" ? (
+            <Assignee s={pop.s} week={monday(pop.s.day)} {...{ view, save, busy, error }} />
+          ) : pop.type === "shift" ? (
+            <Edit s={pop.s} w={monday(pop.s.day)} {...{ view, save, busy, error }} />
+          ) : pop.type === "person" ? (
+            <Profile p={pop.p} {...{ save, busy, error }} />
+          ) : (
+            <>
+              <p className="modal-period">{range(w)} · Все точки</p>
+              {pop.type === "publish" ? (
+                <>
+                  {timings.length > 0 && (
+                    <p className="pattern-summary">
+                      Новое время смен · {timings.map(locationName).join(", ")}
+                    </p>
+                  )}
+                  {stats.total > 0 && (
+                    <details className="changes">
+                      <summary>Проверить изменения · {stats.total}</summary>
+                      <div>
+                        {[...stats.added, ...stats.edited, ...stats.removed].map((s) => {
+                          const old = view.live.find((prev) => prev.id === s.id),
+                            after = rows.find((v) => v.id === s.id);
+                          return (
+                            <div key={s.id}>
+                              {old && <del>{label(old)}</del>}
+                              {after && <span>{label(after)}</span>}
+                              {after?.note && <small>{after.note}</small>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  )}
+                  <p className="note">
+                    {rows.length
+                      ? "Сотрудники увидят обновлённый график за эту неделю."
+                      : "На этой неделе у всех сотрудников будут выходные."}
+                  </p>
+                </>
+              ) : (
+                <p className="note">
+                  {pop.type === "copy"
+                    ? "Возьмём смены за " +
+                      range(add(w, -7)) +
+                      " по всем точкам. Сначала их увидишь только ты."
+                    : "Черновик этой недели будет удалён на всех точках. Опубликованные смены сохранятся."}
+                </p>
+              )}
+              <Message error={error} />
+              <button
+                className={(pop.type === "discard" ? "danger" : "primary") + " full"}
+                onClick={callAction}
+                disabled={busy}
+              >
+                {pop.type === "copy"
+                  ? "Скопировать в черновик"
+                  : pop.type === "publish"
+                    ? "Опубликовать"
+                    : "Отменить правки"}
+              </button>
+            </>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}

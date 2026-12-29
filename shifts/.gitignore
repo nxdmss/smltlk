@@ -1,0 +1,17 @@
+node_modules/
+.env*
+data/
+backups/
+import/
+*.sqlite*
+smalltalk-roster*.json
+*.log
+node_modules
+server/domain.mjs
+src/lib/december.*
+web/app.js
+web/app.css
+*.key
+*.bak
+*.db*
+*.pem
