@@ -1,5 +1,5 @@
 import type { Change, View, SwapChoice } from "@/lib/schedule";
-if (location.hash)
+if (typeof location !== "undefined" && location.hash)
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object): Promise<T> {
   const response = await fetch("/api/" + action, {
@@ -49,7 +49,53 @@ export async function resume() {
     throw error;
   }
 }
-export const request = (change?: Change, version?: number) =>
-  post<View>(change ? "change" : "view", { change, version });
+// A rejection of one request (including a permission error) is not
+// sufficient reason to clear a valid login. Only retry an unchanged draft
+// removal, and only after the server authenticates the same admin again.
+export async function request(
+  change?: Change,
+  previous?: View,
+  current = () => true,
+) {
+  const send = () =>
+    post<View>(change ? "change" : "view", {
+      change,
+      version: previous?.version,
+    });
+  try {
+    return await send();
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    if ((status !== 401 && status !== 403) || !current()) throw error;
+    const verified = await resume();
+    if (!verified || !current()) throw error;
+    if (!change) return verified;
+    if (
+      !previous ||
+      previous.admin !== verified.admin ||
+      previous.profile !== verified.profile
+    )
+      throw Object.assign(
+        new Error("Профиль изменился. Откройте график заново."),
+        { status: 401 },
+      );
+    if (status === 403) throw new Error((error as Error).message);
+    if (verified.version !== previous.version)
+      throw Object.assign(new Error("График изменился."), { status: 409 });
+    if (
+      verified.admin &&
+      (change.type === "discard" ||
+        (change.type === "weeks" && change.action === "discard"))
+    ) {
+      try {
+        return await send();
+      } catch (second) {
+        const retryStatus = (second as { status?: number }).status;
+        if (retryStatus !== 401 && retryStatus !== 403) throw second;
+      }
+    }
+    throw new Error("Сеанс активен. Обновите страницу и повторите действие.");
+  }
+}
 export const swapChoices = (give: string, version: number) =>
   post<SwapChoice[]>("options", { give, version });

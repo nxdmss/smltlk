@@ -263,7 +263,11 @@ export default function App() {
     working.current = true;
     setBusy(true);
     try {
-      const data = await request(change, view.version);
+      const data = await request(
+        change,
+        view,
+        () => seq.current === id && active.current,
+      );
       if (seq.current !== id) return false;
       setView(data);
       setOffline(false);
