@@ -306,6 +306,15 @@ export default function App() {
       }
     }
   };
+  // Follow today after midnight unless the user is browsing history or editing rates.
+  const today = view?.now.slice(0, 10);
+  const lastDay = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const previous = lastDay.current;
+    lastDay.current = today;
+    if (previous && today && today !== previous && !editingRates)
+      setFocus((date) => (date === previous ? today : date));
+  }, [today, editingRates]);
   const signedIn = !!view;
   useEffect(() => {
     if (!signedIn) return;

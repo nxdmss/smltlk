@@ -5,14 +5,13 @@ import {
   type Shift,
   endStamp,
   minutes,
-  startOfMonth,
+  add,
   monday,
 } from "./schedule";
 
 export function hourlyRate(person: Person, day: string) {
-  const cutoff = startOfMonth(day);
   const from = Object.keys(person.rates ?? {})
-    .filter((d) => d <= cutoff)
+    .filter((d) => d <= day)
     .sort()
     .at(-1);
   return from ? person.rates![from] : undefined;
@@ -41,77 +40,142 @@ function addWorked(time: WorkedTime, s: Shift, now: string) {
   else if (endStamp(s) <= now) time.pending += minutes(s);
 }
 
-// Round only once per person and month. Components add up to the displayed amount.
-export function earnings(rate: number | undefined, { actual, pending }: WorkedTime) {
-  if (rate === undefined) return null;
-  const confirmed = Math.round((actual * rate) / 60);
-  const earned = Math.round(((actual + pending) * rate) / 60);
-  return { rate, confirmed, earned, estimate: pending > 0, pending: earned - confirmed };
-}
+type DailyTime = Map<string, WorkedTime>;
+const noTime = (): WorkedTime => ({ actual: 0, pending: 0 });
 
-export function payFor(person: Person, rows: Shift[], month: string, now: string) {
-  const cutoff = startOfMonth(month);
-  const time = { actual: 0, pending: 0 };
-  for (const s of rows) {
-    if (s.who === person.id && startOfMonth(s.day) === cutoff) addWorked(time, s, now);
-  }
-  return earnings(hourlyRate(person, cutoff), time);
-}
-
-// Use the same published schedule as the employee. Drafts are planning only.
-export function payrollHours(data: Data, month: string, now: string) {
-  const cutoff = startOfMonth(month);
-  const published = new Set(data.published);
-  const worked = new Map<string, WorkedTime>();
+// Use the published week as a whole, even when it spans two months or years.
+export function payrollHours(data: Data, day: string, now: string) {
+  const week = monday(day);
+  const until = add(week, 7);
+  const worked = new Map<string, DailyTime>();
+  if (!data.published.includes(week)) return worked;
   for (const s of data.live) {
-    if (startOfMonth(s.day) !== cutoff || !published.has(monday(s.day))) continue;
-    const time = worked.get(s.who) ?? { actual: 0, pending: 0 };
+    if (s.day < week || s.day >= until) continue;
+    const days = worked.get(s.who) ?? new Map<string, WorkedTime>();
+    const time = days.get(s.day) ?? noTime();
     addWorked(time, s, now);
-    worked.set(s.who, time);
+    days.set(s.day, time);
+    worked.set(s.who, days);
   }
   return worked;
 }
 
 export type DraftRate = { text: string; previous: number | null };
+function calculate(
+  person: Person,
+  days: DailyTime | undefined,
+  week: string,
+  edits?: ReadonlyMap<string, DraftRate>,
+) {
+  const until = add(week, 7);
+  const starts = [
+    week,
+    ...Object.keys(person.rates ?? {})
+      .filter((d) => d > week && d < until)
+      .sort(),
+  ];
+  const time = noTime();
+  let actualValue = 0,
+    pendingValue = 0,
+    missing = false;
+  const periods = starts.map((from, i) => {
+    const key = i ? person.id + "/" + from : person.id;
+    const end = starts[i + 1] ?? until;
+    const part = noTime();
+    for (const [day, worked] of days ?? []) {
+      if (day >= from && day < end) {
+        part.actual += worked.actual;
+        part.pending += worked.pending;
+      }
+    }
+    const saved = hourlyRate(person, from);
+    const draft = edits?.get(key);
+    const text = draft?.text ?? rateInput(saved);
+    const rate = draft ? (readRate(text) ?? undefined) : saved;
+    time.actual += part.actual;
+    time.pending += part.pending;
+    if (rate === undefined) missing ||= part.actual + part.pending > 0;
+    else {
+      actualValue += part.actual * rate;
+      pendingValue += part.pending * rate;
+    }
+    let issue = "";
+    if (draft && rate === undefined && (saved !== undefined || text.trim())) {
+      issue = "Укажите ставку больше нуля, до двух знаков после запятой.";
+    } else if (draft && rate !== saved && draft.previous !== (saved ?? null)) {
+      issue =
+        "Ставка изменилась. Сейчас " +
+        (saved ? money(saved) + "/ч" : "она не указана") +
+        ". Введите ставку заново.";
+    }
+    return {
+      key,
+      from,
+      last: add(end, -1),
+      time: part,
+      saved,
+      rate,
+      text,
+      issue,
+      changed: !!draft && rate !== saved,
+    };
+  });
+  // Round once per employee per week, not per shift or per rate.
+  const confirmed = Math.round(actualValue / 60);
+  const earned = Math.round((actualValue + pendingValue) / 60);
+  const pay =
+    missing || periods.every((p) => p.rate === undefined)
+      ? null
+      : {
+          rate: periods.length === 1 ? periods[0].rate : undefined,
+          confirmed,
+          earned,
+          estimate: time.pending > 0,
+          pending: earned - confirmed,
+        };
+  return { pay, time, periods };
+}
+
+export function employeeWeek(person: Person, data: Data, day: string, now: string) {
+  return calculate(person, payrollHours(data, day, now).get(person.id), monday(day));
+}
+
 export function payrollPreview(
   people: Person[],
-  worked: Map<string, WorkedTime>,
-  month: string,
+  worked: Map<string, DailyTime>,
+  day: string,
   edits: ReadonlyMap<string, DraftRate>,
 ) {
+  const week = monday(day);
   const total = { earned: 0, confirmed: 0, pending: 0, missing: 0, estimate: false };
   const entries: RateUpdate[] = [];
   const errors: string[] = [];
+  const unmatched = new Set(edits.keys());
   const rows = new Map(
     people.map((person) => {
-      const saved = hourlyRate(person, month);
-      const draft = edits.get(person.id);
-      const text = draft?.text ?? rateInput(saved);
-      const rate = draft ? (readRate(text) ?? undefined) : saved;
-      const time = worked.get(person.id) ?? { actual: 0, pending: 0 };
-      const pay = earnings(rate, time);
-      let issue = "";
-      if (draft && rate === undefined && (saved !== undefined || text.trim())) {
-        issue = "Укажите ставку больше нуля, до двух знаков после запятой.";
-      } else if (draft && rate !== undefined && rate !== saved) {
-        if (draft.previous !== (saved ?? null))
-          issue =
-            "Ставка изменилась. Сейчас " +
-            (saved ? money(saved) + "/ч" : "она не указана") +
-            ". Введите ставку заново.";
-        else entries.push({ id: person.id, previous: draft.previous, amount: rate });
+      const row = calculate(person, worked.get(person.id), week, edits);
+      for (const { key, from, issue, changed, saved, rate } of row.periods) {
+        unmatched.delete(key);
+        if (issue) errors.push(person.name + " · " + issue);
+        else if (changed && rate !== undefined)
+          entries.push({
+            id: person.id,
+            previous: saved ?? null,
+            amount: rate,
+            ...(from !== week ? { from } : {}),
+          });
       }
-      if (issue) errors.push(person.name + " · " + issue);
+      const { pay } = row;
       if (pay) {
         total.earned += pay.earned;
         total.confirmed += pay.confirmed;
         total.pending += pay.pending;
         total.estimate ||= pay.estimate;
       } else total.missing++;
-      return [person.id, { text, saved, time, pay, issue, changed: !!draft && rate !== saved }] as const;
+      return [person.id, row] as const;
     }),
   );
-  for (const id of edits.keys())
-    if (!rows.has(id)) errors.push("Состав команды изменился. Отмените правки и проверьте список.");
+  if (unmatched.size)
+    errors.push("Состав команды или ставки изменились. Отмените правки и проверьте список.");
   return { total, rows, entries, errors };
 }

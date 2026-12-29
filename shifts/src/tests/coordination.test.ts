@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyChange, project } from "../lib/roster";
 import { type Shift, type Data, monday, type Change } from "../lib/schedule";
-import { hourlyRate, payFor, readRate } from "../lib/pay";
+import { hourlyRate, employeeWeek, readRate } from "../lib/pay";
 import { replacements } from "../lib/weekly";
 import { swapOptions, transferOptions } from "../lib/swaps";
 import { testTeam } from "./people";
@@ -244,7 +244,7 @@ test("Individual rate is effective from selected month. Pay uses actual minutes,
   const p = d.people[0];
   const set = (month: string, amount: number) =>
     act(d, "", { type: "person", person: p, rate: { month, amount } });
-  assert.equal(payFor(p, d.live, month, now), null);
+  assert.equal(employeeWeek(p, d, week, now).pay, null);
   assert.equal(readRate("150,55"), 15055);
   for (const x of ["-10", "0", "0,501", "NaN", "1e4"]) assert.equal(readRate(x), null);
   for (const x of [0, -5, 1.35, NaN, Infinity, 1e13]) assert.throws(() => set(month, x));
@@ -257,8 +257,9 @@ test("Individual rate is effective from selected month. Pay uses actual minutes,
   assert.equal(hourlyRate(saved, "2027-01-29"), 20000);
   assert.equal(hourlyRate(saved, "2027-02-20"), 22550);
   const rows = [...d.live, { ...c, who: "p0" }, { ...b, who: "p4" }];
-  assert.equal(payFor(saved, rows, month, now)!.earned, 0);
-  assert.deepEqual(payFor(saved, rows, month, a.day + "T16:00"), {
+  const payFor = (day: string, time: string) => employeeWeek(saved, { ...d, live: rows }, day, time).pay;
+  assert.equal(payFor(a.day, now)!.earned, 0);
+  assert.deepEqual(payFor(a.day, a.day + "T16:00"), {
     rate: 20000,
     earned: 150000,
     confirmed: 0,
@@ -266,12 +267,12 @@ test("Individual rate is effective from selected month. Pay uses actual minutes,
     estimate: true,
   });
   rows[0].actual = { start: "07:42", end: "15:00" };
-  assert.deepEqual(payFor(saved, rows, month, "2027-01-29T00:00"), {
+  assert.deepEqual(payFor(a.day, "2027-01-29T00:00"), {
     rate: 20000,
     earned: 306000,
     confirmed: 146000,
     pending: 160000,
     estimate: true,
   });
-  assert.equal(payFor(saved, rows, c.day, "2027-01-29T00:00")!.earned, 160000);
+  assert.equal(payFor(c.day, "2027-01-29T00:00")!.earned, 160000);
 });

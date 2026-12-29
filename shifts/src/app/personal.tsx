@@ -7,6 +7,7 @@ import {
   days,
   dow,
   monday,
+  range as weekRange,
   fullDay,
   locationName,
   prettyDay,
@@ -33,7 +34,8 @@ import {
   type Duty,
 } from "@/lib/full-shifts";
 import { Offer, ExchangeCard } from "./exchanges";
-import { money, payFor } from "@/lib/pay";
+import { PayWeekBar, rateDates } from "./pay-week";
+import { money, employeeWeek } from "@/lib/pay";
 import type { Mutate } from "./page";
 import { Phase, Modal, ShiftInfo, downloadCalendar, Row } from "./ui";
 import { ViewSwitch, useTableView } from "./month-sheet";
@@ -49,7 +51,8 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "calendar" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
-  const pay = payFor(view.people[0], view.live, month, view.now);
+  const { pay, time, periods } = employeeWeek(view.people[0], view, focus, view.now);
+  const payDates = weekRange(monday(focus), true);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);
   const mine = shifts.filter((s) => startOfMonth(s.day) === month),
@@ -101,8 +104,9 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
           className="monthly-hours"
           onClick={() => setPop("totals")}
           aria-label={
-            "Мои часы и заработок за месяц" +
-            (pay ? ", " + money(pay.earned) + ", ставка " + money(pay.rate) + " в час" : "")
+            "Часы за месяц и зарплата за неделю " +
+            payDates +
+            (pay ? ", " + money(pay.earned) : ", ставка не указана")
           }
         >
           <span className="hours-caption">{monthTitle(focus)}</span>
@@ -121,7 +125,15 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
             </span>
           </span>
           <span className="earned">
-            <span>Заработано{pay && <span className="own-rate"> · {money(pay.rate)}/ч</span>}</span>
+            <span>
+              Зарплата · {payDates}
+              {pay && (
+                <span className="own-rate">
+                  {duration(time.actual + time.pending)}
+                  {pay.rate !== undefined ? " × " + money(pay.rate) + "/ч" : " · разные ставки"}
+                </span>
+              )}
+            </span>
             {pay ? (
               <b>
                 {pay.estimate && "≈ "}
@@ -265,28 +277,44 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
         </>
       )}
       {pop === "totals" ? (
-        <Modal title={"Мои часы · " + monthTitle(focus).toLowerCase()} onClose={() => setPop(null)}>
+        <Modal title="Мои часы и зарплата" onClose={() => setPop(null)}>
+          <PayWeekBar {...{ focus, setFocus, today }} />
+          <section className="pay-detail">
+            {periods.map(({ key, rate, time: part, from, last }) => (
+              <Row
+                key={key}
+                label={
+                  (periods.length === 1 ? "" : rateDates({ from, last }) + " · ") +
+                  duration(part.actual + part.pending)
+                }
+              >
+                {rate === undefined ? "Без ставки" : "× " + money(rate) + "/ч"}
+              </Row>
+            ))}
+            {pay ? (
+              <>
+                <Row label={"Подтверждено · " + duration(time.actual)}>{money(pay.confirmed)}</Row>
+                {pay.estimate && (
+                  <Row label={"На проверке · " + duration(time.pending)}>≈ {money(pay.pending)}</Row>
+                )}
+                <Row label="За неделю">
+                  {pay.estimate && "≈ "}
+                  {money(pay.earned)}
+                </Row>
+                {pay.estimate && (
+                  <small>Пока часы на проверке, для завершённых смен берём время по графику.</small>
+                )}
+              </>
+            ) : (
+              <p className="note">Для расчёта нужна ставка за час.</p>
+            )}
+          </section>
+          <h3 className="pay-month">Часы · {monthTitle(focus).toLowerCase()}</h3>
           <Row label="По плану">
             {countShifts(mine.length)} · {duration(sum(mine))}
           </Row>
           <Row label="Подтверждено">{duration(sum(fact))}</Row>
           <Row label="На проверке">{duration(sum(waiting))}</Row>
-          {pay ? (
-            <section className="pay-detail">
-              <Row label="Ставка">{money(pay.rate)}/ч</Row>
-              <Row label="За подтверждённые часы">{money(pay.confirmed)}</Row>
-              {pay.estimate && <Row label="На проверке">≈ {money(pay.pending)}</Row>}
-              <Row label="Заработано">
-                {pay.estimate && "≈ "}
-                {money(pay.earned)}
-              </Row>
-              {pay.estimate && (
-                <small>Пока часы на проверке, для завершённых смен берём время по графику.</small>
-              )}
-            </section>
-          ) : (
-            <p className="note">Ставка за этот месяц пока не указана.</p>
-          )}
           {mine.length > 0 && (
             <div className="mini-ledger">
               <div>

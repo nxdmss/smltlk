@@ -10,6 +10,7 @@ import {
   isMorning,
   locationName,
   monday,
+  range,
   normalizeSearch,
   num,
   shortDay,
@@ -18,9 +19,10 @@ import {
 } from "@/lib/schedule";
 import { type Duty, fullyConfirmed, roleChange, roleLabel } from "@/lib/full-shifts";
 import { hoursFor } from "@/lib/weekly";
-import { money, payFor } from "@/lib/pay";
+import { money, employeeWeek } from "@/lib/pay";
 import { teamMonth, visibleTeam, type TeamMember, type TeamSort } from "@/lib/team";
 import { MonthBar, monthDays, type DateProps } from "./board";
+import { PayWeekBar } from "./pay-week";
 import { Payroll, type RateGuard } from "./payroll";
 import type { Mutate } from "./page";
 
@@ -82,18 +84,18 @@ function Details({
   onRate,
 }: Pick<Props, "view" | "focus" | "onPerson" | "onShift"> & { member: TeamMember; onRate: () => void }) {
   const { person, list } = member;
-  const pay = payFor(person, view.live, startOfMonth(focus), view.now);
+  const { pay } = employeeWeek(person, view, focus, view.now);
   return (
     <div className="team-assignments">
       <div className="team-detail-head">
         {normalizeSearch(person.job) === "бариста" && <span>{person.job}</span>}
         <div className="team-pay">
           <button type="button" className="edit-rate" onClick={onRate}>
-            {pay ? money(pay.rate) + "/ч" : "Указать ставку"}
+            {!pay ? "Указать ставку" : pay.rate === undefined ? "Ставки" : money(pay.rate) + "/ч"}
           </button>
           {pay && (
-            <strong title="Заработано за месяц">
-              {pay.estimate && "≈ "}
+            <strong title="Заработано за неделю">
+              <small>{range(monday(focus), true)}</small> {pay.estimate && "≈ "}
               {money(pay.earned)}
             </strong>
           )}
@@ -134,7 +136,8 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
     if (selected) activeRow.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
   const [sort, setSort] = useState<TeamSort>({ key: "name", descending: false });
-  const month = startOfMonth(focus),
+  const week = monday(focus),
+    month = startOfMonth(focus),
     today = view.now.slice(0, 10);
   const dates = useMemo(() => monthDays(month), [month]);
   const members = useMemo(() => teamMonth(view, month), [view, month]);
@@ -175,16 +178,20 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
           <h1>Команда</h1>
           <span aria-live="polite">{people.length}</span>
         </div>
-        <MonthBar
-          focus={startOfMonth(today) === month ? today : focus}
-          setFocus={(d) => {
-            if (rates.canLeave()) {
-              if (payroll !== null) showPayroll("");
-              setFocus(d);
-            }
-          }}
-          today={today}
-        />
+        {payroll === null ? (
+          <MonthBar focus={startOfMonth(today) === month ? today : focus} setFocus={setFocus} today={today} />
+        ) : (
+          <PayWeekBar
+            focus={focus}
+            setFocus={(d) => {
+              if (rates.canLeave()) {
+                showPayroll("");
+                setFocus(d);
+              }
+            }}
+            today={today}
+          />
+        )}
         <div className="crew-tabs view-switch" role="group" aria-label="Раздел команды">
           <button
             type="button"
@@ -237,7 +244,7 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
         </button>
       </div>
       {payroll !== null ? (
-        <Payroll key={month} {...{ view, month, people, members, mutate, busy, rates }} focusId={payroll} />
+        <Payroll key={week} {...{ view, week, people, members, mutate, busy, rates }} focusId={payroll} />
       ) : (
         <table className="team-list" aria-label="Смены и часы сотрудников за месяц">
           <thead>

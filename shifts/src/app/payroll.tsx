@@ -1,16 +1,17 @@
 "use client";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Pencil } from "lucide-react";
-import { duration, fullDay, type View } from "@/lib/schedule";
+import { duration, fullDay, shortDay, type View } from "@/lib/schedule";
 import { type DraftRate, money, payrollHours, payrollPreview, rateInput } from "@/lib/pay";
 import type { TeamMember } from "@/lib/team";
+import { rateDates } from "./pay-week";
 import type { Mutate } from "./page";
 
 export type RateGuard = { setDirty: (dirty: boolean) => void; canLeave: () => boolean };
 
 type Props = {
   view: View;
-  month: string;
+  week: string;
   members: TeamMember[];
   people: TeamMember[];
   focusId: string;
@@ -23,16 +24,16 @@ function hours(mins: number) {
   return mins % 60 === 30 ? String(mins / 60).replace(".", ",") + " ч" : duration(mins);
 }
 
-export function Payroll({ view, month, members, people, focusId, mutate, busy, rates }: Props) {
+export function Payroll({ view, week, members, people, focusId, mutate, busy, rates }: Props) {
   const [edits, setEdits] = useState(new Map<string, DraftRate>());
   const [error, setError] = useState("");
   const [detail, expand] = useState("");
   const target = useRef<HTMLInputElement>(null);
-  const worked = useMemo(() => payrollHours(view, month, view.now), [view, month]);
+  const worked = useMemo(() => payrollHours(view, week, view.now), [view, week]);
   const { total, rows, entries, errors } = payrollPreview(
     members.map((m) => m.person),
     worked,
-    month,
+    week,
     edits,
   );
   const dirty = entries.length > 0 || errors.length > 0;
@@ -56,11 +57,10 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
     input?.focus({ preventScroll: true });
     input?.scrollIntoView({ block: "center" });
   }, [focusId]);
-  function edit(id: string, text: string) {
+  function edit(id: string, text: string, saved: number | undefined) {
     setError("");
     setEdits((prev) => {
       const next = new Map(prev);
-      const saved = rows.get(id)?.saved;
       if (text === rateInput(saved)) next.delete(id);
       else next.set(id, { text, previous: saved ?? null });
       return next;
@@ -73,12 +73,13 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
   async function save() {
     if (busy || errors.length || !entries.length) return;
     try {
-      if (await mutate({ type: "rates", month, entries }, "Ставки сохранены")) reset();
+      if (await mutate({ type: "rates", week, entries }, "Ставки сохранены")) reset();
     } catch (e) {
       setError((e as Error).message);
     }
   }
   const known = members.length - total.missing;
+  const firstChange = entries.map((e) => e.from ?? week).sort()[0] ?? week;
   return (
     <section className="payroll" aria-label="Зарплаты команды">
       <div className="pay-summary">
@@ -124,7 +125,7 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
         </thead>
         <tbody>
           {people.map(({ person: { id, name } }, index) => {
-            const { pay, time, saved, text, issue, changed } = rows.get(id)!;
+            const { pay, time, periods } = rows.get(id)!;
             const all = time.actual + time.pending;
             const open = detail === id;
             const toggle = () => expand(open ? "" : id);
@@ -139,36 +140,45 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                     </label>
                   </th>
                   <td>
-                    <input
-                      ref={focusId === id ? target : undefined}
-                      type="text"
-                      inputMode="decimal"
-                      maxLength={10}
-                      id={inputId}
-                      enterKeyHint={index + 1 < people.length ? "next" : "done"}
-                      autoComplete="off"
-                      disabled={busy}
-                      aria-label={"Ставка, ₽/ч · " + name}
-                      aria-invalid={!!issue}
-                      data-changed={changed}
-                      value={text}
-                      placeholder="–"
-                      onChange={(e) => edit(id, e.target.value)}
-                      onFocus={(e) => e.target.select()}
-                      onBlur={() => {
-                        if (!issue && !changed && text !== rateInput(saved)) edit(id, rateInput(saved));
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") edit(id, rateInput(saved));
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          if (issue) return;
-                          const next = people[index + 1];
-                          if (next) document.getElementById("rate-" + next.person.id)?.focus();
-                          else e.currentTarget.blur();
-                        }
-                      }}
-                    />
+                    {periods.map(({ key, from, saved, text, issue, changed }, i) => {
+                      const suffix = periods.length > 1 ? "с " + shortDay(from) : "";
+                      const next = periods[i + 1]?.key ?? people[index + 1]?.person.id;
+                      return (
+                        <Fragment key={key}>
+                          {suffix && <span className="rate-start">{suffix}</span>}
+                          <input
+                            ref={!i && focusId === id ? target : undefined}
+                            type="text"
+                            inputMode="decimal"
+                            maxLength={10}
+                            id={"rate-" + key}
+                            enterKeyHint={next ? "next" : "done"}
+                            autoComplete="off"
+                            disabled={busy}
+                            aria-label={("Ставка, ₽/ч · " + name + " " + suffix).trim()}
+                            aria-invalid={!!issue}
+                            data-changed={changed}
+                            value={text}
+                            placeholder="–"
+                            onChange={(e) => edit(key, e.target.value, saved)}
+                            onFocus={(e) => e.target.select()}
+                            onBlur={() => {
+                              if (!issue && !changed && text !== rateInput(saved))
+                                edit(key, rateInput(saved), saved);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") edit(key, rateInput(saved), saved);
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                if (issue) return;
+                                if (next) document.getElementById("rate-" + next)?.focus();
+                                else e.currentTarget.blur();
+                              }
+                            }}
+                          />
+                        </Fragment>
+                      );
+                    })}
                   </td>
                   <td>{time.actual ? hours(time.actual) : "–"}</td>
                   <td>{time.pending ? hours(time.pending) : "–"}</td>
@@ -203,7 +213,13 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
                         {pay ? (
                           <>
                             <span>
-                              {duration(all)} × {money(pay.rate)}/ч
+                              {periods.map((p) => (
+                                <span className="rate-math" key={p.key}>
+                                  {periods.length > 1 ? rateDates(p) + " · " : ""}
+                                  {duration(p.time.actual + p.time.pending)}
+                                  {p.rate !== undefined && " × " + money(p.rate) + "/ч"}
+                                </span>
+                              ))}
                             </span>
                             <strong>
                               {pay.estimate && "≈ "}
@@ -227,7 +243,7 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
           {(errors.length > 0 || error) && <p role="alert">{errors[0] || error}</p>}
           <div>
             <span>
-              С {fullDay(month)} {month.slice(0, 4)}
+              С {fullDay(firstChange)} {firstChange.slice(0, 4)}
             </span>
             <button type="button" disabled={busy} onClick={reset}>
               Отменить

@@ -660,13 +660,21 @@ test("Only managers can save several rates. SQLite preserves sessions and expose
     () => db.perform(manager, "change", { change, version }),
     (e) => e.status === 409,
   );
+  const week = "2026-12-28";
+  const update = {
+    version: v.version,
+    change: { type: "rates", week, entries: [{ id: "p0", previous: 22111, amount: 25000 }] },
+  };
+  assert.throws(() => db.perform(b, "change", update), (e) => e.status === 403);
+  db.perform(manager, "change", update);
   db.close();
   db = store(dir);
   const self = db.perform(a, "view", {}),
     other = db.perform(b, "view", {});
   assert.equal(self.people[0].rates[month], 22111);
+  assert.equal(self.people[0].rates[week], 25000);
   assert.equal(other.people[0].rates[month], 35678);
   assert.doesNotMatch(JSON.stringify(self), /35678/);
-  assert.doesNotMatch(JSON.stringify(other), /22111/);
+  assert.doesNotMatch(JSON.stringify(other), /22111|25000/);
   assert.equal(db.perform(manager, "view", {}).people[1].rates[month], 35678);
 });

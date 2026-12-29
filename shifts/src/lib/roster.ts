@@ -9,7 +9,7 @@ import {
   cleanPattern,
   replacements,
 } from "./weekly";
-import type { Change, Data, Person, Shift, View } from "./schedule";
+import type { Change, Data, Person, RatePeriod, Shift, View } from "./schedule";
 import {
   monday,
   startOfMonth,
@@ -100,39 +100,59 @@ export function project(
     people: [{ ...person, email: "", code: "" }],
   };
 }
-function checkRate(month: string, amount: number) {
+// Keep accepting dated monthly rates from existing clients. New edits start on Monday.
+function rateStart(period: RatePeriod, amount: number) {
+  const weekly = "week" in period;
+  const from = weekly ? period.week : period.month;
   check(
-    validDay(month) &&
-      startOfMonth(month) === month &&
+    typeof from === "string" &&
+      validDay(from) &&
+      (weekly ? monday(from) : startOfMonth(from)) === from &&
       Number.isSafeInteger(amount) &&
       amount > 0 &&
       amount <= 999999999,
     "Проверьте ставку за час.",
   );
+  return from;
 }
 
-function changeRates(d: Data, { month, entries }: Extract<Change, { type: "rates" }>) {
-  check(Array.isArray(entries) && entries.length > 0 && entries.length <= 100, "Укажите ставки.");
+function changeRates(d: Data, change: Extract<Change, { type: "rates" }>) {
+  const { entries } = change;
+  check(Array.isArray(entries) && entries.length > 0 && entries.length <= 200, "Укажите ставки.");
   const people = new Map(d.people.filter((p) => !p.archived).map((p) => [p.id, p]));
-  // Check the whole batch first. A background refresh can advance the roster
-  // version while a different administrator is editing the same hourly rate.
+  const seen = new Set<string>();
+  // Validate the entire batch before editing. A week may include a pre-existing
+  // rate change on the first of a month. Only that boundary is separately editable.
   const updates = entries.map((entry) => {
     const person = people.get(entry?.id);
     check(person, "Проверьте список сотрудников.");
-    people.delete(person.id);
-    checkRate(month, entry.amount);
+    const start = rateStart(change, entry.amount);
+    const from = entry.from ?? start;
     check(
-      (hourlyRate(person, month) ?? null) === entry.previous,
+      from === start ||
+        ("week" in change &&
+          typeof from === "string" &&
+          from > start &&
+          from < add(start, 7) &&
+          from === startOfMonth(from) &&
+          Object.hasOwn(person.rates ?? {}, from)),
+      "Проверьте дату ставки.",
+    );
+    const key = person.id + "/" + from;
+    check(!seen.has(key), "Ставка указана дважды.");
+    seen.add(key);
+    check(
+      (hourlyRate(person, from) ?? null) === entry.previous,
       "Ставка уже изменилась. Проверьте сумму у сотрудника " + person.name + ".",
     );
-    return { person, amount: entry.amount };
+    return { person, from, amount: entry.amount };
   });
-  for (const { person, amount } of updates) {
+  for (const { person, from, amount } of updates) {
     person.rates ??= {};
-    person.rates[month] = amount;
+    person.rates[from] = amount;
   }
 }
-function staffChange(d: Data, form: Person, rate?: { month: string; amount: number }) {
+function staffChange(d: Data, form: Person, rate?: RatePeriod & { amount: number }) {
   check(
     typeof form.name === "string" && typeof form.job === "string" && typeof form.email === "string",
     "Проверьте поля профиля.",
@@ -161,10 +181,10 @@ function staffChange(d: Data, form: Person, rate?: { month: string; amount: numb
   const existing = d.people.find((p) => p.id === form.id)?.rates;
   if (existing) person.rates = { ...existing };
   if (rate !== undefined) {
-    check(rate, "Проверьте ставку за час.");
-    checkRate(rate.month, rate.amount);
+    check(rate && typeof rate === "object", "Проверьте ставку за час.");
+    const from = rateStart(rate, rate.amount);
     person.rates ??= {};
-    person.rates[rate.month] = rate.amount;
+    person.rates[from] = rate.amount;
   }
   if (!form.id) {
     check(d.people.length < 100, "До 100 сотрудников в команде.");

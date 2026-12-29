@@ -414,7 +414,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
               {...{ view, save, busy, error }}
             />
           ) : pop.type === "person" ? (
-            <Profile p={pop.p} month={startOfMonth(focus)} {...{ save, busy, error }} />
+            <Profile p={pop.p} focus={focus} {...{ save, busy, error }} />
           ) : (
             <>
               <p className="modal-period">{range(w)} · Все точки</p>
