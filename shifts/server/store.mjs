@@ -1,3 +1,4 @@
+import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import {
   createHash,
@@ -65,6 +66,9 @@ function indexKey(dir) {
   if (key.length !== 32) throw new Error("Повреждён файл login-index.key.");
   return key;
 }
+// Only the fingerprint of a single, private release is shipped with the code.
+// It commits to both the random one-use secret and the exact compressed book.
+const recipeRelease = "44bd23c110e2676a2be9fa68ef7aab033c90141b59238e1f6186dccd08c0d50c";
 export const fileName = "smalltalk.sqlite";
 
 export function store(
@@ -86,6 +90,9 @@ export function store(
     CREATE TABLE IF NOT EXISTS roster(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL, content TEXT NOT NULL,source TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS accounts(uid TEXT PRIMARY KEY, salt TEXT NOT NULL, verifier BLOB NOT NULL);
     BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS recipe_book (
+      id INTEGER PRIMARY KEY CHECK(id=1), content TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS login_index (
       uid TEXT PRIMARY KEY REFERENCES accounts(uid) ON DELETE CASCADE,
       key_id TEXT NOT NULL, salt TEXT NOT NULL, tag TEXT NOT NULL, UNIQUE(key_id,tag)
@@ -300,6 +307,23 @@ export function store(
     requireValue(row, 401, "Войдите снова.");
     return row.uid;
   }
+  function recipeCount() {
+    return first("SELECT json_array_length(content, '$.cards') AS n FROM recipe_book WHERE id=1")?.n ?? 0;
+  }
+  function installRecipes({ secret, payload }) {
+    // No general import or overwrite. Authenticate the release before decompressing.
+    requireValue(
+      typeof secret === "string" && /^[A-Za-z0-9_-]{43}$/.test(secret) &&
+        typeof payload === "string" && digest(secret + "." + payload) === recipeRelease,
+      403, "Выпуск не подтверждён.",
+    );
+    const content = gunzipSync(Buffer.from(payload, "base64"), {
+      maxOutputLength: 128 * 1024,
+    }).toString("utf8");
+    requireValue(JSON.parse(content).cards.length === 56, 400, "Неполный каталог.");
+    run("INSERT OR IGNORE INTO recipe_book(id,content) VALUES (1,?)", content);
+    return { count: recipeCount() };
+  }
   function perform(auth, path, body) {
     const op = () => {
       if (path === "logout") {
@@ -326,6 +350,11 @@ export function store(
       if (path === "view") return view(row, uid);
       const d = JSON.parse(row.content);
       requireValue(manager || countByOwner(d, uid), 403, invalid);
+      if (path === "recipes") {
+        const book = first("SELECT content FROM recipe_book WHERE id=1");
+        requireValue(book, 503, "Техкарты загружаются. Попробуйте ещё раз через минуту.");
+        return JSON.parse(book.content);
+      }
       if (path === "options") {
         requireValue(!manager, 403, "Доступно только сотрудникам.");
         requireValue(body.version === row.version, 409, conflict);
@@ -396,7 +425,7 @@ export function store(
       );
       return view({ content, version: row.version + 1 }, uid);
     };
-    return path === "view" || path === "options" ? op() : tx(op);
+    return ["view", "options", "recipes"].includes(path) ? op() : tx(op);
   }
   function backup({ daily = false } = {}) {
     mkdirSync(backupDir, { recursive: true, mode: 0o700 });
@@ -436,6 +465,9 @@ export function store(
       );
       const saved = copy.prepare("SELECT * FROM roster WHERE id=1").get();
       const accounts = copy.prepare("SELECT * FROM accounts").all();
+      const book = copy.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recipe_book'").get()
+        ? copy.prepare("SELECT content FROM recipe_book WHERE id=1").get()
+        : null;
       const data = JSON.parse(saved.content);
       requireValue(
         Array.isArray(data.live) &&
@@ -446,6 +478,7 @@ export function store(
         "Неверный формат копии.",
       );
       tx(() => {
+        if (book) run("INSERT OR IGNORE INTO recipe_book(id,content) VALUES(1,?)", book.content);
         run("DELETE FROM accounts");
         run("DELETE FROM roster");
         run(
@@ -468,6 +501,8 @@ export function store(
     enroll,
     login,
     perform,
+    recipeCount,
+    installRecipes,
     backup,
     migrate,
     reset: (uid, pin) => tx(() => setPin(uid, pin)),

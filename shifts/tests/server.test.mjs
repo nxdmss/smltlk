@@ -164,6 +164,9 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
   }
   assert.equal((await http("/health")).body.ok, true);
   assert.equal((await http("/health")).body.login, "pin");
+  assert.equal((await http("/health")).body.recipes, 0);
+  assert.equal((await http("/api/recipes", {})).status, 401);
+  assert.equal((await http("/api/recipe-release", {secret:"x".repeat(43),payload:"bad"})).status, 403);
   const home = await http("/");
   assert.match(home.body, /name="robots" content="noindex,nofollow"/);
   assert.equal(home.headers["x-robots-tag"], "noindex, nofollow");
@@ -195,6 +198,7 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
     /^st-shifts-local=.+; Path=\/api; HttpOnly; SameSite=Lax; Max-Age=34560000$/,
   );
   const owner = { cookie: cookie(main) };
+  assert.equal((await http("/api/recipes", {}, owner)).status, 503);
   assert.equal((await http("/api/resume", {}, owner)).body.admin, true);
   assert.equal((await http("/api/resume", {})).body, null);
   assert.equal((await http("/api/view", {}, {})).status, 401);
@@ -212,6 +216,7 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
   assert.equal(other.body.view.profile, "p0");
   assert.equal(other.body.view.people[0].name, "Бариста1");
   assert.equal(other.body.view.admin, false);
+  assert.equal((await http("/api/recipes", {}, { ...mobile, cookie: cookie(other) })).status, 503);
   assert.equal(
     (await http("/api/login", { pin: localCode }, mobile)).body.view.admin,
     true,

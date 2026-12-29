@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, Delete, LogOut, CalendarDays, UsersRound } from "lucide-react";
+import { Workspace } from "./workspace";
+import { Bell, Delete, LogOut } from "lucide-react";
 import { prettyDay, type View, type Change } from "@/lib/schedule";
 import { Brand, Modal, Portrait } from "./ui";
 import { Personal } from "./personal";
@@ -229,6 +230,7 @@ export default function App() {
   }, [starting, offline, restore]);
   async function exitAccount() {
     if (!rates.canLeave()) return;
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     lock();
     const id = seq.current;
     working.current = true;
@@ -388,22 +390,20 @@ export default function App() {
   }
   return (
     <>
-      <header className="site-header">
-        <div className="frame head">
-          <button
-            className="home"
-            aria-label="Сегодня"
-            onClick={() => {
-              if (!rates.canLeave()) return;
-              setTeam(false);
-              setFocus(view.now.slice(0, 10));
-              window.scrollTo(0, 0);
-            }}
-          >
-            <Brand />
-          </button>
-          {!view.admin && <h1 className="staff-heading">Мой график</h1>}
-          <div className="account">
+      <Workspace
+        key={view.admin ? "manager" : view.profile}
+        account={view.admin ? "manager" : view.profile}
+        admin={view.admin}
+        team={team}
+        busy={busy}
+        select={(toTeam, today) => {
+          if (team !== toTeam && !rates.canLeave()) return false;
+          setTeam(toTeam);
+          if (today) setFocus(view.now.slice(0, 10));
+          return true;
+        }}
+        controls={
+          <>
             <button
               className="icon bell"
               aria-label="Уведомления"
@@ -412,29 +412,14 @@ export default function App() {
               <Bell />
               {unread && <i />}
             </button>
-            {view.admin ? (
-              <button
-                className="team-link"
-                disabled={busy}
-                onClick={() => {
-                  if (!rates.canLeave()) return;
-                  setTeam(!team);
-                  window.scrollTo(0, 0);
-                }}
-              >
-                {team ? <CalendarDays /> : <UsersRound />}
-                {team ? "График" : "Команда"}
-              </button>
-            ) : (
-              self && (
-                <div className="user">
-                  <Portrait p={self} />
-                  <span className="who">
-                    <b>{self.name}</b>
-                    <small>{self.job}</small>
-                  </span>
-                </div>
-              )
+            {!view.admin && self && (
+              <div className="user">
+                <Portrait p={self} />
+                <span className="who">
+                  <b title={self.name}>{self.name}</b>
+                  <small>{self.job}</small>
+                </span>
+              </div>
             )}
             <div className="divider" />
             <button
@@ -445,10 +430,9 @@ export default function App() {
               <LogOut />
               <span>Выйти</span>
             </button>
-          </div>
-        </div>
-      </header>
-      <main className="frame workspace">
+          </>
+        }
+      >
         {offline && (
           <div className="offline" role="status">
             Нет связи. Показаны данные последней загрузки.
@@ -459,7 +443,7 @@ export default function App() {
         ) : (
           <Personal {...{ view, focus, setFocus, mutate, busy }} />
         )}
-      </main>
+      </Workspace>
       {notices && (
         <Modal title="Уведомления" onClose={() => setNotices(false)}>
           {offers.map((exchange) => (

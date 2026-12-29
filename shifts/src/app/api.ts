@@ -1,5 +1,6 @@
+import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice } from "@/lib/schedule";
-if (typeof location !== "undefined" && location.hash)
+if (typeof location !== "undefined" && location.hash && location.hash !== "#techcards")
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object): Promise<T> {
   const response = await fetch("/api/" + action, {
@@ -101,3 +102,5 @@ export const swapChoices = (give: string, version: number) =>
   post<SwapChoice[]>("options", { give, version });
 export const transferChoices = (give: string, version: number) =>
   post<string[]>("options", { give, version, mode: "transfer" });
+
+export const getRecipes = () => post<RecipeBook>("recipes", {});
