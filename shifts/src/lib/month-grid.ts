@@ -15,7 +15,7 @@ import {
   type View,
 } from "./schedule";
 import { duties, publicDuty, type Duty } from "./full-shifts";
-import { assignments, hoursFor, periodTiles } from "./weekly";
+import { hoursFor, periodSlots } from "./weekly";
 
 export const datesInMonth = (day: string) => days(startOfMonth(day), num(add(stepMonth(day, 1), -1)));
 export const weeksInMonth = (day: string) => [...new Set(datesInMonth(day).map(monday))];
@@ -93,10 +93,7 @@ export function monthGrid(view: View, focus: string, branch = -1) {
       const half = (period: number) => {
         const items = current.filter((s) => !s.full && Number(!isMorning(s, pair)) === period);
         if (view.admin) {
-          const { vacancy } = periodTiles(assignments(siteRows, shop, day, period, pair));
-          for (const mark of ["Э", "К"]) {
-            if (vacancy !== "" && vacancy !== mark) continue;
-            const duty = { id: "", day, shop, ...pair[period], who: "", mark, note: "" };
+          for (const duty of periodSlots(siteRows, shop, day, period, pair).empty) {
             items.push({ ...publicDuty(duty, "", false), duty, vacant: true });
           }
         }

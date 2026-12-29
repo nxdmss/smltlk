@@ -16,7 +16,7 @@ import {
   hoursLabel,
   different,
 } from "@/lib/schedule";
-import { assignments, hoursFor, periodTiles } from "@/lib/weekly";
+import { hoursFor, periodSlots } from "@/lib/weekly";
 import { duties, attendanceLabel, roleChange, roleLabel, partsOf, type Duty } from "@/lib/full-shifts";
 
 type Props = {
@@ -82,10 +82,10 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
   }
 
   function period(day: string, k: number) {
-    const { items, vacancy } = periodTiles(assignments(shifts, shop, day, k, pair), fullIds);
+    const { items, empty: slots } = periodSlots(shifts, shop, day, k, pair, fullIds);
     function empty(mark: "Э" | "К") {
-      if (vacancy !== "" && vacancy !== mark) return null;
-      const slot = { id: "", day, shop, ...pair[k], who: "", mark, note: "" };
+      const slot = slots.find((s) => s.mark === mark);
+      if (!slot) return null;
       return (
         <button
           key={mark}

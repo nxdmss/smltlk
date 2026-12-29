@@ -81,7 +81,7 @@ main.frame.library {
 .library [data-group="classic"] {--band:var(--red)}
 .library :is([data-group="cold"],[data-group="shake"]) {--band:var(--aqua);--caption:#0a2b31}
 .library [data-group="sweet"] {--band:#ffcfb9}
-.library [data-group="tea"] {--band:#be2038;--caption:white}
+.library [data-group="tea"] {--band:var(--tea);--caption:white}
 .library [data-group="prep"] {--band:var(--ink);--caption:white}
 .sheet-toolbar {
   position:sticky;top:0;z-index:4;

@@ -42,6 +42,8 @@ import { Assignee, WeekTime, WeekJump } from "./week-tools";
 import { MonthBar } from "./board";
 import { MonthSheet, ViewSwitch, useTableView } from "./month-sheet";
 import { editedDates } from "@/lib/month-grid";
+import { publicationVacancies } from "@/lib/publication";
+import { PublishReminder } from "./publish-reminder";
 import { WeekGrid } from "./week-grid";
 import type { Mutate } from "./page";
 
@@ -164,14 +166,10 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                         ? "Повторить прошлую неделю?"
                         : "Отменить правки?";
   function callAction() {
-    if (!pop || (pop.type !== "copy" && pop.type !== "publish" && pop.type !== "discard")) return;
+    if (!pop || (pop.type !== "copy" && pop.type !== "discard")) return;
     void save(
       { type: pop.type, week: w },
-      pop.type === "copy"
-        ? "Прошлая неделя скопирована в черновик"
-        : pop.type === "publish"
-          ? "График опубликован"
-          : "Правки отменены",
+      pop.type === "copy" ? "Прошлая неделя скопирована в черновик" : "Правки отменены",
     );
   }
   const label = (s: Shift) =>
@@ -185,6 +183,29 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
       .filter(Boolean)
       .join(" · ");
   const draftCount = stats.total || timings.length;
+  const monthly = pop?.type === "publishMonth";
+  const vacancies = monthly || pop?.type === "publish" ? publicationVacancies(view, focus, monthly) : [];
+  const reminder = vacancies.length ? <PublishReminder {...{ vacancies, choose, busy }} /> : null;
+  function release() {
+    void save(
+      monthly ? { type: "publishMonth", month: startOfMonth(focus) } : { type: "publish", week: w },
+      "График опубликован",
+    );
+  }
+  const confirmRelease = reminder ? (
+    <div className="release-actions">
+      <button type="button" className="secondary" disabled={busy} onClick={() => open(null)}>
+        Назад
+      </button>
+      <button type="button" className="primary" disabled={busy} onClick={release}>
+        Опубликовать как есть
+      </button>
+    </div>
+  ) : (
+    <button type="button" className="primary full" disabled={busy} onClick={release}>
+      Опубликовать
+    </button>
+  );
   const publish = draft && (
     <button className="primary release-btn" disabled={busy} onClick={() => open({ type: "publish" })}>
       Опубликовать
@@ -320,17 +341,9 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
           {pop.type === "publishMonth" ? (
             <>
               <p className="modal-period">{monthTitle(focus)} · Все точки</p>
+              {reminder}
               <Message error={error} />
-              <button
-                type="button"
-                className="primary full"
-                disabled={busy}
-                onClick={() =>
-                  void save({ type: "publishMonth", month: startOfMonth(focus) }, "График опубликован")
-                }
-              >
-                Опубликовать
-              </button>
+              {confirmRelease}
             </>
           ) : pop.type === "full" ? (
             <div className="menu-list split-duty">
@@ -404,6 +417,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
               <p className="modal-period">{range(w)} · Все точки</p>
               {pop.type === "publish" ? (
                 <>
+                  {reminder}
                   {timings.length > 0 && (
                     <p className="pattern-summary">
                       Новое время смен · {timings.map(locationName).join(", ")}
@@ -427,11 +441,13 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                       </div>
                     </details>
                   )}
-                  <p className="note">
-                    {rows.length
-                      ? "Сотрудники увидят обновлённый график за эту неделю."
-                      : "На этой неделе у всех сотрудников будут выходные."}
-                  </p>
+                  {(!reminder || !rows.length) && (
+                    <p className="note">
+                      {rows.length
+                        ? "Сотрудники увидят обновлённый график за эту неделю."
+                        : "На этой неделе у всех сотрудников будут выходные."}
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className="note">
@@ -443,17 +459,15 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                 </p>
               )}
               <Message error={error} />
-              <button
-                className={(pop.type === "discard" ? "danger" : "primary") + " full"}
-                onClick={callAction}
-                disabled={busy}
-              >
-                {pop.type === "copy"
-                  ? "Скопировать в черновик"
-                  : pop.type === "publish"
-                    ? "Опубликовать"
-                    : "Отменить правки"}
-              </button>
+              {pop.type === "publish" ? confirmRelease : (
+                <button
+                  className={(pop.type === "discard" ? "danger" : "primary") + " full"}
+                  onClick={callAction}
+                  disabled={busy}
+                >
+                  {pop.type === "copy" ? "Скопировать в черновик" : "Отменить правки"}
+                </button>
+              )}
             </>
           )}
         </Modal>

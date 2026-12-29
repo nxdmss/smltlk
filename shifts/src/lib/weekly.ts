@@ -94,6 +94,16 @@ export function periodTiles([espresso, cashier]: Shift[][], fullIds?: ReadonlySe
     espresso.length + cashier.length >= 2 ? null : espresso.length ? "К" : cashier.length ? "Э" : "";
   return { items, vacancy };
 }
+// The board, monthly table and publication check must expose the same empty cells.
+export function periodSlots(
+  rows: Shift[], shop: number, day: string, period: number, pair: Hours[], fullIds?: ReadonlySet<string>,
+) {
+  const { items, vacancy } = periodTiles(assignments(rows, shop, day, period, pair), fullIds);
+  const empty = ["Э", "К"]
+    .filter((mark) => vacancy === "" || vacancy === mark)
+    .map((mark) => ({ id: "", day, shop, ...pair[period], who: "", mark, note: "" }));
+  return { items, empty };
+}
 export function openDates(shifts: Shift[], week: string, s: Shift, pair?: Hours[]) {
   const k = Number(!isMorning(s, pair));
   return days(week).filter((day) => {
