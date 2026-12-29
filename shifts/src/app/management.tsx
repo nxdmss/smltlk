@@ -212,7 +212,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team, rates }:
           onPerson={(p) => open({ type: "person", p })}
           onShift={choose}
           addPerson={() =>
-            open({ type: "person", p: { id: "", name: "", job: "Бариста", code: "", email: "" } })
+            open({ type: "person", p: { id: "", name: "", job: "Без статуса", code: "", email: "" } })
           }
         />
       ) : (

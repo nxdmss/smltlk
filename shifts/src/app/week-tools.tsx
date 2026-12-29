@@ -29,7 +29,7 @@ import {
 } from "@/lib/weekly";
 import { partsOf } from "@/lib/full-shifts";
 import { monthWeeks } from "./board";
-import { Arrows, Message } from "./ui";
+import { Arrows, Message, StaffName } from "./ui";
 import { type Save, Select, TimeFields } from "./shift-forms";
 
 type Common = { view: View; busy: boolean; error: string; save: Save; week: string };
@@ -50,7 +50,7 @@ export function Assignee({ s, week, view, busy, save, error }: Common & { s: Shi
             {shortDay(s.day)}, {s.start}–{s.end}
           </span>
         </div>
-        {free.length === 0 && <p className="muted">На это время все заняты.</p>}
+        {free.length === 0 && <p className="muted">Нет свободных сотрудников с нужным допуском.</p>}
         {[true, false].map((clear) => {
           const list = free.filter((option) => option.clear === clear);
           return list.length ? (
@@ -70,7 +70,7 @@ export function Assignee({ s, week, view, busy, save, error }: Common & { s: Shi
                       )
                     }
                   >
-                    {p.name}
+                    <StaffName name={p.name} status={p.job} />
                   </button>
                 ))}
               </div>
@@ -107,11 +107,11 @@ export function Assignee({ s, week, view, busy, save, error }: Common & { s: Shi
                 )
               }
             >
-              {p.name}
+              <StaffName name={p.name} status={p.job} />
             </button>
           );
         })}
-        {!options.length && <p className="muted">Нет сотрудников</p>}
+        {!options.length && <p className="muted">Нет сотрудников с допуском. Назначьте статус в разделе «Команда».</p>}
       </div>
     </>
   );

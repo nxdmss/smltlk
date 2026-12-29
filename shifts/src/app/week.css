@@ -197,8 +197,8 @@
 .week-spot {
   width: 100%;
   min-width: 0;
-  min-height: var(--row-height);
-  padding: 5px var(--tile-pad);
+  min-height: max(39px, var(--row-height));
+  padding: 4px var(--tile-pad);
   border-radius: 4px;
   font-size: 0.96rem;
   font-weight: 570;
@@ -217,7 +217,7 @@
 .period-slots.am .week-spot.changed {
   border-inline-start-color: var(--ink);
 }
-.spot-name {
+.week-spot .staff-name {
   overflow-wrap: anywhere;
   min-width: 0;
   margin-right: auto;

@@ -15,6 +15,7 @@ base.data.people = Array.from({ length: 4 }, (_, i) => ({
   id: "p" + i,
   name: "Бариста" + (i + 1),
   job: "Бариста",
+  skill: "barista",
   code: "",
   email: "",
 }));
@@ -683,4 +684,61 @@ test("Only managers can save several rates. SQLite preserves sessions and expose
   assert.doesNotMatch(JSON.stringify(self), /35678/);
   assert.doesNotMatch(JSON.stringify(other), /22111|25000/);
   assert.equal(db.perform(manager, "view", {}).people[1].rates[month], 35678);
+});
+
+test("Only admins grant station access. Editing a legacy profile preserves PINs, rates and published identities after restart", (t) => {
+  const dir = root();
+  let db = store(dir);
+  t.after(() => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const seed = structuredClone(base);
+  const old = seed.data.people[1];
+  delete old.skill;
+  old.name = "Тест стажёр";
+  seed.data.published = [nextWeek];
+  seed.data.live = seed.data.live.map((s, i) => ({
+    ...s, day: nextWeek, who: "p" + i, mark: i ? "К" : "Э",
+  }));
+  db.init(seed, localCode, staffCode);
+  db.enroll(old.name, "476");
+  const auth = (pin) => ({ ...db.login({ pin }, PUBLIC), origin: PUBLIC });
+  const manager = auth(localCode), sender = auth(staffCode), employee = auth("476");
+  const get = (user) => db.perform(user, "view", {});
+  const change = (user, change) => db.perform(user, "change", { change, version: db.read().version });
+  const opts = () => db.perform(sender, "options", { give: "test0", version: db.read().version });
+  const p = get(manager).people[1];
+  assert.equal(p.job, "Без статуса");
+  assert.equal(p.name, "Тест");
+  assert.equal(p.priorName, old.name);
+  assert.equal(p.hasPin, true);
+  assert.deepEqual(opts(), []);
+  assert.throws(() => change(employee, { type: "person", person: { ...p, skill: "barista" } }),
+    (e) => e.status === 403);
+  const rate = { month: nextWeek.slice(0, 7) + "-01", amount: 23550 };
+  const person = { ...p, name: "Альфа", skill: "cashier" };
+  change(manager, { type: "person", person, rate });
+  assert.equal(get(employee).people[0].job, "Кассир");
+  assert.equal(get(employee).people[0].rates[rate.month], rate.amount);
+  assert.deepEqual(get(manager).live, seed.data.live);
+  assert.deepEqual(opts(), []);
+  const swap = { type: "offer", give: "test0", take: "test1" };
+  assert.throws(() => change(sender, swap), /допуски/);
+  change(manager, { type: "person", person: { ...person, skill: "barista" } });
+  assert.equal(opts()[0].status, "Бариста");
+  const id = change(sender, swap).exchanges[0].id;
+  change(manager, { type: "person", person });
+  assert.throws(() => change(employee, { type: "answer", id, action: "accept" }));
+  assert.deepEqual(get(manager).live, seed.data.live);
+  db.close();
+  db = store(dir);
+  const saved = get(employee).people[0];
+  assert.equal(saved.skill, "cashier");
+  assert.equal(saved.name, "Альфа");
+  assert.equal(saved.rates[rate.month], rate.amount);
+  assert.equal(auth("476").view.profile, old.id);
+  assert.equal(get(sender).board[1].status, "Кассир");
+  assert.doesNotMatch(JSON.stringify(get(sender)), /23550|стажёр|priorName/);
+  assert.deepEqual(get(manager).live, seed.data.live);
 });

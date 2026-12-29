@@ -33,9 +33,9 @@ import {
   duration,
   stationOptions,
   displayName,
-  normalizeSearch,
 } from "./schedule";
 
+import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validSkill } from "./skills";
 import { effectiveRates, hourlyRate } from "./pay";
 import { Invalid, check, notify } from "./events";
 export { Invalid };
@@ -66,10 +66,18 @@ export function project(
   now: string,
 ): View {
   check(!admin || owner, "Нет доступа к управлению.");
+  const labels = staffLabels(data.people);
+  function profileView(p: Person) {
+    const { name, status } = labels.get(p.id)!;
+    return {
+      ...p, name, job: status, email: "", code: "",
+      ...(admin && name !== p.name ? { priorName: p.name } : {}),
+    };
+  }
   if (admin) {
     return {
       ...data,
-      people: data.people.map((p) => (p.id === "p0" ? { ...p, code: "" } : p)),
+      people: data.people.map(profileView),
       swaps: undefined,
       notices: data.notices.filter((n) => n.who === "manager"),
       board: [],
@@ -81,11 +89,11 @@ export function project(
   }
   const person = data.people.find((p) => p.id === profile);
   check(person, "Профиль не найден.");
-  const names = new Map(data.people.map((p) => [p.id, p.name]));
   const visible = data.live.filter((s) => data.published.includes(monday(s.day)));
-  const board = duties(visible, { patterns: data.patterns }).map((s) =>
-    publicDuty(s, displayName(names.get(s.who) || "Сотрудник"), s.who === profile),
-  );
+  const board = duties(visible, { patterns: data.patterns }).map((s) => {
+    const label = labels.get(s.who);
+    return publicDuty(s, label?.name || "Сотрудник", s.who === profile, label?.status);
+  });
   return {
     live: visible.filter((s) => s.who === profile),
     patterns: data.patterns,
@@ -98,7 +106,7 @@ export function project(
     published: data.published,
     drafts: {},
     notices: data.notices.filter((n) => n.who === profile).map((n) => ({ ...n, text: noticeText(n.text) })),
-    people: [{ ...person, email: "", code: "" }],
+    people: [profileView(person)],
   };
 }
 function checkRate(month: string, amount: number) {
@@ -148,32 +156,29 @@ function changeRates(d: Data, { month, entries }: Extract<Change, { type: "rates
 
 function staffChange(d: Data, form: Person, rate?: { month: string; amount: number }) {
   check(
-    typeof form.name === "string" && typeof form.job === "string" && typeof form.email === "string",
+    typeof form.name === "string" && typeof form.email === "string",
     "Проверьте поля профиля.",
   );
-  const name = form.name.replace(/\s+/g, " ").trim(),
-    job = form.job.trim(),
-    email = form.email.trim().toLowerCase();
-  check(
-    name.length >= 2 && name.length <= 52 && job.length > 0 && job.length <= 36,
-    "Проверьте имя и должность.",
-  );
+  const previous = d.people.find((p) => p.id === form.id);
+  const name = displayName(form.name),
+    email = form.email.trim().toLowerCase() || previous?.email || "",
+    skill = form.skill === undefined ? previous?.skill : form.skill;
+  check(skill === undefined || validSkill(skill), "Выберите статус сотрудника.");
+  check(name.length >= 2 && name.length <= 52 && !/\s/.test(name), "Укажите только имя.");
   check(
     !email || (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && email.length <= 180),
     "Проверьте почту сотрудника.",
   );
-  check(
-    normalizeSearch(displayName(name)) === normalizeSearch(name),
-    "Укажите только имя. Для тёзки добавьте «стажёр».",
-  );
-  check(
-    !d.people.some((p) => p.id !== form.id && normalizeSearch(p.name) === normalizeSearch(name)),
-    "Это имя уже есть в команде. Добавьте уточнение, например «стажёр».",
-  );
   check(!email || !d.people.some((p) => p.email === email && p.id !== form.id), "Эта почта уже занята.");
-  const person: Person = { id: form.id || uid(), name: displayName(name), job, code: "", email };
-  const existing = d.people.find((p) => p.id === form.id)?.rates;
-  if (existing) person.rates = { ...existing };
+  const person: Person = {
+    id: form.id || uid(),
+    name,
+    code: "",
+    email,
+    skill,
+    job: skill ? skillNames[skill] : "Без статуса",
+  };
+  if (previous?.rates) person.rates = { ...previous.rates };
   if (rate !== undefined) {
     check(rate && typeof rate === "object", "Проверьте ставку за час.");
     checkRate(rate.month, rate.amount);
@@ -197,10 +202,26 @@ function discard(d: Data, w: string) {
   delete d.drafts[w];
   if (d.draftPatterns) delete d.draftPatterns[w];
 }
+// Do not invalidate published assignments on rollout or after a demotion.
+// Re-check new placements in old drafts as well as direct editor requests.
+function checkAssignments(d: Data, rows: Shift[], before: Shift[], now: string) {
+  const people = new Map(d.people.map((p) => [p.id, p]));
+  const live = new Map(before.map((s) => [s.id, s]));
+  for (const s of rows) {
+    const prev = live.get(s.id);
+    if ((prev && sameAssignment(prev, s)) || endStamp(s) <= now) continue;
+    const person = people.get(s.who);
+    if (!canStaff(person, s.mark)) {
+      const label = staffLabels(d.people).get(s.who);
+      throw new Invalid([label?.name, label?.status, fullDay(s.day), assignmentError(person)].join(" · "));
+    }
+  }
+}
 function publish(d: Data, w: string, now: string) {
   const before = within(d.live, w),
     after = d.drafts[w] ?? [];
   check(d.drafts[w] || !d.published.includes(w), "Нет изменений для публикации.");
+  checkAssignments(d, after, before, now);
   for (const s of before) {
     const changed = after.find((b) => b.id === s.id && b.who === s.who);
     if (!changed) notify(d, s.who, "Смена отменена", details(s), now);
@@ -387,7 +408,7 @@ function changeSchedule(
     }
     check(
       replacements(d, slots, w).some(({ p }) => p.id === c.who),
-      "Сотрудник уже занят или недоступен.",
+      "Сотрудник занят или нет допуска к этой позиции.",
     );
     rows = rows.map((s) => (c.ids.includes(s.id) ? { ...s, who: c.who, note: "" } : s));
   } else if (c.type === "pattern") {
@@ -417,6 +438,7 @@ function changeSchedule(
       delete copy.absent;
       return copy;
     });
+    checkAssignments(d, rows, [], now);
     const source = add(w, -7);
     const pattern: NonNullable<Data["patterns"]>[string] = {};
     for (let i = 0; i < shops.length; i++) {
@@ -458,13 +480,16 @@ function changeSchedule(
         Array.isArray(c.dates) && c.dates.length >= 1 && c.dates.length <= (id ? 1 : 7),
         "Выберите дни смены.",
       );
+      const additions: Shift[] = [];
       for (const day of c.dates) {
         check(validDay(day) && monday(day) === w, "День вне выбранной недели.");
         const s: Shift = { id: id || uid(), who, shop, start, end, mark, note: note.trim(), day };
         const other = rows.find((b) => overlap(s, b) || (b.actual && overlap(s, { ...b, ...b.actual })));
         if (other) throw new Invalid(conflictMessage(other));
         rows.push(s);
+        additions.push(s);
       }
+      checkAssignments(d, additions, within(d.live, w), now);
     }
   } else throw new Invalid("Неизвестное действие.");
   d.drafts[w] = rows.sort(byDate);

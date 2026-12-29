@@ -25,7 +25,7 @@ import {
 import { MonthSheet } from "./month-sheet";
 import { datesInMonth } from "@/lib/month-grid";
 import { roleLabel } from "@/lib/full-shifts";
-import { Arrows, Modal, Row } from "./ui";
+import { Arrows, Modal, Row, StaffName } from "./ui";
 
 export type DateProps = { focus: string; setFocus: (d: string) => void };
 type BoardProps = DateProps & { view: View; filter: string; table?: boolean };
@@ -109,6 +109,7 @@ export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
       fullDay(p.day),
       period === "full" ? "Полная смена" : period === "am" ? "Утро" : "Вечер",
       p.name,
+      p.status,
       hoursLabel(p),
       roleLabel(p, true),
     ]
@@ -118,11 +119,11 @@ export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
       <button
         type="button"
         className={"assignment " + (period === "full" ? "full-day" : period) + (p.mine ? " mine" : "")}
-        key={p.name + p.start}
+        key={[p.name, p.status, p.start].join("/")}
         aria-label={label}
         onClick={() => setDetail(p)}
       >
-        <b>{p.name}</b>
+        <StaffName name={p.name} status={p.status} />
         {roleLabel(p) && <em>{roleLabel(p)}</em>}
       </button>
     );
@@ -235,6 +236,7 @@ export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
       )}
       {detail && (
         <Modal title={detail.mine ? "Моя смена" : detail.name} onClose={() => setDetail(null)} small>
+          {detail.status && <Row label="Статус">{detail.status}</Row>}
           <Row label="Дата">{fullDay(detail.day)}</Row>
           <Row label="Точка">{locationName(detail.shop)}</Row>
           <Row label="Время">{hoursLabel(detail)}</Row>

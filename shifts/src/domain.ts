@@ -1,4 +1,5 @@
 export { seed, Invalid, applyChange, project } from "./lib/roster";
-export { moscowNow, validDay, monday, hourError, shops, stationOptions } from "./lib/schedule";
+export { moscowNow, displayName, validDay, monday, hourError, shops, stationOptions } from "./lib/schedule";
 export { patternError } from "./lib/weekly";
-export { swapOptions, transferOptions } from "./lib/swaps";
+export { validSkill } from "./lib/skills";
+export { swapOptions, transferOptions, transferCandidates } from "./lib/swaps";

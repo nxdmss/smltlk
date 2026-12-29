@@ -10,7 +10,6 @@ import {
   isMorning,
   locationName,
   monday,
-  normalizeSearch,
   num,
   shortDay,
   startOfMonth,
@@ -20,6 +19,7 @@ import { type Duty, attendanceLabel, roleChange, roleLabel } from "@/lib/full-sh
 import { hoursFor } from "@/lib/weekly";
 import { money, employeeMonth } from "@/lib/pay";
 import { teamMonth, visibleTeam, type TeamMember, type TeamSort } from "@/lib/team";
+import { StaffName } from "./ui";
 import { MonthBar, monthDays, type DateProps } from "./board";
 import { Payroll, type RateGuard } from "./payroll";
 import type { Mutate } from "./page";
@@ -77,26 +77,20 @@ function Details({
   member,
   view,
   focus,
-  onPerson,
   onShift,
   onRate,
-}: Pick<Props, "view" | "focus" | "onPerson" | "onShift"> & { member: TeamMember; onRate: () => void }) {
+}: Pick<Props, "view" | "focus" | "onShift"> & { member: TeamMember; onRate: () => void }) {
   const { person, list } = member;
   const { pay } = employeeMonth(person, view, focus, view.now);
   return (
     <div className="team-assignments">
       <div className="team-detail-head">
-        {normalizeSearch(person.job) === "бариста" && <span>{person.job}</span>}
         <div className="team-pay">
           <button type="button" className="edit-rate" onClick={onRate}>
             {!pay ? "Указать ставку" : pay.rate === undefined ? "Ставки" : money(pay.rate) + "/ч"}
           </button>
           {pay && <strong title="Заработано за месяц">{money(pay.earned)}</strong>}
         </div>
-        <button type="button" onClick={() => onPerson(person)}>
-          <Pencil />
-          Профиль
-        </button>
       </div>
       {!list.length && <p className="muted">В этом месяце смен нет</p>}
       <div className="team-shifts">
@@ -122,6 +116,7 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
   // null shows shifts. A person id opens the wage sheet at their rate.
   const [payroll, showPayroll] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [pendingOnly, setPending] = useState(false);
   const [selected, select] = useState("");
   const directory = useRef<HTMLDivElement>(null);
   const activeRow = useRef<HTMLTableRowElement>(null);
@@ -133,7 +128,10 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
     today = view.now.slice(0, 10);
   const dates = useMemo(() => monthDays(month), [month]);
   const members = useMemo(() => teamMonth(view, month, view.now), [view, month]);
-  const people = visibleTeam(members, query, payroll === null ? sort : { key: "name", descending: false });
+  const pending = members.filter(({ person }) => !person.skill);
+  const filtered = pendingOnly && !!pending.length;
+  const people = visibleTeam(filtered ? pending : members, query,
+    payroll === null ? sort : { key: "name", descending: false });
   const changeQuery = (q: string) => {
     setQuery(q);
     select("");
@@ -206,7 +204,7 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
         <div className="search">
           <Search aria-hidden="true" />
           <input
-            aria-label="Поиск по имени или должности"
+            aria-label="Поиск по имени или статусу"
             placeholder="Поиск"
             value={query}
             onChange={(e) => changeQuery(e.target.value)}
@@ -231,8 +229,15 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
           <span>Сотрудник</span>
         </button>
       </div>
+      {pending.length > 0 && (
+        <button className="pending-staff" type="button" aria-pressed={filtered}
+          onClick={() => { setPending(!filtered); changeQuery(""); }}>
+          Без статуса · {pending.length}
+          {filtered && <X aria-hidden="true" />}
+        </button>
+      )}
       {payroll !== null ? (
-        <Payroll key={month} {...{ view, month, people, members, mutate, busy, rates }} focusId={payroll} />
+        <Payroll key={month} {...{ view, month, people, members, mutate, busy, rates, onPerson }} focusId={payroll} />
       ) : (
         <table className="team-list" aria-label="Смены и часы сотрудников за месяц">
           <thead>
@@ -261,7 +266,6 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
             {people.map((member) => {
               const { person: p, count, plan, actual, list } = member;
               const active = selected === p.id;
-              const job = normalizeSearch(p.job);
               return (
                 <Fragment key={p.id}>
                   <tr
@@ -273,13 +277,11 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
                     <th scope="row">
                       <button
                         type="button"
-                        aria-expanded={active}
-                        aria-controls={active ? "team-details" : undefined}
+                        className="profile-link"
+                        aria-label={"Профиль · " + p.name + " · " + p.job}
+                        onClick={(e) => { e.stopPropagation(); onPerson(p); }}
                       >
-                        {p.name}
-                        {job !== "бариста" && !normalizeSearch(p.name).endsWith(" " + job) && (
-                          <small>{p.job}</small>
-                        )}
+                        <StaffName name={p.name} status={p.job} />
                       </button>
                     </th>
                     <td title={countShifts(count)}>{count}</td>
@@ -293,14 +295,17 @@ export function Team({ view, focus, setFocus, onPerson, addPerson, onShift, busy
                       <DayStrip {...{ list, dates, view }} />
                     </td>
                     <td className="team-chevron">
-                      <ChevronRight aria-hidden="true" />
+                      <button type="button" aria-label={"Смены · " + p.name + " · " + p.job}
+                        aria-expanded={active} aria-controls={active ? "team-details" : undefined}>
+                        <ChevronRight aria-hidden="true" />
+                      </button>
                     </td>
                   </tr>
                   {active && (
                     <tr id="team-details">
                       <td colSpan={6}>
                         <Details
-                          {...{ member, view, focus, onPerson, onShift }}
+                          {...{ member, view, focus, onShift }}
                           onRate={() => {
                             select("");
                             showPayroll(p.id);

@@ -30,6 +30,7 @@ import {
   minutes,
   duration,
 } from "@/lib/schedule";
+import { canStaff, assignmentError, sameAssignment, skillNames } from "@/lib/skills";
 import { readRate, hourlyRate, rateInput } from "@/lib/pay";
 import { hoursFor, sameHours } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
@@ -133,7 +134,11 @@ export function Edit({
   const clash = planned(view, w).find(
     (b) => overlap(item, b) || (b.actual && overlap(item, { ...b, ...b.actual })),
   );
-  const warning = hourError(item) || (clash ? conflictMessage(clash) : "");
+  const chosen = view.people.find((p) => p.id === item.who);
+  const allowed = canStaff(chosen, item.mark) || endStamp(item) <= view.now ||
+    view.live.some((prev) => sameAssignment(prev, item));
+  const warning = hourError(item) || (clash ? conflictMessage(clash) : "") ||
+    (!allowed ? assignmentError(chosen) : "");
   const actualError = absent
     ? ""
     : hourError(actual) ||
@@ -240,8 +245,9 @@ export function Edit({
               {view.people
                 .filter((p) => !p.archived || p.id === s.who)
                 .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+                  <option key={p.id} value={p.id}
+                    disabled={p.id !== s.who && endStamp(item) > view.now && !canStaff(p, item.mark)}>
+                    {p.name} · {p.job}
                   </option>
                 ))}
             </Select>
@@ -334,12 +340,14 @@ export function Profile({ p, month, save, busy, error }: FormProps & { p: Person
   const value = readRate(field);
   const invalid = (field !== "" || previous !== undefined) && !value;
   const [person, set] = useState({ ...p });
+  const changed = person.name.trim() !== p.name || person.skill !== p.skill ||
+    !!person.code || value !== (previous ?? null);
   return (
     <form
-      className="edit-form"
+      className="edit-form profile-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (invalid) return;
+        if (invalid || (!person.id && !person.skill) || !changed) return;
         const rate = value && value !== previous ? { month, amount: value } : undefined;
         void save({ type: "person", person, rate }, "Сотрудник сохранён");
       }}
@@ -353,16 +361,24 @@ export function Profile({ p, month, save, busy, error }: FormProps & { p: Person
           value={person.name}
           onChange={(e) => set({ ...person, name: e.target.value })}
         />
+        {p.priorName && <small>Раньше в графике · {p.priorName}</small>}
       </label>
-      <label>
-        Должность
-        <input
-          required
-          maxLength={36}
-          value={person.job}
-          onChange={(e) => set({ ...person, job: e.target.value })}
-        />
-      </label>
+      <div className="field">
+        Статус
+        <div className="skill-switch" role="group" aria-label="Статус">
+          {(["cashier", "barista"] as const).map((skill) => (
+            <button
+              type="button"
+              key={skill}
+              aria-pressed={person.skill === skill}
+              onClick={() => set({ ...person, skill })}
+            >
+              <b>{skillNames[skill]}</b>
+              <span>{skill === "cashier" ? "Только касса" : "Касса и эспрессо"}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <label>
         Ставка, ₽/ч
         <input
@@ -393,7 +409,7 @@ export function Profile({ p, month, save, busy, error }: FormProps & { p: Person
         />
       </label>
       <Message error={invalid ? "Укажите положительную ставку, до двух знаков после запятой." : error} />
-      <button className="primary" disabled={busy || invalid}>
+      <button className="primary" disabled={busy || invalid || !changed || (!person.id && !person.skill)}>
         Сохранить
       </button>
     </form>

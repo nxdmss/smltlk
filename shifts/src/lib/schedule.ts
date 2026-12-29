@@ -1,9 +1,13 @@
 import { coffeeShops } from "./shops";
 
+export type Skill = "cashier" | "barista";
+export type StaffLabel = { name: string; status: string };
 export type Person = {
   id: string;
   name: string;
   job: string;
+  skill?: Skill;
+  priorName?: string; // Admin view only, to identify old names with a trainee suffix.
   archived?: true;
   hasPin?: boolean;
   rates?: Record<string, number>; // Effective date → kopecks per hour.
@@ -44,6 +48,7 @@ export type Data = {
   notices: Notice[];
 };
 export type PublicShift = Hours & {
+  status?: string;
   full?: true;
   switchAt?: { start: string; mark: string };
   day: string;
@@ -280,10 +285,9 @@ export const presetHours = (shop: number) => {
   ];
 };
 
-// A trainee qualifier distinguishes two actual employees, not a surname initial.
+// Older rosters embedded a trainee label in the name. Never infer access from it.
 export function displayName(raw: string) {
-  const [first, qualifier] = raw.trim().split(/\s+/);
-  return /^стаж[её]р$/iu.test(qualifier || "") ? first + " стажёр" : first;
+  return raw.trim().replace(/\s+стаж[её]р$/iu, "");
 }
 export function normalizeSearch(raw: string) {
   return raw.trim().toLocaleLowerCase("ru").replace(/ё/g, "е");

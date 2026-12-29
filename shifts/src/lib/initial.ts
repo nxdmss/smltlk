@@ -4,7 +4,7 @@ import type { Data } from "./schedule";
 export function seed(_now: string): Data {
   return {
     layout: 4,
-    people: [{ id: "p0", name: "Сотрудник", job: "Бариста", code: "", email: "" }],
+    people: [{ id: "p0", name: "Сотрудник", job: "Без статуса", code: "", email: "" }],
     live: [], published: [], drafts: {}, notices: [],
   };
 }

@@ -69,7 +69,7 @@ export function roleLabel(s: Position, detailed = false) {
   if (!s.switchAt) return s.mark ? name(s.mark) : "";
   return (name(s.mark) || "?") + " → " + (name(s.switchAt.mark) || "?");
 }
-export function publicDuty(s: Duty, name: string, mine: boolean): PublicShift {
+export function publicDuty(s: Duty, name: string, mine: boolean, status?: string): PublicShift {
   const change = roleChange(s);
   return {
     day: s.day,
@@ -78,6 +78,7 @@ export function publicDuty(s: Duty, name: string, mine: boolean): PublicShift {
     mark: s.mark || "",
     shop: s.shop,
     name,
+    ...(status ? { status } : {}),
     mine,
     ...(s.full ? { full: true as const } : {}),
     ...(change ? { switchAt: change } : {}),

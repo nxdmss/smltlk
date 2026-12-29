@@ -1,8 +1,9 @@
 "use client";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Pencil } from "lucide-react";
-import { duration, fullDay, shortDay, type View } from "@/lib/schedule";
+import { duration, fullDay, shortDay, type View, type Person } from "@/lib/schedule";
 import { type DraftRate, money, payrollHours, payrollPreview, rateInput, rateDates } from "@/lib/pay";
+import { StaffName } from "./ui";
 import type { TeamMember } from "@/lib/team";
 import type { Mutate } from "./page";
 
@@ -17,13 +18,14 @@ type Props = {
   mutate: Mutate;
   busy: boolean;
   rates: RateGuard;
+  onPerson: (p: Person) => void;
 };
 
 function hours(mins: number) {
   return mins % 60 === 30 ? String(mins / 60).replace(".", ",") + " ч" : duration(mins);
 }
 
-export function Payroll({ view, month, members, people, focusId, mutate, busy, rates }: Props) {
+export function Payroll({ view, month, members, people, focusId, mutate, busy, rates, onPerson }: Props) {
   const [edits, setEdits] = useState(new Map<string, DraftRate>());
   const [error, setError] = useState("");
   const [detail, expand] = useState("");
@@ -119,20 +121,26 @@ export function Payroll({ view, month, members, people, focusId, mutate, busy, r
           </tr>
         </thead>
         <tbody>
-          {people.map(({ person: { id, name } }, index) => {
+          {people.map(({ person }, index) => {
+            const { id, name } = person;
             const { pay, time, periods, planPay } = rows.get(id)!;
             const all = time.actual;
             const open = detail === id;
             const toggle = () => expand(open ? "" : id);
-            const inputId = "rate-" + id;
             return (
               <Fragment key={id}>
                 <tr className="pay-row" data-open={open}>
                   <th scope="row">
-                    <label htmlFor={inputId}>
-                      {name}
+                    <button className="profile-link" type="button"
+                      aria-label={"Профиль · " + name + " · " + person.job}
+                      onClick={() => {
+                        if (dirty && !rates.canLeave()) return;
+                        if (dirty) reset();
+                        onPerson(person);
+                      }}>
+                      <StaffName name={name} status={person.job} />
                       <small>{duration(all)}</small>
-                    </label>
+                    </button>
                   </th>
                   <td>
                     {periods.map(({ key, from, saved, text, issue, changed }, i) => {

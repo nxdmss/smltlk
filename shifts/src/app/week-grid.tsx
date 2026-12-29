@@ -1,4 +1,5 @@
 "use client";
+import { StaffName } from "./ui";
 import { Plus, Pencil } from "lucide-react";
 import {
   type View,
@@ -34,7 +35,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
   const pair = hoursFor(view, week, shop),
     today = view.now.slice(0, 10),
     place = locationName(shop);
-  const names = new Map(view.people.map((p) => [p.id, p.name]));
+  const staff = new Map(view.people.map((p) => [p.id, p]));
   const before = new Map(
     view.live.filter((s) => s.shop === shop && monday(s.day) === week).map((s) => [s.id, s]),
   );
@@ -43,7 +44,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
   const fullIds = new Set(full.flatMap(partsOf).map((s) => s.id));
 
   function tile(s: Duty, period?: number) {
-    const name = names.get(s.who) || "Сотрудник";
+    const { name = "Сотрудник", job: status } = staff.get(s.who) ?? {};
     const job = { mark: s.mark, switchAt: roleChange(s) };
     const correction = attendanceLabel(s);
     const changed =
@@ -57,6 +58,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
       fullDay(s.day),
       period === undefined ? "Полная смена" : periods[period],
       name,
+      status,
       hoursLabel(s),
       roleLabel(job, true) || station(),
       correction,
@@ -72,7 +74,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
         disabled={busy}
         onClick={() => onChoose(s)}
       >
-        <span className="spot-name">{name}</span>
+        <StaffName name={name} status={status} />
         {correction && <Pencil aria-hidden="true" />}
         <span className="role-letter">{roleLabel(job) || "?"}</span>
       </button>

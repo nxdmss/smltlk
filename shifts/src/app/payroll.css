@@ -126,9 +126,9 @@
   font-weight: 560;
   overflow-wrap: anywhere;
 }
-.pay-row label {
+.pay-row .profile-link {
   display: block;
-  cursor: text;
+  cursor: pointer;
   padding: 7px 0;
   line-height: 1.24;
   font-size: inherit;
@@ -436,7 +436,7 @@
     width: 37%;
     padding-right: calc(var(--edge) + 13px);
   }
-  .pay-row label small {
+  .pay-row .profile-link small {
     display: block;
     font-weight: 400;
     font-size: 0.8rem;

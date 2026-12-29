@@ -103,6 +103,7 @@ test("A station change survives, with no private fields on the shared board", ()
       day: a.day,
       shop: 0,
       name: "Бариста01",
+      status: "Бариста",
       mine: false,
       mark: "К",
       start: "07:30",

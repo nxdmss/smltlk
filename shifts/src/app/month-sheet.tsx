@@ -14,6 +14,7 @@ import {
   type View,
 } from "@/lib/schedule";
 import { attendanceLabel, roleLabel, type Duty } from "@/lib/full-shifts";
+import { StaffName } from "./ui";
 import { monthGrid, weekdayClass, type SheetEntry } from "@/lib/month-grid";
 
 export function useTableView(area: "admin" | "staff") {
@@ -91,6 +92,7 @@ export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Prop
       fullDay(entry.day),
       locationName(entry.shop),
       entry.vacant ? "Назначить" : entry.name,
+      entry.status,
       hoursLabel(entry),
       roleLabel(entry, true),
       correction,
@@ -107,7 +109,7 @@ export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Prop
         onClick={() => (entry.duty ? onEdit?.(entry.duty) : onDetail?.(entry))}
         disabled={busy}
       >
-        {entry.vacant ? <Plus /> : <span>{entry.name}</span>}
+        {entry.vacant ? <Plus /> : <StaffName name={entry.name} status={entry.status} />}
         {job && <small>{job}</small>}
       </button>
     );

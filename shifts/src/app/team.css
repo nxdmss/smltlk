@@ -584,3 +584,114 @@
     padding-right: 24px;
   }
 }
+
+/* Names and station permissions share the same two-line layout in every view. */
+.staff-name {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
+}
+.staff-name b {
+  font-weight: 610;
+}
+.staff-status {
+  font-size: 0.73rem;
+  font-weight: 460;
+  letter-spacing: -0.01em;
+  opacity: 0.83;
+}
+.sheet-spot .staff-status {
+  font-size: 10.5px;
+}
+.site-header.shifts-head .user .who small {
+  display: block;
+  line-height: 1.15;
+  font-size: 0.72rem;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-row th .profile-link,
+.pay-row th .profile-link {
+  display: block;
+  text-align: left;
+  min-height: 46px;
+  font-weight: 550;
+}
+.profile-link .staff-name {
+  gap: 3px;
+}
+.profile-link .staff-status {
+  color: var(--mute);
+  opacity: 1;
+  font-size: 0.78rem;
+}
+.team-row .team-chevron button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+}
+.pending-staff {
+  min-height: 34px;
+  margin: 0 0 10px;
+  padding: 5px 11px;
+  background: var(--peach);
+  color: #a22a05;
+  font-size: 0.84rem;
+  font-weight: 590;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pending-staff svg {
+  width: 15px;
+  height: 15px;
+}
+.pending-staff[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+dialog:has(.profile-form),
+.profile-form :is(button, input) {
+  border-radius: 0;
+}
+.profile-form {
+  gap: 15px;
+}
+.skill-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.skill-switch button {
+  display: grid;
+  text-align: left;
+  gap: 4px;
+  padding: 12px;
+  background: var(--soft);
+}
+.skill-switch b {
+  font-size: 1rem;
+  font-weight: 625;
+  letter-spacing: -0.03em;
+}
+.skill-switch span {
+  font-weight: 450;
+  font-size: 0.79rem;
+}
+.skill-switch button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--red);
+}
+@media (hover: hover) {
+  .profile-link:hover .staff-name b {
+    color: var(--deeper);
+  }
+  .skill-switch button[aria-pressed="false"]:hover {
+    background: var(--line);
+  }
+}

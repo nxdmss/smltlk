@@ -13,8 +13,8 @@ import {
   locationName,
   monday,
   started,
-  displayName,
 } from "./schedule";
+import { canStaff, caption, staffLabels } from "./skills";
 import { collision } from "./weekly";
 
 type Pair = [Duty, Duty | null];
@@ -27,7 +27,18 @@ function signature(s: Duty) {
   return JSON.stringify(partsOf(s).map((p) => [p.id, p.who, p.day, p.shop, p.start, p.end, p.mark || ""]));
 }
 function index(data: Data, now: string) {
-  const people = new Map(data.people.filter((p) => !p.archived).map((p) => [p.id, displayName(p.name)]));
+  const staff = new Map(data.people.filter((p) => !p.archived).map((p) => [p.id, p]));
+  const labels = staffLabels(data.people);
+  const counts = new Map<string, number>();
+  for (const { name } of labels.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const people = new Map<string, string>();
+  for (const id of staff.keys()) {
+    const label = labels.get(id)!;
+    people.set(id, counts.get(label.name) === 1 ? label.name : caption(label));
+  }
+  function qualified(id: string, duty: Duty) {
+    return partsOf(duty).every((part) => canStaff(staff.get(id), part.mark));
+  }
   const weeks = new Set(data.published);
   const rows = data.live.filter((s) => weeks.has(monday(s.day)) && s.day >= now.slice(0, 10));
   const shifts = new Map(
@@ -55,14 +66,18 @@ function index(data: Data, now: string) {
       a.shop === b.shop &&
       a.mark === b.mark &&
       JSON.stringify(roleChange(a)) === JSON.stringify(roleChange(b));
-    return a.who !== b.who && !identical && fits(a, b) && fits(b, a);
+    return (
+      a.who !== b.who && !identical &&
+      qualified(a.who, b) && qualified(b.who, a) &&
+      fits(a, b) && fits(b, a)
+    );
   }
   // A transfer is to a colleague with the entire date off at every shop.
   // Check drafts separately so an uncommitted edit cannot cancel a request.
   function dayOff(a: Duty, recipient: string, includeDraft = false) {
     return (
       recipient !== a.who &&
-      people.has(recipient) &&
+      qualified(recipient, a) &&
       !assignments.has(a.day + recipient) &&
       (!includeDraft || !data.drafts[monday(a.day)]?.some((r) => r.day === a.day && r.who === recipient))
     );
@@ -90,9 +105,10 @@ function index(data: Data, now: string) {
     );
   }
   function choice(s: Duty, profile: string): SwapChoice {
-    return { ...publicDuty(s, people.get(s.who)!, s.who === profile), id: s.id };
+    const label = labels.get(s.who)!;
+    return { ...publicDuty(s, label.name, s.who === profile, label.status), id: s.id };
   }
-  return { people, shifts, allowed, current, unchanged, choice, dayOff };
+  return { people, labels, shifts, allowed, current, unchanged, choice, dayOff };
 }
 
 function source(data: Data, profile: string, give: string, now: string, accounts: ReadonlySet<string>) {
@@ -140,7 +156,7 @@ export function proposeSwap(
 ) {
   const { a, choices } = eligible(data, profile, give, now, accounts);
   const b = choices.find((s) => s.id === take);
-  check(b, "Обмен недоступен. Проверьте занятость и выберите другую смену.");
+  check(b, "Обмен недоступен. Проверьте занятость и допуски обоих сотрудников.");
   data.swaps ??= [];
   data.swaps.unshift({
     id: crypto.randomUUID(),
@@ -157,7 +173,7 @@ function recipients(data: Data, profile: string, give: string, now: string, acco
   const { a, book } = source(data, profile, give, now, accounts);
   check(book.unchanged(a), "Смену сейчас меняет администратор. Повторите после публикации.");
   const list = [...book.people].filter(([id]) => accounts.has(id) && book.dayOff(a, id, true));
-  return { a, list };
+  return { a, list, labels: book.labels };
 }
 
 export function transferOptions(
@@ -171,6 +187,13 @@ export function transferOptions(
   return list.map(([, name]) => name).sort((a, b) => a.localeCompare(b, "ru"));
 }
 
+// Only the public label goes to the phone. Labels are assigned over the
+// complete roster before filtering. The endpoint requires the same version.
+export function transferCandidates(...args: Parameters<typeof recipients>) {
+  const { list, labels } = recipients(...args);
+  return list.map(([id]) => labels.get(id)!).sort((a, b) => caption(a).localeCompare(caption(b), "ru"));
+}
+
 export function proposeTransfer(
   data: Data,
   profile: string,
@@ -179,11 +202,11 @@ export function proposeTransfer(
   now: string,
   accounts: ReadonlySet<string>,
 ) {
-  const { a, list } = recipients(data, profile, give, now, accounts);
-  // Roster names are unique (including the trainee qualifier). Resolve the
-  // selected name at the version the employee saw, then persist the stable id.
-  const matches = list.filter(([, name]) => name === recipient);
-  check(matches.length === 1, "Коллега недоступен. Выберите сотрудника с выходным в этот день.");
+  const { a, list, labels } = recipients(data, profile, give, now, accounts);
+  // Older clients send a bare name. Never use it to pick between namesakes,
+  // even when one of the two happens to be free or qualified.
+  const matches = list.filter(([id, name]) => caption(labels.get(id)!) === recipient || name === recipient);
+  check(matches.length === 1, "Нужен коллега с выходным и допуском к этой позиции.");
   data.swaps ??= [];
   data.swaps.unshift({
     id: crypto.randomUUID(),
@@ -240,7 +263,7 @@ export function removeInvalidSwaps(data: Data, now: string) {
         data,
         id,
         s.take === null ? "Передача смены отменена" : "Обмен отменён",
-        (book.people.get(other) ?? "Коллега") + " · График изменился или смена уже началась.",
+        (book.people.get(other) ?? "Коллега") + " · Изменился график, допуск или смена уже началась.",
         now,
       );
     }
@@ -259,7 +282,7 @@ export function answerSwap(data: Data, profile: string, c: Extract<Change, { typ
   );
   const book = index(data, now);
   const pair = book.current(request);
-  check(pair, "Смены изменились или уже начались.");
+  check(pair, "Проверьте время, график и допуски к сменам.");
   const [a, b] = pair;
   if (c.action === "accept") {
     check(

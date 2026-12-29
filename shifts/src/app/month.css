@@ -69,7 +69,7 @@
   --side: 64px;
   --phase: 29px;
   --day: 125px;
-  --unit: 33px;
+  --unit: 36px;
   position: relative;
   isolation: isolate;
   overflow: auto;

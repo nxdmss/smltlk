@@ -22,8 +22,10 @@ import {
   project,
   Invalid,
   moscowNow,
+  displayName,
   swapOptions,
   transferOptions,
+  transferCandidates,
 } from "./domain.mjs";
 
 export const DOMAIN = process.env.ST_DOMAIN || "shifts.example.com";
@@ -209,7 +211,7 @@ export function store(
           .toLocaleLowerCase("ru")
           .replace(/ё/g, "е");
       const found = data.people.filter(
-        (p) => normalize(p.name) === normalize(name),
+        (p) => normalize(displayName(p.name)) === normalize(displayName(name)),
       );
       requireValue(
         found.length <= 1 && !found[0]?.archived,
@@ -231,7 +233,7 @@ export function store(
           data,
           {
             type: "person",
-            person: { name, job: "Бариста", code: "", email: "", id: "" },
+            person: { name, job: "Без статуса", code: "", email: "", id: "" },
           },
           "",
           true,
@@ -359,7 +361,9 @@ export function store(
         requireValue(!manager, 403, "Доступно только сотрудникам.");
         requireValue(body.version === row.version, 409, conflict);
         const options =
-          body.mode === "transfer" ? transferOptions : swapOptions;
+          body.mode === "recipients"
+            ? transferCandidates
+            : body.mode === "transfer" ? transferOptions : swapOptions;
         return options(d, uid, body.give, moscowNow(), accountIds());
       }
       const change = body.change;
@@ -394,7 +398,7 @@ export function store(
         reset = p.code;
         change.person = {
           name: p.name,
-          job: p.job,
+          skill: p.skill,
           id: p.id,
           code: "",
           email: "",

@@ -1,3 +1,4 @@
+import { canStaff } from "./skills";
 import {
   type Hours,
   type Shift,
@@ -103,14 +104,14 @@ export function openDates(shifts: Shift[], week: string, s: Shift, pair?: Hours[
 // Keep each name in the same position as the admin moves between cells.
 export function namesForSlot(people: Person[], rows: Shift[], slot: Shift) {
   return people
-    .filter((p) => !p.archived || p.id === slot.who)
+    .filter((p) => (!p.archived && canStaff(p, slot.mark)) || p.id === slot.who)
     .sort((a, b) => a.name.localeCompare(b.name, "ru"))
     .map((p) => ({ p, conflict: firstConflict(rows, [{ ...slot, who: p.id }]) }));
 }
 
 export function candidates(people: Person[], rows: Shift[], slot: Shift, dates: string[]) {
   return people
-    .filter((p) => !p.archived)
+    .filter((p) => !p.archived && canStaff(p, slot.mark))
     .map((p) => {
       const week = rows.filter((s) => s.who === p.id);
       const conflict = firstConflict(
@@ -134,7 +135,7 @@ export function replacements(data: Data, slots: Shift[], week: string) {
   const day = slots[0].day;
   const sameDay = [...data.live, ...rows].filter((s) => s.day === day);
   return data.people
-    .filter((p) => !p.archived && p.id !== slots[0].who)
+    .filter((p) => !p.archived && p.id !== slots[0].who && slots.every((s) => canStaff(p, s.mark)))
     .flatMap((p) => {
       const shifts = sameDay.filter((s) => s.who === p.id);
       if (

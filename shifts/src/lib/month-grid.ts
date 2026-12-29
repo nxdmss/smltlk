@@ -74,9 +74,12 @@ export function monthGrid(view: View, focus: string, branch = -1) {
   const rows = view.admin
     ? weeks.flatMap((w) => planned(view, w)).filter((s) => startOfMonth(s.day) === first)
     : [];
-  const names = new Map(view.people.map((p) => [p.id, p.name]));
+  const staff = new Map(view.people.map((p) => [p.id, p]));
   const entries: SheetEntry[] = view.admin
-    ? duties(rows, view).map((s) => ({ ...publicDuty(s, names.get(s.who) || "Сотрудник", false), duty: s }))
+    ? duties(rows, view).map((s) => {
+        const p = staff.get(s.who);
+        return { ...publicDuty(s, p?.name || "Сотрудник", false, p?.job), duty: s };
+      })
     : view.board.filter((s) => startOfMonth(s.day) === first);
   const publish = new Set(view.published);
   const groups = shops.flatMap((place, shop) => {

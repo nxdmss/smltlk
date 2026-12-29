@@ -5,6 +5,7 @@ import {
   type View,
   type PublicShift,
   type SwapChoice,
+  type StaffLabel,
   type Exchange,
   type Transfer,
   shortDay,
@@ -13,10 +14,12 @@ import {
   dow,
 } from "@/lib/schedule";
 import { roleLabel } from "@/lib/full-shifts";
-import { Message, Modal } from "./ui";
+import { caption } from "@/lib/skills";
+import { Message, Modal, StaffName } from "./ui";
 import { swapChoices, transferChoices } from "./api";
 import type { Mutate } from "./page";
 
+const colleague = (s: SwapChoice) => ({ name: s.name, status: s.status ?? "" });
 type Actions = { mutate: Mutate; busy: boolean };
 function Brief({ s }: { s: PublicShift }) {
   const role = roleLabel(s);
@@ -52,7 +55,7 @@ export function Offer({
   back: () => void;
 }) {
   const transfer = mode === "transfer";
-  const [options, setOptions] = useState<{ names: string[]; shifts: SwapChoice[] } | null>(null);
+  const [options, setOptions] = useState<{ names: StaffLabel[]; shifts: SwapChoice[] } | null>(null);
   const [person, select] = useState("");
   const [selected, choose] = useState("");
   const [error, setError] = useState("");
@@ -64,7 +67,8 @@ export function Offer({
     async function load() {
       if (transfer) return { names: await transferChoices(give, view.version), shifts: [] };
       const shifts = await swapChoices(give, view.version);
-      const names = [...new Set(shifts.map((s) => s.name))].sort((a, b) => a.localeCompare(b, "ru"));
+      const staff = new Map(shifts.map(colleague).map((p) => [caption(p), p]));
+      const names = [...staff.values()].sort((a, b) => caption(a).localeCompare(caption(b), "ru"));
       return { names, shifts };
     }
     load()
@@ -90,7 +94,7 @@ export function Offer({
       ? "Передача · " + person
       : "Кому отдать смену?"
     : target
-      ? "Обмен · " + target.name
+      ? "Обмен · " + person
       : person || "С кем поменяться?";
   async function send() {
     try {
@@ -136,8 +140,8 @@ export function Offer({
       {names && !names.length && (
         <p className="muted">
           {transfer
-            ? "В этот день нет свободных коллег с кодом входа."
-            : "У коллег с доступом нет подходящих смен для обмена."}
+            ? "Нет свободных коллег с допуском к этой смене."
+            : "Нет подходящих смен. Учитываются занятость и допуски обоих сотрудников."}
         </p>
       )}
       {own && (target || (transfer && person)) ? (
@@ -165,7 +169,7 @@ export function Offer({
           )}
           <small>Что взять взамен</small>
           {choices
-            ?.filter((s) => s.name === person)
+            ?.filter((s) => caption(colleague(s)) === person)
             .map((s) => (
               <button key={s.id} type="button" onClick={() => choose(s.id)}>
                 <Brief s={s} />
@@ -175,9 +179,9 @@ export function Offer({
         </div>
       ) : names && names.length > 0 ? (
         <div className="name-grid swap-names">
-          {names.map((name) => (
-            <button key={name} type="button" onClick={() => select(name)}>
-              {name}
+          {names.map((p) => (
+            <button key={caption(p)} type="button" onClick={() => select(caption(p))}>
+              <StaffName {...p} />
             </button>
           ))}
         </div>
@@ -214,7 +218,7 @@ export function ExchangeCard({ exchange, busy, mutate }: Actions & { exchange: E
       <h3>
         {transfer ? <ArrowRight /> : <ArrowLeftRight />}
         {incoming ? (transfer ? "Смена от коллеги · " : "Предложение · ") : "Ждём ответа · "}
-        {transfer ? exchange.colleague : exchange.other.name}
+        {transfer ? exchange.colleague : caption(colleague(exchange.other))}
       </h3>
       {transfer ? (
         <div className="swap-details">

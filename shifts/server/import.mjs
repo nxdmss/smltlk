@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import {
   validDay,
+  validSkill,
   monday,
   hourError,
   shops,
@@ -63,6 +64,7 @@ export function imported(json) {
         p.name.trim() &&
         text(p.job, 36) &&
         p.job.trim() &&
+        (p.skill === undefined || validSkill(p.skill)) &&
         (p.archived === true || p.archived == null),
     );
     ids.add(p.id);
@@ -70,6 +72,7 @@ export function imported(json) {
       id: p.id,
       name: p.name,
       job: p.job,
+      ...(p.skill ? { skill: p.skill } : {}),
       code: "",
       email: "",
       ...(p.archived ? { archived: true } : {}),

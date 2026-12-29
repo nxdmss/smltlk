@@ -37,6 +37,15 @@ export function Brand() {
     </span>
   );
 }
+export function StaffName({ name, status }: { name: string; status?: string }) {
+  return (
+    <span className="staff-name">
+      <b>{name}</b>
+      {status && <span className="staff-status">{status}</span>}
+    </span>
+  );
+}
+
 export function Portrait({ p }: { p: Person }) {
   return <span className="avatar">{initials(p.name)}</span>;
 }
