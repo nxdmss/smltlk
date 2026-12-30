@@ -1,50 +1,29 @@
 /* Compact calendar with a frozen day header and shop labels. */
 .location-layout,
-.staff-layout,
 .view-switch,
-.view-switch button,
-.sheet-month {
+.view-switch button {
   display: flex;
   align-items: center;
 }
 .location-layout {
   gap: 14px;
-  justify-content: space-between;
   border-bottom: 1px solid var(--outline);
 }
 .location-layout .location-tabs {
   border: 0;
 }
-.sheet-month {
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 1px 0 6px;
-}
-.sheet-month .month-bar h2 {
-  font-size: clamp(1.6rem, 2.4vw, 2.1rem);
-  letter-spacing: -0.043em;
-  font-weight: 730;
-}
-.sheet-month .primary {
-  min-height: 37px;
-  padding: 5px 16px;
-}
-.staff-layout {
-  gap: 10px;
-}
 .view-switch {
   padding: 3px;
   gap: 2px;
   background: var(--soft);
-  border-radius: 5px;
+  border-radius: 0;
   flex: none;
 }
 .view-switch button {
   justify-content: center;
   gap: 6px;
   min-height: 30px;
-  border-radius: 3px;
+  border-radius: 0;
   padding: 4px 11px;
   font-size: 0.84rem;
   font-weight: 550;
@@ -59,8 +38,54 @@
   background: var(--ink);
   color: white;
 }
+/* The branch selector and both layouts share three equal tracks. */
+.staff-layout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, 23em);
+  min-width: 0;
+  font-size: .93em;
+}
+.staff-layout .view-switch {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: inherit;
+  padding: 0;
+  background: transparent;
+}
+.staff-layout .branch-select select,
 .staff-layout .view-switch button {
-  min-height: 38px;
+  width: 100%;
+  height: max(44px, calc(2.35em + 8px));
+  min-width: 0;
+  padding: 0 .3em;
+  border: none;
+  background: var(--soft);
+  color: #5f6366;
+  font: inherit;
+  font-weight: 550;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.staff-layout .view-switch button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.staff-layout .branch-select select {
+  color: var(--ink);
+  text-align: center;
+  text-align-last: center;
+  padding-right: 1.65em;
+}
+.staff-layout .branch-select > svg {
+  width: 1em;
+  right: .5em;
+}
+.staff-layout .view-switch svg {
+  width: 1em;
+  height: 1em;
 }
 .desk .sheet-scroll {
   margin-top: 12px;
@@ -294,22 +319,28 @@
     outline-offset: -2px;
   }
 }
-@media (max-width: 1100px) {
-  .staff-layout .view-switch span {
-    display: none;
-  }
-  .staff-layout .view-switch button {
-    width: 35px;
-    padding: 0;
-  }
-}
-@media (min-width: 801px) and (max-width: 950px) {
+@media (min-width: 801px) and (max-width: 1060px) {
   .staff-controls {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    row-gap: 7px;
   }
   .staff-layout {
     order: 1;
-    flex-basis: 100%;
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 800px) {
+  .staff-layout {
+    width: 100%;
+    font-size: .84rem;
+  }
+  .staff-layout .branch-select select,
+  .staff-layout .view-switch button {
+    height: 40px;
+  }
+  .sheet-month .return {
+    margin-left: auto;
   }
 }
 @media (max-width: 880px) {
@@ -356,42 +387,6 @@
   .location-layout .view-switch button {
     width: 31px;
   }
-  .sheet-month .month-bar {
-    flex: 1;
-    gap: 5px;
-  }
-  .sheet-month .month-bar h2 {
-    font-size: clamp(1.17rem, 5.3vw, 1.58rem);
-    white-space: nowrap;
-    margin-right: auto;
-  }
-  .sheet-month .month-bar .icon {
-    width: 32px;
-    height: 35px;
-  }
-  .sheet-month .primary {
-    font-size: 0.85rem;
-    min-height: 34px;
-    margin-left: auto;
-    padding: 5px 13px;
-  }
-  .staff-layout {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .staff-layout .view-switch span {
-    display: inline;
-  }
-  .staff-layout .view-switch button {
-    min-height: 33px;
-    width: auto;
-    font-size: 0.81rem;
-    padding: 4px 9px;
-  }
-  .staff-layout .branch-select select {
-    height: 39px;
-    width: 114px;
-  }
   .desk .sheet-scroll {
     margin-top: 8px;
   }
@@ -401,13 +396,13 @@
     font-size: 12px;
     padding-inline: 1px;
   }
-  .staff-layout .view-switch button {
-    padding: 4px 6px;
+  .staff-layout {
+    font-size: .78rem;
   }
   .staff-layout .view-switch svg {
     display: none;
   }
-  .sheet-month .month-bar .return {
+  .sheet-month .return {
     padding-inline: 6px;
     font-size: 0.75rem;
   }

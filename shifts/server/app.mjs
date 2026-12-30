@@ -169,7 +169,7 @@ export function application(db) {
           res.end(req.method === "HEAD" ? undefined : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|recipes|recipe-release|history-release)$/.exec(path)?.[1];
+        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|recipes|recipe-release)$/.exec(path)?.[1];
         if (req.method !== "POST" || !op)
           throw new Refused(404, "Нет такого запроса.");
         const origin = isPublic ? PUBLIC : LOCAL;
@@ -181,7 +181,6 @@ export function application(db) {
           throw new Refused(403, "Неверный источник запроса.");
         const body = await readJson(req);
         if (op === "recipe-release") return json(res, 200, db.installRecipes(body));
-        if (op === "history-release") return json(res, 200, db.installHistory(body));
         const session = browserSession(req, isPublic);
         if (op === "login") {
           const signed = guard(req, isPublic, () =>

@@ -17,6 +17,7 @@ import {
   type View,
   type Shift,
   startOfMonth,
+  stepMonth,
   monthTitle,
   add,
   monday,
@@ -39,7 +40,6 @@ import { Arrows, Modal, Message } from "./ui";
 import { Edit, type Save } from "./shift-forms";
 import { Team } from "./team";
 import { Assignee, WeekTime, WeekJump } from "./week-tools";
-import { MonthBar } from "./board";
 import { MonthSheet, ViewSwitch, useTableView } from "./month-sheet";
 import { editedDates } from "@/lib/month-grid";
 import { publicationVacancies } from "@/lib/publication";
@@ -95,6 +95,11 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
     if (busy) return;
     setError("");
     setPop(next);
+  }
+  function stepPeriod(step: number) {
+    if (!layout.table) return jump(add(focus, step * 7));
+    const next = stepMonth(focus, step);
+    jump(next === startOfMonth(today) ? today : next);
   }
   function jump(day: string) {
     open(null);
@@ -219,6 +224,11 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
       Опубликовать
     </button>
   );
+  const publishMonth = monthChanges && (
+    <button className="primary release-btn" type="button" disabled={busy} onClick={() => open({ type: "publishMonth" })}>
+      Опубликовать
+    </button>
+  );
   const copy = canCopy && (
     <button className="week-copy" onClick={() => open({ type: "copy" })}>
       <Copy />
@@ -235,24 +245,13 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
         />
       ) : (
         <>
-          {layout.table ? (
-            <div className="sheet-month">
-              <MonthBar {...{ focus, setFocus }} today={today} />
-              {monthChanges && (
-                <button
-                  className="primary"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => open({ type: "publishMonth" })}
-                >
-                  Опубликовать
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="wk-toolbar">
-              <Arrows unit="неделя" onChange={(i) => jump(add(focus, i * 7))} />
-              <h1>
+          <div className={"wk-toolbar" + (layout.table ? " sheet-month" : "")}>
+            <Arrows unit={layout.table ? "месяц" : "неделя"} onChange={stepPeriod} />
+            {wide && <ViewSwitch {...layout} />}
+            <h1>
+              {layout.table ? (
+                monthTitle(focus)
+              ) : (
                 <button
                   type="button"
                   aria-label={"Выбрать неделю · " + range(w)}
@@ -262,18 +261,24 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                   <span className="range-full">{range(w)}</span>
                   <span className="range-short">{range(w, true)}</span>
                 </button>
-              </h1>
-              {columns && <ViewSwitch {...layout} />}
-              <div className="week-actions">
-                {draft ? (
-                  <>
-                    <span className="state-text">Черновик · {draftCount}</span>
-                    {publish}
-                  </>
-                ) : canCopy ? (
-                  copy
-                ) : null}
-              </div>
+              )}
+            </h1>
+            {layout.table && focus !== today && (
+              <button type="button" className="return" onClick={() => jump(today)}>
+                Сегодня
+              </button>
+            )}
+            <div className="week-actions">
+              {layout.table ? publishMonth : draft ? (
+                <>
+                  <span className="state-text">Черновик · {draftCount}</span>
+                  {publish}
+                </>
+              ) : canCopy ? (
+                copy
+              ) : null}
+            </div>
+            {!layout.table && (
               <button
                 className="icon week-more"
                 type="button"
@@ -283,10 +288,11 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
               >
                 <Ellipsis />
               </button>
-            </div>
-          )}
+            )}
+          </div>
           {!columns && (
             <div className="location-layout">
+              {!wide && <ViewSwitch {...layout} />}
               <div className="location-tabs" aria-label="Точки" role="group">
                 {shops.map((b, i) => (
                   <button type="button" aria-pressed={i === branch} key={b.id} onClick={() => point(i)}>
@@ -297,11 +303,18 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                   Все<span> точки</span>
                 </button>
               </div>
-              <ViewSwitch {...layout} />
             </div>
           )}
           {layout.table ? (
-            <MonthSheet view={view} focus={focus} branch={branch} busy={busy} onEdit={choose} />
+            <>
+              <MonthSheet view={view} focus={focus} branch={branch} busy={busy} onEdit={choose} />
+              {monthChanges && (
+                <div className="mobile-release">
+                  <span>Черновик</span>
+                  {publishMonth}
+                </div>
+              )}
+            </>
           ) : columns ? (
             <WeekGrid {...{ view, rows, all, busy }} week={w} shop={branch} onChoose={choose} />
           ) : (

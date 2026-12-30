@@ -91,7 +91,6 @@ main.frame.library {
   align-items:center;
   gap:clamp(16px,2.4vw,36px);
   padding:9px 0 12px;
-  border-bottom:1px solid var(--line);
 }
 .sheet-search {
   display:flex;
