@@ -49,6 +49,7 @@
   line-height: 1.13;
 }
 .wk-toolbar .arrows {
+  flex: none;
   gap: 0;
 }
 .wk-toolbar .arrows .icon {
@@ -570,7 +571,6 @@ dialog:has(.name-grid) {
   .wk-toolbar {
     gap: 5px;
     margin-bottom: 1px;
-    justify-content: space-between;
   }
   .wk-toolbar h1,
   .crew-heading h1 {
@@ -579,7 +579,6 @@ dialog:has(.name-grid) {
     font-weight: 720;
   }
   .wk-toolbar .arrows {
-    margin-left: auto;
     gap: 1px;
   }
   .wk-toolbar .arrows .icon {
@@ -587,6 +586,7 @@ dialog:has(.name-grid) {
     height: 40px;
   }
   .wk-toolbar .week-more {
+    margin-left: auto;
     margin-right: -6px;
   }
   .week-actions {

@@ -251,6 +251,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
             </div>
           ) : (
             <div className="wk-toolbar">
+              <Arrows unit="неделя" onChange={(i) => jump(add(focus, i * 7))} />
               <h1>
                 <button
                   type="button"
@@ -262,7 +263,6 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                   <span className="range-short">{range(w, true)}</span>
                 </button>
               </h1>
-              <Arrows unit="неделя" onChange={(i) => jump(add(focus, i * 7))} />
               {columns && <ViewSwitch {...layout} />}
               <div className="week-actions">
                 {draft ? (
