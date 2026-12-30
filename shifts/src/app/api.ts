@@ -1,6 +1,7 @@
+import type { Catalog, ChangeProduct, HistoryPage, Receipt, Submission } from "../requests/model";
 import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
-if (typeof location !== "undefined" && location.hash && location.hash !== "#techcards")
+if (typeof location !== "undefined" && location.hash && !["#techcards", "#requests"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object): Promise<T> {
   const response = await fetch("/api/" + action, {
@@ -107,3 +108,14 @@ export const getRecipes = () => post<RecipeBook>("recipes", {});
 
 // Keep individual staff codes out of the roster and background refreshes.
 export const getStaffCode = (id: string) => post<{ code: string | null }>("staff-code", { id });
+
+export const suppliesApi = {
+  catalog: () => post<Catalog>("supplies", { action: "catalog" }),
+  edit: (version: number, change: ChangeProduct) =>
+    post<Catalog>("supplies", { action: "edit", version, change }),
+  submit: (version: number, data: Submission) =>
+    post<Receipt>("supplies", { action: "submit", version, ...data }),
+  list: (shop?: number, day?: string, before?: number) =>
+    post<HistoryPage>("supplies", { action: "list", shop, day, before }),
+  open: (id: number) => post<Receipt>("supplies", { action: "open", id }),
+};

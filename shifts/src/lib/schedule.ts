@@ -75,6 +75,7 @@ export type Transfer = {
   slot: SwapChoice;
 };
 export type View = Data & {
+  supplies?: import("../requests/model").SupplyState;
   transfers?: Transfer[];
   exchanges?: Exchange[];
   board: PublicShift[];

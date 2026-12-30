@@ -1,18 +1,24 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { UsersRound } from "lucide-react";
+import { Requests } from "../requests/requests";
+import type { SupplyState } from "../requests/model";
 import { Brand } from "./ui";
 import { getRecipes } from "./api";
 import { Library, initialBook, type IndexState } from "../recipes/library";
 import type { RecipeBook } from "../recipes/catalog";
 
-type Page = { open: boolean; book: IndexState; y?: number; canBack?: boolean };
+type Page = { open: boolean; requests?: boolean; book: IndexState; y?: number; canBack?: boolean };
 const fromURL = (): Page => ({
   open: location.hash === "#techcards",
+  requests: location.hash === "#requests",
   book: initialBook(),
 });
 
 type Props = {
   account: string;
+  supplies?: SupplyState;
+  today: string;
+  onRead: (id: number) => void;
   controls: ReactNode;
   children: ReactNode;
   admin: boolean;
@@ -23,12 +29,12 @@ type Props = {
 
 // Mount once per signed-in account. The schedule remains mounted so opening
 // a recipe doesn't lose the selected month, scrollable grid or pending edits.
-export function Workspace({ account, controls, children, admin, team, busy, select }: Props) {
+export function Workspace({ account, supplies, today, onRead, controls, children, admin, team, busy, select }: Props) {
   const [page, setPage] = useState(fromURL);
   const [data, setData] = useState<RecipeBook>();
   const [failure, setFailure] = useState("");
   const [retry, setRetry] = useState(0);
-  const { open, book } = page;
+  const { open, book, requests } = page;
   // Browser history has only a pointer. Search terms and recipes stay in memory.
   const [historyPages] = useState(() => new Map<string, Page>());
   useEffect(() => {
@@ -60,7 +66,7 @@ export function Workspace({ account, controls, children, admin, team, busy, sele
   }, [open, data, retry]);
   useLayoutEffect(() => {
     const name = open && data?.cards.find(c => c.id === book.id)?.name;
-    document.title = open
+    document.title = requests ? "Заявки · Small Talk" : open
       ? (name ? name + " · " : "") + "Техкарты · Small Talk"
       : "Смены · Small Talk";
     window.scrollTo(0, page.y ?? 0);
@@ -70,7 +76,7 @@ export function Workspace({ account, controls, children, admin, team, busy, sele
     const old = history.state?.section;
     const id = !push && historyPages.has(old) ? old : crypto.randomUUID();
     historyPages.set(id, next);
-    const url = location.pathname + location.search + (next.open ? "#techcards" : "");
+    const url = location.pathname + location.search + (next.open ? "#techcards" : next.requests ? "#requests" : "");
     if (push) history.pushState({ section: id }, "", url);
     else history.replaceState({ section: id }, "", url);
   }
@@ -93,7 +99,7 @@ export function Workspace({ account, controls, children, admin, team, busy, sele
   }
   function schedule(toTeam = false, today = false) {
     if (!select(toTeam, today)) return;
-    if (open) navigate({ open: false, book }, true);
+    if (open || requests) navigate({ open: false, book }, true);
     else window.scrollTo(0, 0);
   }
   function tab(current: boolean) {
@@ -107,10 +113,13 @@ export function Workspace({ account, controls, children, admin, team, busy, sele
             <Brand />
           </button>
           <nav aria-label="Разделы">
-            <button {...tab(!open && !team)} onClick={() => schedule()}>График</button>
+            <button {...tab(!open && !requests && !team)} onClick={() => schedule()}>График</button>
             <button {...tab(open)} onClick={showBook}>Техкарты</button>
+            <button {...tab(!!requests)} onClick={() => requests ? window.scrollTo(0, 0) : navigate({ open: false, book, requests: true }, true)}>
+              Заявки
+            </button>
             {admin && (
-              <button {...tab(!open && team)} aria-label="Команда" disabled={busy} onClick={() => schedule(true)}>
+              <button {...tab(!open && !requests && team)} aria-label="Команда" disabled={busy} onClick={() => schedule(true)}>
                 <UsersRound aria-hidden="true" /><span>Команда</span>
               </button>
             )}
@@ -118,7 +127,8 @@ export function Workspace({ account, controls, children, admin, team, busy, sele
           <div className="account">{controls}</div>
         </div>
       </header>
-      <main className="frame workspace" hidden={open}>{children}</main>
+      <main className="frame workspace" hidden={open || requests}>{children}</main>
+      {requests && <Requests {...{ account, admin, supplies, today, onRead }} />}
       <main className="frame library" hidden={!open}>
         {data ? (
           <Library account={account} data={data} active={open} state={book} change={change}

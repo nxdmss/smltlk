@@ -1,3 +1,4 @@
+import { supplies } from "./supplies.mjs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -114,6 +115,7 @@ export function store(
     DROP TABLE IF EXISTS grants;
     COMMIT;
   `);
+  const orders = supplies(db, requireValue);
   const run = (s, ...params) => db.prepare(s).run(...params);
   const first = (s, ...params) => db.prepare(s).get(...params);
   function tx(callback) {
@@ -303,6 +305,7 @@ export function store(
       row.version,
       moscowNow(),
     );
+    v.supplies = orders.state(v.admin);
     if (v.admin) {
       const ids = accountIds();
       v.people = v.people.map((p) => ({
@@ -395,6 +398,7 @@ export function store(
       if (path === "view") return view(row, uid);
       const d = JSON.parse(row.content);
       requireValue(manager || countByOwner(d, uid), 403, invalid);
+      if (path === "supplies") return orders.handle(uid, d.people, body);
       if (path === "staff-code") {
         requireValue(manager, 403, "Только для администратора.");
         requireValue(
@@ -537,6 +541,7 @@ export function store(
         "Неверный формат копии.",
       );
       tx(() => {
+        orders.restore(copy);
         if (book) run("INSERT OR IGNORE INTO recipe_book(id,content) VALUES(1,?)", book.content);
         run("DELETE FROM accounts");
         run("DELETE FROM roster");

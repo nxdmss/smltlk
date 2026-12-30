@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
 import { Bell, Delete, LogOut } from "lucide-react";
 import { prettyDay, type View, type Change } from "@/lib/schedule";
@@ -146,6 +147,12 @@ export default function App() {
     [toast, setToast] = useState(""),
     [offline, setOffline] = useState(false);
   const [team, setTeam] = useState(false);
+  const [report, setReport] = useState<number>();
+  const onRead = useCallback((id: number) => {
+    setView(old => old?.supplies?.unread.some(r => r.id === id)
+      ? { ...old, supplies: { ...old.supplies, unread: old.supplies.unread.filter(r => r.id !== id) } }
+      : old);
+  }, []);
   const [starting, setStarting] = useState(true);
   const active = useRef(false),
     seq = useRef(0),
@@ -164,6 +171,7 @@ export default function App() {
     setBusy(false);
     setToast("");
     setNotices(false);
+    setReport(undefined);
     setTeam(false);
     setError(message);
     setOffline(false);
@@ -331,7 +339,8 @@ export default function App() {
           return;
         setOffline(false);
         setView((old) =>
-          old && old.version === data.version && old.now === data.now
+          old && old.version === data.version && old.now === data.now &&
+          JSON.stringify(old.supplies) === JSON.stringify(data.supplies)
             ? old
             : data,
         );
@@ -375,7 +384,8 @@ export default function App() {
     return <Gate {...{ busy, error, unlock }} onInput={() => setError("")} />;
   const self = view.people.find((p) => p.id === view.profile);
   const offers = [...(view.transfers ?? []), ...(view.exchanges ?? [])];
-  const unread =
+  const reports = view.supplies?.unread ?? [];
+  const unread = reports.length > 0 ||
     view.notices.some((n) => !n.seen) || offers.some((x) => !x.seen);
   function openNotices() {
     setNotices(true);
@@ -387,6 +397,9 @@ export default function App() {
         key={view.admin ? "manager" : view.profile}
         account={view.admin ? "manager" : view.profile}
         admin={view.admin}
+        today={view.now.slice(0,10)}
+        supplies={view.supplies}
+        onRead={onRead}
         team={team}
         busy={busy}
         select={(toTeam, today) => {
@@ -436,13 +449,18 @@ export default function App() {
           <Personal {...{ view, focus, setFocus, mutate, busy }} />
         )}
       </Workspace>
+      {report !== undefined && <ReportDialog id={report} onRead={onRead} onClose={() => setReport(undefined)} />}
       {notices && (
         <Modal title="Уведомления" onClose={() => setNotices(false)}>
+          {reports.map(r => <ReportLink key={r.id} entry={r} open={() => {
+            setNotices(false);
+            setReport(r.id);
+          }} />)}
           {offers.map((exchange) => (
             <ExchangeCard key={exchange.id} {...{ exchange, busy, mutate }} />
           ))}
-          {view.notices.length === 0 && !offers.length ? (
-            <p className="muted">Изменений в графике пока нет.</p>
+          {view.notices.length === 0 && !offers.length && !reports.length ? (
+            <p className="muted">Уведомлений пока нет.</p>
           ) : (
             view.notices.map((n) => (
               <div className="notice" key={n.id}>
