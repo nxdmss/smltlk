@@ -211,10 +211,10 @@ main.rq-page {
 .sheet:has(.rq-modal) .modal-top {position:sticky;top:0;padding:16px 0 10px;background:white;margin-bottom:0;z-index:1}
 /* Keep the title, switch and actions in place. Only the products scroll. */
 dialog:has(.rq-body) {
-  width:min(1440px,96vw);
+  width:min(96vw,clamp(90rem,86vw,116rem));
   max-height:94vh;
   max-height:94dvh;
-  font-size:1rem;
+  font-size:clamp(1rem,.65rem + .5vw,1.375rem);
 }
 .sheet:has(.rq-body),.rq-modal:has(.rq-body),.rq-body {
   display:flex;
@@ -226,7 +226,7 @@ dialog:has(.rq-body) {
   padding:0 clamp(16px,1.7vw,28px) max(18px,env(safe-area-inset-bottom));
 }
 .sheet:has(.rq-body) .modal-top {position:static;flex:none;padding-bottom:3px}
-.rq-byline {flex:none;font-size:.95rem;color:var(--mute);margin:0 0 16px}
+.rq-byline {flex:none;font-size:.92em;color:var(--mute);margin:0 0 16px}
 .rq-modal .rq-update {flex:none;margin-bottom:12px;max-height:18dvh;overflow:auto}
 .rq-body .rq-tabs {display:none}
 .rq-lists {
@@ -237,8 +237,8 @@ dialog:has(.rq-body) {
   overflow:auto;
   overscroll-behavior:contain;
 }
-.rq-body h3 {position:sticky;top:0;background:var(--tone);padding:11px 12px;font-size:1.04rem}
-.rq-body h3 span {font-size:.83rem;font-weight:520;letter-spacing:-.015em}
+.rq-body h3 {position:sticky;top:0;background:var(--tone);padding:11px 12px;font-size:1.04em}
+.rq-body h3 span {font-size:.82em;font-weight:540;letter-spacing:-.015em}
 .rq-line,.rq-none {border-bottom:1px solid var(--line);padding:8px 4px;font-size:.94rem}
 .rq-none {display:block;color:var(--mute)}
 .rq-line b {white-space:nowrap;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -248,6 +248,18 @@ dialog:has(.rq-body) {
 .rq-confirm .rq-actions {max-width:444px}
 .rq-sent {text-align:center}
 .rq-sent p {margin-top:5px;color:var(--mute)}
+@media (min-width:900px) {
+  .sheet:has(.rq-body) .modal-top h2 {font-size:1.4em}
+  .rq-byline {color:#505458;font-weight:465}
+  .rq-line,.rq-none {
+    font-size:.98em;
+    font-weight:480;
+    line-height:1.3;
+    padding-block:clamp(4px,1.6dvh - 9px,10px);
+  }
+  .rq-confirm .rq-actions {max-width:min(27.75em,540px)}
+  .rq-confirm .rq-actions button {font-size:clamp(.9375rem,.86em,1.125rem)}
+}
 @media (max-width:899px) {
   dialog:has(.rq-body) {width:min(600px,96vw)}
   .rq-byline {margin-bottom:10px;font-size:.88rem}
