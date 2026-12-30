@@ -39,13 +39,6 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
           <h1>Команда</h1>
           <span aria-live="polite">{people.length}</span>
         </div>
-        {payroll && (
-          <MonthBar
-            focus={startOfMonth(today) === month ? today : focus}
-            setFocus={setFocus}
-            today={today}
-          />
-        )}
         <div className="crew-tabs view-switch" role="group" aria-label="Раздел команды">
           <button type="button" aria-pressed={!payroll} onClick={() => showPayroll(false)}>
             Сотрудники
@@ -54,6 +47,13 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
             Зарплаты
           </button>
         </div>
+        {payroll && (
+          <MonthBar
+            focus={startOfMonth(today) === month ? today : focus}
+            setFocus={setFocus}
+            today={today}
+          />
+        )}
         <div className="search">
           <Search aria-hidden="true" />
           <input

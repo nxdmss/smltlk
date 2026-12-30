@@ -98,6 +98,12 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
           <div className="staff-period">
             <MonthBar {...{ focus, setFocus, today }} />
           </div>
+          {shared && (
+            <div className="staff-layout">
+              <BranchPicker value={filter} choose={setFilter} />
+              <ViewSwitch {...layout} />
+            </div>
+          )}
           <div className="staff-switch">
             <div className="segments">
               <button
@@ -117,12 +123,6 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
                 Общий график
               </button>
             </div>
-            {shared && (
-              <div className="staff-layout">
-                <BranchPicker value={filter} choose={setFilter} />
-                <ViewSwitch {...layout} />
-              </div>
-            )}
           </div>
         </div>
         {shared ? (

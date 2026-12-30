@@ -17,6 +17,7 @@ import { attendanceLabel, roleLabel, type Duty } from "@/lib/full-shifts";
 import { StaffName } from "./ui";
 import { monthGrid, weekdayClass, type SheetEntry } from "@/lib/month-grid";
 import { sheetStyle } from "@/lib/sheet-color";
+import { enableSheetZoom } from "./sheet-zoom";
 
 export function useTableView(area: "admin" | "staff") {
   const key = "st-layout-" + area;
@@ -77,11 +78,17 @@ export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Prop
     today = view.now.slice(0, 10);
   const { dates, groups, changed } = useMemo(() => monthGrid(view, month, branch), [view, month, branch]);
   useEffect(() => {
+    if (box.current) return enableSheetZoom(box.current);
+  }, []);
+  useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const cell = el.querySelector<HTMLElement>('[aria-current="date"]');
+    const cell = el.querySelector<HTMLElement>('[aria-current="date"]')?.getBoundingClientRect();
+    const side = el.querySelector(".sheet-corner")?.getBoundingClientRect().width ?? 0;
     el.scrollTop = 0;
-    el.scrollLeft = cell ? Math.max(0, cell.offsetLeft - el.clientWidth / 2 + cell.offsetWidth / 2 - 35) : 0;
+    el.scrollLeft = cell
+      ? el.scrollLeft + cell.left - el.getBoundingClientRect().left + (cell.width - el.clientWidth - side) / 2
+      : 0;
   }, [month, today]);
   function spot(entry: SheetEntry) {
     const job = roleLabel(entry);

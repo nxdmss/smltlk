@@ -1,4 +1,7 @@
 /* Team directory */
+html:has(.crew-toolbar) {
+  scrollbar-gutter: stable;
+}
 .crew-toolbar,
 .crew-heading {
   display: flex;
@@ -20,6 +23,14 @@
 .crew .month-bar {
   gap: 8px;
   white-space: nowrap;
+}
+.crew-toolbar .month-bar {
+  flex: none;
+  min-height: 40px;
+}
+.crew-toolbar .month-bar .arrows {
+  margin-left: 0;
+  order: -1;
 }
 .crew .month-bar h2 {
   font-size: 1.13rem;
@@ -49,6 +60,7 @@
 .crew .search {
   width: clamp(150px, 17vw, 224px);
   min-width: 0;
+  margin-left: auto;
 }
 .crew .search input {
   height: 40px;
@@ -80,6 +92,7 @@
 @media (min-width: 941px) {
   .crew-toolbar .month-bar:before {
     content: "";
+    order: -2;
     height: 23px;
     width: 1px;
     background: var(--line);
@@ -552,7 +565,7 @@ dialog:has(.member-overview) {
   font-weight: 490;
   white-space: nowrap;
 }
-@media (max-width: 1060px) {
+@media (max-width: 1120px) {
   .crew-tabs.view-switch {
     margin: 0;
   }
@@ -568,6 +581,8 @@ dialog:has(.member-overview) {
   .crew .month-bar {
     gap: 5px;
   }
+}
+@media (max-width: 1060px) {
   .member-overview {
     gap: 22px;
   }
@@ -575,16 +590,13 @@ dialog:has(.member-overview) {
     display: none;
   }
 }
-@media (max-width: 970px) {
+@media (max-width: 1020px) {
   .crew-toolbar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "heading search add" "month month tabs";
+    grid-template-areas: "heading search add" "tabs month month";
     gap: 8px 10px;
     margin-bottom: 12px;
-  }
-  .crew-toolbar.directory-toolbar {
-    grid-template-areas: "heading search add" "tabs tabs tabs";
   }
   .crew-heading {
     grid-area: heading;
@@ -608,11 +620,10 @@ dialog:has(.member-overview) {
   }
   .crew-tabs.view-switch {
     grid-area: tabs;
-    justify-self: end;
-  }
-  .directory-toolbar .crew-tabs {
     justify-self: start;
   }
+}
+@media (max-width: 970px) {
   .member-duty {
     flex-direction: column;
     flex-wrap: nowrap;
@@ -676,7 +687,10 @@ dialog:has(.member-overview) {
     font-size: 0.875rem;
   }
   .crew-toolbar {
-    grid-template-areas: "heading search add" "month month month" "tabs tabs tabs";
+    grid-template-areas: "heading search add" "tabs tabs tabs";
+  }
+  .crew-toolbar:not(.directory-toolbar) {
+    grid-template-areas: "heading search add" "tabs tabs tabs" "month month month";
   }
   .crew-toolbar .primary {
     min-height: 40px;
@@ -703,17 +717,10 @@ dialog:has(.member-overview) {
   .crew .search button {
     width: 26px;
   }
-  .crew .month-bar .arrows {
-    margin-left: auto;
-    order: 2;
-  }
   .crew .month-bar .return {
     margin-left: auto;
     font-size: 0.78rem;
     padding-inline: 5px;
-  }
-  .crew .month-bar:has(.return) .arrows {
-    margin-left: 0;
   }
   .crew-tabs.view-switch {
     width: 100%;
