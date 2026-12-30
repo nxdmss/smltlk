@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, ClipboardList, Minus, PackageOpen, Plus, Send, ShoppingBag, X } from "lucide-react";
+import { Minus, Plus, X } from "lucide-react";
 import { fullDay, locationName } from "@/lib/schedule";
 import { suppliesApi } from "../app/api";
 import { Message, Modal } from "../app/ui";
 import { ProductGroups } from "./editor";
-import { dateText, message, ReportBody } from "./report";
+import { dateText, message, ReportBody, RequestTabs } from "./report";
 import {
   type Catalog, type Product, type Section, type Submission, type Receipt, type Contents,
   decimal, formatAmount, increment, makeContents, names, orderUnit, poolFor, poolOf, sections, unitFor, unitLabel,
@@ -17,7 +17,6 @@ type Draft = Record<Section, Fields> & {
 const fresh = (version: number): Draft => ({
   version, token: crypto.randomUUID(), orderUnit, order: {}, stock: {}, kamila: {}, needs: [""],
 });
-const icons = { order: PackageOpen, stock: ClipboardList, kamila: ShoppingBag };
 const titles = { order: "Сколько заказать", stock: "Остатки цеха", kamila: "Остатки на точке" };
 function load(key: string, catalog: Catalog) {
   try {
@@ -204,14 +203,7 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
   }
 
   return <div className="rq-compose" ref={panel}>
-    <div className="rq-tabs" role="group" aria-label="Разделы заявки">
-      {sections.map(s => {
-        const Icon = icons[s];
-        return <button type="button" data-kind={s} key={s} aria-label={names[s]} onClick={() => changeTab(s)} aria-pressed={active === s}>
-          <Icon/><span>{names[s]}</span>{filled[s] > 0 && <b aria-label={"Заполнено " + filled[s]}>{filled[s]}</b>}
-        </button>;
-      })}
-    </div>
+    <RequestTabs active={active} choose={changeTab}/>
     {updated && !sent && <p className="rq-update" role="status">Список товаров изменился. Проверьте остатки и заказ ещё раз.</p>}
     {active === "order" && reminder}
     <div className="rq-work">
@@ -236,14 +228,14 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
         {!review && <Message error={error}/>}
         <div className="rq-submit">
           <span>{place}<small>{total ? "Позиций · " + total : "Нет позиций"}</small></span>
-          <button type="button" className="primary" disabled={!total} onClick={preview}>Проверить заявку<ChevronRight/></button>
+          <button type="button" className="primary" disabled={!total} onClick={preview}>Проверить заявку</button>
         </div>
       </aside>
     </div>
     {review && <Modal title={sent ? "Отправлено" : "Заявка · " + place} onClose={close}>
       <div className="rq-modal">
         {sent ? <div className="rq-sent" role="status">
-          <Check/><h2>{locationName(sent.shop)}</h2><p>{dateText(sent.date)}</p>
+          <h2>{locationName(sent.shop)}</h2><p>{dateText(sent.date)}</p>
           <p>Заявка у администратора.</p>
           <button type="button" className="primary full" onClick={close}>Готово</button>
         </div> : <>
@@ -254,7 +246,7 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
             <Message error={error}/>
             <div className="rq-actions">
               <button type="button" className="secondary" disabled={busy} onClick={close}>Изменить</button>
-              <button type="button" className="primary" disabled={busy} onClick={send}><Send/>{busy ? "Отправляем…" : "Отправить"}</button>
+              <button type="button" className="primary" disabled={busy} onClick={send}>{busy ? "Отправляем…" : "Отправить"}</button>
             </div>
           </div>
         </>}

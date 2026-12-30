@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronRight, ClipboardList, History, Inbox, PenLine, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, ChevronRight } from "lucide-react";
 import { fullDay, locationName, shops } from "@/lib/schedule";
 import { suppliesApi } from "../app/api";
 import { Message } from "../app/ui";
@@ -47,14 +47,14 @@ export function Requests({ account, admin, supplies, today, onRead }: Props) {
       {mode === "write" && <span className="rq-day">{fullDay(today)}</span>}
       <div role="group" aria-label="Раздел заявок" className="rq-modes">
         <button aria-pressed={mode === "list"} onClick={() => setMode("list")}>
-          {admin ? <Inbox/> : <History/>}{admin ? "Входящие" : "История"}
+          {admin ? "Входящие" : "История"}
           {admin && unread.length > 0 && <i aria-label="Есть новые заявки" />}
         </button>
         <button aria-pressed={mode === "write"} onClick={() => setMode("write")}>
-          <PenLine/>Заполнить
+          Заполнить
         </button>
         {admin && <button aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
-          <SlidersHorizontal/>Товары
+          Товары
         </button>}
       </div>
     </div>
@@ -159,7 +159,6 @@ function Received({ admin, unread, onRead }: {
       : error ? <div className="rq-retry"><Message error={error}/>
         <button className="secondary" onClick={() => refresh(i => i + 1)}>Повторить</button></div>
       : !entries.length ? <div className="rq-empty">
-        <ClipboardList/>
         <h2>{day || shop >= 0 ? "Заявок не найдено" : admin ? "Входящих пока нет" : "Заявок пока нет"}</h2>
         <p>{day || shop >= 0 ? "Выберите другую точку или дату." : admin
           ? "Здесь появятся заявки со всех четырёх точек." : "Здесь будут ваши отправленные заявки."}</p>

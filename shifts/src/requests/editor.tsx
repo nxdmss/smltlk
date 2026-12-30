@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { suppliesApi } from "../app/api";
 import { Modal, Message } from "../app/ui";
 import { categories, groups, names, units, unitLabel, type Catalog, type Product, type Pool, type Group, type Unit } from "./model";
@@ -83,7 +83,7 @@ function EditProduct({ pool, product, version, saved, close, reload }: Omit<Edit
       <Message error={error}/>
       <div className="rq-actions">
         {removing ? <button type="button" className="secondary" disabled={busy} onClick={() => remove(false)}>Назад</button>
-          : product.id && <button type="button" disabled={busy || stale} className="rq-delete" onClick={() => remove(true)}><Trash2/>Убрать</button>}
+          : product.id && <button type="button" disabled={busy || stale} className="secondary rq-delete" onClick={() => remove(true)}>Убрать</button>}
         <button type="submit" className={removing ? "danger" : "primary"} disabled={busy || stale || (!removing && !name.trim())}>
           {removing ? "Убрать товар" : "Сохранить"}
         </button>
