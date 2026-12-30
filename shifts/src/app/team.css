@@ -8,13 +8,16 @@ html:has(.crew-toolbar) {
   align-items: center;
 }
 .crew-toolbar {
-  gap: 12px;
+  --control-width: max(132px, calc(7.5 * var(--desktop-size, 1rem)));
+  --control-height: max(40px, calc(2.1 * var(--desktop-size, 1rem)));
+  gap: 8px;
   margin-bottom: 16px;
 }
 .crew-heading {
   gap: 10px;
 }
 .crew-heading > span {
+  min-width: 2ch;
   color: var(--mute);
   font-weight: 550;
   font-size: 1rem;
@@ -26,7 +29,10 @@ html:has(.crew-toolbar) {
 }
 .crew-toolbar .month-bar {
   flex: none;
-  min-height: 40px;
+}
+.crew-toolbar .month-bar,
+.crew-toolbar .return {
+  min-height: var(--control-height);
 }
 .crew-toolbar .month-bar .arrows {
   margin-left: 0;
@@ -47,26 +53,44 @@ html:has(.crew-toolbar) {
 .crew .arrows svg {
   width: 18px;
 }
+.crew-tabs.view-switch {
+  margin-inline: 8px;
+  padding: 0;
+  gap: inherit;
+  background: transparent;
+}
+.crew-tabs.view-switch button,
+.crew-toolbar .search,
 .crew-toolbar .primary {
-  min-height: 40px;
-  padding: 0 16px;
+  width: var(--control-width);
+  height: var(--control-height);
+}
+.crew-tabs.view-switch button,
+.crew-toolbar .primary {
+  min-height: 0;
+  padding: 0 6px;
   gap: 7px;
-  font-size: 0.9rem;
+  font-size: 0.9em;
   font-weight: 580;
+  letter-spacing: -0.016em;
+}
+.crew-tabs.view-switch button[aria-pressed="false"] {
+  background: var(--paper);
 }
 .crew-toolbar .primary svg {
-  width: 17px;
+  width: 1em;
+  height: 1em;
 }
 .crew .search {
-  width: clamp(150px, 17vw, 224px);
   min-width: 0;
   margin-left: auto;
 }
 .crew .search input {
-  height: 40px;
+  display: block;
+  height: 100%;
   background: var(--paper);
   border-color: transparent;
-  font-size: 0.94rem;
+  font-size: 0.9em;
   padding: 0 31px 0 35px;
 }
 .crew .search > svg {
@@ -98,14 +122,6 @@ html:has(.crew-toolbar) {
     background: var(--line);
     margin: 0 14px 0 10px;
   }
-}
-.crew-tabs.view-switch {
-  margin-inline: 8px;
-}
-.crew-tabs.view-switch button {
-  min-height: 34px;
-  padding-inline: 15px;
-  font-size: 0.91rem;
 }
 /* Names and station permissions share the same two-line layout in every view. */
 .staff-name {
@@ -565,15 +581,13 @@ dialog:has(.member-overview) {
   font-weight: 490;
   white-space: nowrap;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .crew-tabs.view-switch {
     margin: 0;
   }
-  .crew-tabs.view-switch button {
-    padding-inline: 9px;
-  }
   .crew-toolbar {
-    gap: 9px;
+    --control-width: 124px;
+    gap: 6px;
   }
   .crew-toolbar .month-bar::before {
     margin: 0 4px;
@@ -582,15 +596,7 @@ dialog:has(.member-overview) {
     gap: 5px;
   }
 }
-@media (max-width: 1060px) {
-  .member-overview {
-    gap: 22px;
-  }
-  .member-duty .member-time {
-    display: none;
-  }
-}
-@media (max-width: 1020px) {
+@media (max-width: 1080px) {
   .crew-toolbar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -614,13 +620,19 @@ dialog:has(.member-overview) {
   .crew .search {
     grid-area: search;
     justify-self: end;
-    width: 100%;
-    max-width: 230px;
     margin: 0;
   }
   .crew-tabs.view-switch {
     grid-area: tabs;
     justify-self: start;
+  }
+}
+@media (max-width: 1060px) {
+  .member-overview {
+    gap: 22px;
+  }
+  .member-duty .member-time {
+    display: none;
   }
 }
 @media (max-width: 970px) {
@@ -693,18 +705,21 @@ dialog:has(.member-overview) {
     grid-template-areas: "heading search add" "tabs tabs tabs" "month month month";
   }
   .crew-toolbar .primary {
-    min-height: 40px;
-    width: 40px;
+    width: var(--control-height);
     padding: 0;
   }
   .crew-toolbar .primary svg {
     width: 20px;
+    height: 20px;
   }
   .crew-toolbar .primary span {
     display: none;
   }
   .crew .month-bar h2 {
     font-size: 1.05rem;
+  }
+  .crew .search {
+    width: 100%;
   }
   .crew .search input {
     font-size: 16px;
@@ -727,8 +742,6 @@ dialog:has(.member-overview) {
   }
   .crew-tabs.view-switch button {
     flex: 1;
-    font-size: 0.88rem;
-    min-height: 34px;
   }
   dialog:has(.member-overview) {
     width: 100%;
@@ -804,13 +817,6 @@ dialog:has(.member-overview) {
   }
   .crew-tile .staff-status {
     font-size: .82em;
-  }
-  .crew-toolbar :is(.primary, .search input, .view-switch button) {
-    font-size: .9em;
-    min-height: 2.25em;
-  }
-  .crew-toolbar .search {
-    width: 13em;
   }
   .crew .pending-staff {
     font-size: calc(.84 * var(--desktop-size));
