@@ -31,24 +31,52 @@ validate() {
     compose --profile public config -q
     compose --profile public run --rm --no-deps gateway caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 }
-recovery_key() {
-    if [[ ! -s "$base/recovery.age" ]]; then
-        local secret
-        secret=$(mktemp -d /dev/shm/st-key.XXXXXXXX)
-        trap 'rm -f -- "$secret/id"; rmdir "$secret"' EXIT
-        age-keygen -o "$secret/id"
-        age-keygen -y "$secret/id" >"$base/recipient.txt"
-        printf '%s\n' "Задайте отдельную длинную фразу восстановления. Сохраните её в менеджере паролей."
-        age -p -o "$base/recovery.pending" "$secret/id"
-        mv "$base/recovery.pending" "$base/recovery.age"
-        rm -f -- "$secret/id"
-        rmdir "$secret"
-        trap - EXIT
-    fi
-    printf '%s\n' "Проверка ключа. Повторите фразу восстановления."
-    age -d "$base/recovery.age" | age-keygen -y | cmp - "$base/recipient.txt" || fail "Не удалось проверить ключ."
-    printf '%s\n' "Скопируйте $base/recovery.age за пределы сервера. Это зашифрованный ключ для резервных копий."
+# The old EXIT trap could lose its local variable after a failed first setup.
+cleanup_legacy_key() {
+    local dir
+    [[ -s "$base/recipient.txt" ]] || return 0
+    for dir in /dev/shm/st-key.????????; do
+        [[ -d "$dir" && -O "$dir" && ! -L "$dir" && $(stat -c %a "$dir") == 700 ]] || continue
+        [[ -f "$dir/id" && -O "$dir/id" && ! -L "$dir/id" ]] || continue
+        if age-keygen -y "$dir/id" 2>/dev/null | cmp -s - "$base/recipient.txt"; then
+            rm -- "$dir/id"
+            rmdir -- "$dir"
+            printf '%s\n' "Временный ключ незавершённой установки удалён."
+        fi
+    done
 }
+recovery_key() (
+    if [[ -e "$base/recovery.age" ]]; then
+        [[ -s "$base/recovery.age" && -s "$base/recipient.txt" ]] || fail "Повреждён комплект ключей. Файлы сохранены."
+        printf '%s\n' "Введите сохранённую фразу восстановления."
+        age -d "$base/recovery.age" | age-keygen -y | cmp -s - "$base/recipient.txt" || fail "Не удалось проверить ключ. Файлы сохранены."
+    else
+        [[ ! -e "$base/prepared" && ! -e "$base/staged" && ! -e "$base/data" ]] || fail "Восстановите прежний ключ из копии."
+        if compgen -G "$base/archives/*.age" >/dev/null || [[ -s "$base/recovery.pending" ]]; then
+            fail "Найдены архивы или незавершённый ключ. Файлы сохранены."
+        fi
+        cleanup_legacy_key
+        rm -f -- "$base/recovery.pending"
+        work=$(mktemp -d "$base/.recovery.XXXXXXXX")
+        trap 'rm -f -- "$work/key.age" "$work/recipient"; rmdir -- "$work"' EXIT
+        printf '%s\n' "Сохраните новую длинную фразу восстановления в менеджере паролей. Введите её дважды и ещё раз для проверки."
+        # The plaintext identity only crosses pipes. Do not publish either file until verified.
+        for attempt in 1 2 3; do
+            if age-keygen 2>/dev/null | age -p -o "$work/key.age"; then
+                break
+            fi
+            (( attempt < 3 )) || fail "Ключ не создан. Повторите prepare."
+            rm -f -- "$work/key.age"
+            printf '%s\n' "Ключ не создан. Введите фразу заново."
+        done
+        printf '%s\n' "Проверка ключа. Повторите фразу восстановления."
+        age -d "$work/key.age" | age-keygen -y >"$work/recipient" || fail "Проверка не прошла. Повторите prepare."
+        [[ -s "$work/recipient" ]] || fail "Пустой получатель. Повторите prepare."
+        mv -- "$work/recipient" "$base/recipient.txt"
+        mv -- "$work/key.age" "$base/recovery.age"
+    fi
+    printf '%s\n' "Скопируйте $base/recovery.age за пределы сервера. Это зашифрованный ключ для резервных копий."
+)
 check_release() {
     [[ -s "$base/prepared" && $(cat "$base/prepared") == "$ST_REVISION" ]] || fail "Сначала выполните prepare."
 }
