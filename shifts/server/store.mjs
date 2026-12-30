@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import { historyBatch, prepareHistory } from "./history.mjs";
 import { DatabaseSync } from "node:sqlite";
 import {
   createCipheriv,
@@ -369,6 +370,31 @@ export function store(
     run("INSERT OR IGNORE INTO recipe_book(id,content) VALUES (1,?)", content);
     return { count: recipeCount() };
   }
+  function installHistory(body) {
+    const batch = historyBatch(body);
+    requireValue(batch, 403, "Выпуск не подтверждён.");
+    const row = read();
+    const prepare = (data) => {
+      try {
+        return prepareHistory(data, batch);
+      } catch (e) {
+        if (e instanceof RangeError) throw new Refused(409, e.message);
+        throw e;
+      }
+    };
+    const { summary, updated } = prepare(JSON.parse(row.content));
+    if (body.mode !== "install" || !updated) return summary;
+    const snapshot = backup();
+    return tx(() => {
+      requireValue(run(
+        "UPDATE roster SET content=?,version=version+1 WHERE id=1 AND version=?",
+        JSON.stringify(updated), row.version,
+      ).changes === 1, 409, conflict);
+      const saved = prepare(JSON.parse(read().content)).summary;
+      requireValue(saved.verified, 409, "Не прошла сверка архива.");
+      return { ...saved, snapshot };
+    });
+  }
   function perform(auth, path, body) {
     const op = () => {
       if (path === "logout") {
@@ -564,6 +590,7 @@ export function store(
     perform,
     recipeCount,
     installRecipes,
+    installHistory,
     backup,
     migrate,
     reset: (uid, pin) => tx(() => setPin(uid, pin)),
