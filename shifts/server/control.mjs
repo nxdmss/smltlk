@@ -32,20 +32,21 @@ function input() {
   }
   return rl;
 }
-async function pin(name) {
-  async function one(label) {
-    const reader = input();
-    if (!process.stdin.isTTY)
-      throw Error("Откройте CMD и запустите команду в интерактивном режиме.");
-    process.stdout.write(label + " (3 цифры, ввод скрыт) > ");
-    hidden = true;
-    try {
-      return (await reader.question("")).trim();
-    } finally {
-      hidden = false;
-      process.stdout.write("\n");
-    }
+async function secret(label) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY)
+    throw Error("Нужна личная интерактивная консоль.");
+  const reader = input();
+  process.stdout.write(label + " (ввод скрыт) > ");
+  hidden = true;
+  try {
+    return (await reader.question("")).trim();
+  } finally {
+    hidden = false;
+    process.stdout.write("\n");
   }
+}
+async function pin(name) {
+  const one = (label) => secret(label + " · 3 цифры");
   for (;;) {
     const value = await one(name);
     if (!/^\d{3}$/.test(value)) {
@@ -148,6 +149,25 @@ async function action(op) {
     return;
   }
   if (!db.read()) throw Error("Сначала запустите START.cmd.");
+  if (op === "verify-manager") {
+    if (!db.ready()) throw Error("Сначала настройте пароль.");
+    const code = await secret("Код администратора");
+    const password = await secret("Пароль администратора");
+    const { session, view } = db.login({ pin: code, password }, PUBLIC);
+    db.perform({ session, origin: PUBLIC }, "logout", {});
+    if (!view.admin) throw Error("Нужна учётная запись администратора.");
+    console.log("Вход администратора проверен. Тестовый сеанс закрыт.");
+    return;
+  }
+  if (op === "protect" || op === "rotate-manager") {
+    if (!process.stdin.isTTY || !process.stdout.isTTY)
+      throw Error("Нужна личная интерактивная консоль.");
+    const password = db.protect(op === "rotate-manager");
+    console.log("Сохраните пароль администратора в менеджере паролей. Он показывается один раз.");
+    console.log(password);
+    console.log("Для входа нужен также действующий трёхзначный код.");
+    return;
+  }
   if (op === "enroll") {
     // Accept the code on stdin, never as a process argument.
     let code = "";

@@ -15,5 +15,7 @@ web/app.css
 *.bak
 *.db*
 *.pem
+*.age
+__pycache__/
 deploy/windows/domain.txt
 deploy/windows/Build.Dockerfile

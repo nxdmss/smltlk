@@ -1,0 +1,21 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$ST_DOMAIN} {
+	header {
+		-Server
+		Strict-Transport-Security "max-age=2592000"
+	}
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy app:3000
+}
+
+www.{$ST_DOMAIN} {
+	redir https://{$ST_DOMAIN}{uri} permanent
+}

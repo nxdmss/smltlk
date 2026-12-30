@@ -1,0 +1,68 @@
+name: smalltalk-cloud
+services:
+  app:
+    build:
+      context: ../..
+      args:
+        ST_DOMAIN: ${ST_DOMAIN:?Specify domain}
+        ST_REVISION: ${ST_REVISION:?Specify revision}
+    pull_policy: never
+    image: smalltalk-cloud:${ST_REVISION:?Specify revision}
+    environment:
+      ST_REQUIRE_SECURE: "1"
+    user: "1000:1000"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [private]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=48m
+    volumes:
+      - type: bind
+        source: /var/lib/smalltalk-vps/data
+        target: /data
+        bind: { create_host_path: false }
+    pids_limit: 96
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>r.json()).then(j=>process.exit(j.ok && j.login==='password' ? 0 : 1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 4s
+      retries: 4
+    logging: &logs
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+  gateway:
+    profiles: [public]
+    image: caddy:2-alpine
+    environment:
+      ST_DOMAIN: ${ST_DOMAIN:?Specify domain}
+    depends_on:
+      app: { condition: service_healthy }
+    restart: unless-stopped
+    read_only: true
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    networks: [front, private]
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /var/lib/smalltalk-vps/caddy:/data
+      - /var/lib/smalltalk-vps/config:/config
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
+    pids_limit: 96
+    mem_limit: 256m
+    logging: *logs
+networks:
+  front: {}
+  private:
+    internal: true

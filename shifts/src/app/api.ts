@@ -35,8 +35,8 @@ export async function signOut() {
   notify("out");
   await post("logout", {});
 }
-export async function signIn(pin: string) {
-  const { view } = await post<{ view: View }>("login", { pin });
+export async function signIn(pin: string, password?: string) {
+  const { view } = await post<{ view: View }>("login", { pin, password });
   notify("in");
   return view;
 }
@@ -107,7 +107,8 @@ export const transferChoices = (give: string, version: number) =>
 export const getRecipes = () => post<RecipeBook>("recipes", {});
 
 // Keep individual staff codes out of the roster and background refreshes.
-export const getStaffCode = (id: string) => post<{ code: string | null }>("staff-code", { id });
+export const getStaffCode = (id: string) => post<{ code: string | null; issued?: boolean }>("staff-code", { id });
+export const issuePassword = (id: string) => post<{ password: string }>("issue-password", { id });
 
 export const suppliesApi = {
   catalog: () => post<Catalog>("supplies", { action: "catalog" }),

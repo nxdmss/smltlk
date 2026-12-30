@@ -1,0 +1,15 @@
+[Unit]
+Description=Small Talk encrypted database backup
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash /opt/smalltalk/shifts/deploy/beget/backup.sh
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/smalltalk-vps/archives /dev/shm
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+TimeoutStartSec=10min

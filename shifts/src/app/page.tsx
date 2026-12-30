@@ -16,6 +16,34 @@ const msg = (e: unknown) =>
     ? e.message
     : "Не удалось подключиться. Проверьте соединение.";
 
+function PasswordGate({ busy, error, unlock, onInput }: {
+  busy: boolean;
+  error: string;
+  unlock: (code: string, password: string) => void;
+  onInput: () => void;
+}) {
+  return (
+    <main className="pin-screen">
+      <div className="pin-art"><Brand /><h1>График смен</h1></div>
+      <div className="pin-panel">
+        <form className="access-form" onInput={onInput} onSubmit={event => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          unlock(String(form.get("pin")), String(form.get("password")).trim());
+        }}>
+          <h2>Вход в команду</h2>
+          <label>Код входа<input name="pin" inputMode="numeric" pattern="[0-9]{3}" maxLength={3}
+            autoComplete="username" required placeholder="3 цифры" /></label>
+          <label>Пароль<input name="password" type="password" autoComplete="current-password"
+            autoCapitalize="none" spellCheck={false} required /></label>
+          <button type="submit" className="primary" disabled={busy}>{busy ? "Проверяем…" : "Войти"}</button>
+          <small role="status" className={error ? "access-error" : ""}>{error || "Получите личный пароль у администратора."}</small>
+        </form>
+      </div>
+    </main>
+  );
+}
+
 function Gate({
   unlock,
   busy,
@@ -248,14 +276,14 @@ export default function App() {
       }
     }
   }
-  async function unlock(code: string) {
+  async function unlock(code: string, password?: string) {
     if (working.current) return;
     const id = ++seq.current;
     working.current = true;
     setBusy(true);
     setError("");
     try {
-      const data = await signIn(code);
+      const data = await signIn(code, password);
       if (id !== seq.current) return;
       enter(data);
     } catch (e) {
@@ -380,8 +408,10 @@ export default function App() {
         )}
       </main>
     );
-  if (!view || !focus)
-    return <Gate {...{ busy, error, unlock }} onInput={() => setError("")} />;
+  if (!view || !focus) {
+    const Login = document.documentElement.dataset.access === "password" ? PasswordGate : Gate;
+    return <Login {...{ busy, error, unlock }} onInput={() => setError("")} />;
+  }
   const self = view.people.find((p) => p.id === view.profile);
   const offers = [...(view.transfers ?? []), ...(view.exchanges ?? [])];
   const reports = view.supplies?.unread ?? [];

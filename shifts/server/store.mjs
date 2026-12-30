@@ -81,6 +81,9 @@ export function store(
 ) {
   base = resolve(base);
   backupDir = resolve(backupDir);
+  if (process.env.ST_REQUIRE_SECURE === "1" &&
+      [fileName, "login-index.key", "staff-codes.key"].some(name => !existsSync(join(base, name))))
+    throw Error("Нет полной базы и ключей. Запуск запрещён.");
   mkdirSync(base, { recursive: true, mode: 0o700 });
   const key = localKey(base, "login-index.key");
   const staffKey = localKey(base, "staff-codes.key");
@@ -118,6 +121,31 @@ export function store(
   const orders = supplies(db, requireValue);
   const run = (s, ...params) => db.prepare(s).run(...params);
   const first = (s, ...params) => db.prepare(s).get(...params);
+  // Persist the switch in SQLite. Clearing an environment variable or changing
+  // the deployment must never turn PIN-only login back on for migrated data.
+  const secure = () => !!first("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='access_keys'");
+  const ready = () => secure() && !!first("SELECT 1 FROM access_keys WHERE uid='manager'");
+  // Only uniformly random, server-generated 144-bit credentials. No chosen
+  // passwords. As with browser tokens, never store the original credential.
+  const passwordTag = (value) => digest("smalltalk/access/v1/" + value);
+  function issue(uid) {
+    const password = randomBytes(18).toString("base64url");
+    run("INSERT INTO access_keys(uid,tag) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET tag=excluded.tag",
+      uid, passwordTag(password));
+    revoke(uid);
+    return password;
+  }
+  function protect(rotate = false) {
+    return tx(() => {
+      requireValue(read() && first("SELECT 1 FROM accounts WHERE uid='manager'"), 409, "Нет администратора.");
+      requireValue(rotate ? secure() : !secure(), 409, "Проверьте режим входа.");
+      if (!rotate) {
+        db.exec("CREATE TABLE access_keys(uid TEXT PRIMARY KEY REFERENCES accounts(uid) ON DELETE CASCADE,tag TEXT NOT NULL UNIQUE)");
+        run("DELETE FROM pin_sessions");
+      }
+      return issue("manager");
+    });
+  }
   function tx(callback) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -218,6 +246,7 @@ export function store(
   }
   function migrate({ data, source }) {
     return tx(() => {
+      requireValue(!secure(), 403, "Здесь нужен полный перенос базы.");
       requireValue(read(), 400, "Сначала запустите START.cmd");
       run("DELETE FROM accounts WHERE uid NOT IN ('manager','p0')");
       run("DELETE FROM pin_sessions");
@@ -317,13 +346,24 @@ export function store(
     }
     return v;
   }
-  function login({ pin }, origin, previous = "") {
+  function login({ pin, password }, origin, previous = "") {
     requireValue(origin === LOCAL || origin === PUBLIC, 403, "Неверный адрес.");
     requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
     return tx(() => {
-      const found = matches(pin);
-      requireValue(found.length === 1, 403, invalid);
-      const { uid, salt } = found[0];
+      let account;
+      const protectedLogin = secure();
+      if (protectedLogin || process.env.ST_REQUIRE_SECURE === "1") {
+        const denied = "Проверьте код и пароль.";
+        requireValue(ready() && typeof password === "string" && /^[A-Za-z0-9_-]{24}$/.test(password), 403, denied);
+        account = first("SELECT a.* FROM accounts a JOIN access_keys k ON a.uid=k.uid WHERE k.tag=?", passwordTag(password));
+        requireValue(account && timingSafeEqual(account.verifier,
+          pbkdf2Sync(pin, account.salt, 600000, 32, "sha256")), 403, denied);
+      } else {
+        const found = matches(pin);
+        requireValue(found.length === 1, 403, invalid);
+        account = found[0];
+      }
+      const { uid, salt } = account;
       const result = view(read(), uid);
       remember(uid, salt, lookup(pin));
       const session = randomToken(),
@@ -340,7 +380,7 @@ export function store(
         digest(session),
         uid,
         origin,
-        now + sessionLifetime,
+        now + (protectedLogin && uid === "manager" ? 12 * 3600000 : sessionLifetime),
       );
       return { session, view: result };
     });
@@ -387,7 +427,7 @@ export function store(
       const row = read();
       if (path === "resume") {
         const profile = view(row, uid);
-        run(
+        if (!(manager && secure())) run(
           "UPDATE pin_sessions SET expires=? WHERE hash=? AND scope=?",
           Date.now() + sessionLifetime,
           digest(auth.session),
@@ -399,13 +439,19 @@ export function store(
       const d = JSON.parse(row.content);
       requireValue(manager || countByOwner(d, uid), 403, invalid);
       if (path === "supplies") return orders.handle(uid, d.people, body);
-      if (path === "staff-code") {
+      if (path === "staff-code" || path === "issue-password") {
         requireValue(manager, 403, "Только для администратора.");
         requireValue(
           typeof body.id === "string" && body.id !== "manager" && countByOwner(d, body.id),
           404, "Сотрудник не найден.",
         );
-        return { code: readStaffCode(body.id) };
+        if (path === "issue-password") {
+          requireValue(ready() && accountIds().has(body.id), 403, "Сначала сохраните код входа.");
+          return { password: issue(body.id) };
+        }
+        return { code: readStaffCode(body.id), ...(secure() ? {
+          issued: !!first("SELECT 1 FROM access_keys WHERE uid=?", body.id),
+        } : {}) };
       }
       if (path === "recipes") {
         const book = first("SELECT content FROM recipe_book WHERE id=1");
@@ -488,6 +534,7 @@ export function store(
     return ["view", "options", "recipes", "staff-code"].includes(path) ? op() : tx(op);
   }
   function backup({ daily = false } = {}) {
+    requireValue(!secure(), 403, "Используйте зашифрованные резервные копии.");
     mkdirSync(backupDir, { recursive: true, mode: 0o700 });
     const stamp = new Date().toISOString().replaceAll(":", "-");
     const filename = daily
@@ -516,6 +563,7 @@ export function store(
     return filename;
   }
   function restore(file) {
+    requireValue(!secure(), 403, "Используйте полное восстановление.");
     const copy = new DatabaseSync(file, { readOnly: true });
     try {
       requireValue(
@@ -561,6 +609,9 @@ export function store(
     }
   }
   return {
+    secure,
+    ready,
+    protect,
     read,
     init,
     restore,

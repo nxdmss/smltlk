@@ -87,7 +87,7 @@ async function readJson(req) {
     throw new Refused(400, "Проверьте параметры.");
   return b;
 }
-// Short, per-client cooldown for repeated errors. No extra sign-in step.
+// Short, per-client cooldown for repeated errors.
 function loginGuard() {
   const failures = new Map();
   return (req, isPublic, login) => {
@@ -121,6 +121,11 @@ function loginGuard() {
   };
 }
 export function application(db) {
+  const secure = db.secure();
+  if ((secure || process.env.ST_REQUIRE_SECURE === "1") && !db.ready())
+    throw Error("Сначала настройте защищённый вход через консоль.");
+  const home = secure ? Buffer.from(files.get("/").bytes.toString()
+    .replace('<html lang="ru">', '<html lang="ru" data-access="password">')) : files.get("/").bytes;
   const guard = loginGuard();
   return http.createServer(
     { requestTimeout: 20000, headersTimeout: 12000, maxHeaderSize: 12288 },
@@ -144,7 +149,7 @@ export function application(db) {
           return json(res, 200, {
             ok: true,
             service: "smalltalk-shifts",
-            login: "pin",
+            login: secure ? "password" : "pin",
             recipes: db.recipeCount(),
             revision: process.env.ST_REVISION || "local",
           });
@@ -166,11 +171,11 @@ export function application(db) {
               "public, max-age=0, must-revalidate",
             );
           res.writeHead(200);
-          res.end(req.method === "HEAD" ? undefined : file.bytes);
+          res.end(req.method === "HEAD" ? undefined : path === "/" ? home : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|supplies|recipes|recipe-release)$/.exec(path)?.[1];
-        if (req.method !== "POST" || !op)
+        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|issue-password|supplies|recipes|recipe-release)$/.exec(path)?.[1];
+        if (req.method !== "POST" || !op || (secure && op === "recipe-release") || (!secure && op === "issue-password"))
           throw new Refused(404, "Нет такого запроса.");
         const origin = isPublic ? PUBLIC : LOCAL;
         if (
@@ -235,8 +240,10 @@ if (
       console.error("Не удалось создать ежедневную копию", e.code || e.name);
     }
   }
-  daily();
-  setInterval(daily, 3600000).unref();
+  if (!db.secure()) {
+    daily();
+    setInterval(daily, 3600000).unref();
+  }
   app.listen(3000, process.env.BIND_ADDRESS || "127.0.0.1", () =>
     console.log("Small Talk запущен"),
   );

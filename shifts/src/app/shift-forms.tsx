@@ -32,7 +32,7 @@ import {
 } from "@/lib/schedule";
 import { canStaff, assignmentError, sameAssignment, skillNames } from "@/lib/skills";
 import { type DraftRate, payrollPreview, rateDates } from "@/lib/pay";
-import { getStaffCode } from "./api";
+import { getStaffCode, issuePassword } from "./api";
 import { hoursFor, sameHours } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
 import { SheetColor } from "./sheet-color";
@@ -347,13 +347,36 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
   const { periods } = rows.get(p.id)!;
   const [person, set] = useState({ ...p });
   const [savedCode, setSavedCode] = useState<string | null | undefined>(p.hasPin ? undefined : null);
+  const [issued, setIssued] = useState<boolean>();
+  const [issuedPassword, setIssuedPassword] = useState("");
+  const [issuing, setIssuing] = useState(false);
+  const [accessError, setAccessError] = useState("");
+  async function generate() {
+    if (issuing || !p.hasPin || changed) return;
+    if (issued && !window.confirm("Заменить пароль? Все устройства сотрудника выйдут из аккаунта.")) return;
+    setIssuing(true);
+    setAccessError("");
+    setIssuedPassword("");
+    try {
+      const result = await issuePassword(p.id);
+      setIssuedPassword(result.password);
+      setIssued(true);
+    } catch {
+      setAccessError("Не удалось получить пароль. Откройте карточку заново.");
+    } finally {
+      setIssuing(false);
+    }
+  }
   const [codeError, setCodeError] = useState(false);
   const [typed, setTyped] = useState<string>();
   useEffect(() => {
+    setIssuedPassword("");
+    setIssued(undefined);
+    setAccessError("");
     if (!p.hasPin) return;
     let active = true;
     getStaffCode(p.id).then(
-      ({ code }) => { if (active) setSavedCode(code); },
+      ({ code, issued }) => { if (active) { setSavedCode(code); setIssued(issued); } },
       () => { if (active) setCodeError(true); },
     );
     return () => { active = false; };
@@ -462,6 +485,21 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
       {p.hasPin && savedCode === null && !code && (
         <small className="code-note">Введите прежний код один раз или задайте новый.</small>
       )}
+      {issued !== undefined && p.hasPin && <div className="access-issue">
+        {issuedPassword ? <>
+          <label>Личный пароль
+            <input value={issuedPassword} readOnly autoComplete="off" spellCheck={false}
+              onFocus={e => e.currentTarget.select()} />
+          </label>
+          <small>Передайте сотруднику лично. После закрытия пароль исчезнет.</small>
+          <button type="button" className="secondary" onClick={() => setIssuedPassword("")}>Скрыть</button>
+        </> : <>
+          <button type="button" className="secondary" disabled={busy || changed || issuing}
+            onClick={() => void generate()}>{issuing ? "Готовим…" : issued ? "Заменить пароль" : "Выдать пароль"}</button>
+          <small>{changed ? "Сначала сохраните изменения." : issued ? "Замена завершит все сеансы сотрудника." : "Без пароля войти нельзя."}</small>
+        </>}
+        {accessError && <small role="alert" className="access-error">{accessError}</small>}
+      </div>}
       <Message error={periods.find((period) => period.issue)?.issue || errors[0] || error ||
         (codeError ? "Код не загрузился. Откройте карточку ещё раз." : "")} />
       {(!p.id || changed) && (
