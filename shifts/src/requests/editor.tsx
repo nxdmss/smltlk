@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { suppliesApi } from "../app/api";
 import { Modal, Message } from "../app/ui";
-import { categories, groups, units, unitLabel, type Catalog, type Product, type Pool, type Group, type Unit } from "./model";
+import { categories, groups, names, units, unitLabel, type Catalog, type Product, type Pool, type Group, type Unit } from "./model";
 import { message } from "./report";
 
 export function ProductGroups({ items, pool, row }: {
@@ -29,15 +29,15 @@ export function CatalogEditor({ catalog, saved, reload }: EditorProps) {
     <div className="rq-catalog-tools">
       <div role="group" className="rq-points" aria-label="Список товаров">
         <button aria-pressed={pool === "workshop"} onClick={() => setPool("workshop")}>Цех</button>
-        <button aria-pressed={pool === "shop"} onClick={() => setPool("shop")}>Камиле</button>
+        <button aria-pressed={pool === "shop"} onClick={() => setPool("shop")}>{names.kamila}</button>
       </div>
       <button className="primary" onClick={() => select({ id:"", name:"", group: pool === "workshop" ? "food" : "desserts", unit:"шт" })}>
         <Plus/>Товар
       </button>
     </div>
     <p className="rq-explain">{pool === "workshop"
-      ? "Общий список для заказа в цех и инвентаризации на всех точках."
-      : "Эти товары сотрудники отмечают в остатках для Камилы на всех точках."}</p>
+      ? "В цех заказывают поштучно. Здесь указаны единицы для инвентаризации."
+      : "Эти товары сотрудники отмечают в остатках для Камиллы на всех точках."}</p>
     <ProductGroups items={catalog.items} pool={pool} row={p =>
       <button className="rq-edit" key={p.id} onClick={() => select(p)}>
         <span>{p.name}</span><small>{unitLabel(p.unit)}</small><Pencil/>
@@ -71,12 +71,12 @@ function EditProduct({ pool, product, version, saved, close, reload }: Omit<Edit
   }
   return <Modal title={removing ? "Убрать товар?" : product.id ? "Изменить товар" : "Новый товар"} small onClose={() => !busy && close()}>
     <form className="rq-modal rq-edit-form" onSubmit={e => { e.preventDefault(); void save(); }}>
-      {removing ? <p>«{product.name}» исчезнет {pool === "workshop" ? "из заказа в цех и инвентаризации" : "из остатков для Камилы"}. Отправленные заявки сохранятся.</p> : <>
+      {removing ? <p>«{product.name}» исчезнет {pool === "workshop" ? "из заказа в цех и инвентаризации" : "из остатков для Камиллы"}. Отправленные заявки сохранятся.</p> : <>
         <label>Название<input autoFocus maxLength={64} required value={name} onChange={e => rename(e.target.value)}/></label>
         <label>Группа<select value={group} onChange={e => setGroup(e.target.value as Group)}>
           {categories[pool].map(g => <option key={g} value={g}>{groups[g]}</option>)}
         </select></label>
-        <label>Единица измерения<select value={unit} onChange={e => setUnit(e.target.value as Unit)}>
+        <label>{pool === "workshop" ? "Единица для инвентаризации" : "Единица измерения"}<select value={unit} onChange={e => setUnit(e.target.value as Unit)}>
           {units.map(u => <option key={u} value={u}>{unitLabel(u)}</option>)}
         </select></label>
       </>}

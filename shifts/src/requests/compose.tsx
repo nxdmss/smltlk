@@ -7,13 +7,15 @@ import { ProductGroups } from "./editor";
 import { dateText, message, ReportBody } from "./report";
 import {
   type Catalog, type Product, type Section, type Submission, type Receipt, type Contents,
-  decimal, formatAmount, increment, makeContents, names, poolFor, poolOf, sections, unitLabel,
+  decimal, formatAmount, increment, makeContents, names, orderUnit, poolFor, poolOf, sections, unitFor, unitLabel,
 } from "./model";
 
 type Fields = Record<string, string>;
-type Draft = Record<Section, Fields> & { needs: string[]; token: string; version: number };
+type Draft = Record<Section, Fields> & {
+  needs: string[]; token: string; version: number; orderUnit: typeof orderUnit; previous?: Fields;
+};
 const fresh = (version: number): Draft => ({
-  version, token: crypto.randomUUID(), order: {}, stock: {}, kamila: {}, needs: [""],
+  version, token: crypto.randomUUID(), orderUnit, order: {}, stock: {}, kamila: {}, needs: [""],
 });
 const icons = { order: PackageOpen, stock: ClipboardList, kamila: ShoppingBag };
 const titles = { order: "Сколько заказать", stock: "Остатки цеха", kamila: "Остатки на точке" };
@@ -28,6 +30,17 @@ function load(key: string, catalog: Catalog) {
         draft[section] = Object.fromEntries(Object.entries(draft[section])
           .filter(([id, value]) => ids.has(id) && typeof value === "string"));
       }
+      // Retain legacy weights as a reminder only. A 3000 g draft must never order 3000 bottles.
+      if (draft.orderUnit !== orderUnit) {
+        draft.orderUnit = orderUnit;
+        draft.previous = {};
+        for (const p of catalog.items) {
+          if (p.unit !== orderUnit && numeric(draft.order[p.id] ?? "") > 0) {
+            draft.previous[p.id] = draft.order[p.id] + " " + unitLabel(p.unit);
+            delete draft.order[p.id];
+          }
+        }
+      }
       if (Array.isArray(draft.needs) && draft.needs.every(s => typeof s === "string"))
         return { draft: { ...draft, version: catalog.version }, updated };
     }
@@ -41,14 +54,16 @@ const amounts = (values: Fields) => Object.fromEntries(
 );
 function submission(draft: Draft, shop: number): Submission {
   return {
-    token: draft.token, shop, order: amounts(draft.order), stock: amounts(draft.stock),
+    token: draft.token, shop, orderUnit, order: amounts(draft.order), stock: amounts(draft.stock),
     kamila: amounts(draft.kamila), needs: draft.needs.map(s => s.trim()).filter(Boolean),
   };
 }
-function Counter({ product, value, order, update }: {
-  product: Product; value: string; order: boolean; update: (value: string) => void;
+function Counter({ product, value, section, update }: {
+  product: Product; value: string; section: Section; update: (value: string) => void;
 }) {
-  const { unit, name } = product;
+  const { name } = product;
+  const unit = unitFor(section, product);
+  const order = section === "order";
   const step = increment(unit);
   const number = numeric(value);
   const change = (by: number) => update(formatAmount(Number(Math.max(0, number + by).toFixed(3))));
@@ -124,13 +139,18 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
   };
   const total = filled.order + filled.stock + filled.kamila;
   const place = locationName(shop);
+  const previous = catalog.items.filter(p => draft.previous?.[p.id] && draft.order[p.id] === undefined)
+    .map(p => p.name + " " + draft.previous?.[p.id]).join(", ");
+  const reminder = previous && <p className="rq-update" role="status">
+    В черновике было {previous}. Чтобы добавить эти позиции в заказ, укажите количество в штуках.
+  </p>;
 
   useEffect(() => {
     try {
-      if (total || draft.needs.length > 1) sessionStorage.setItem(key, JSON.stringify(draft));
+      if (total || previous || draft.needs.length > 1) sessionStorage.setItem(key, JSON.stringify(draft));
       else sessionStorage.removeItem(key);
     } catch {}
-  }, [key, draft, total]);
+  }, [key, draft, total, previous]);
 
   function update(partial: Partial<Draft>) {
     setUndo(undefined);
@@ -193,6 +213,7 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
       })}
     </div>
     {updated && !sent && <p className="rq-update" role="status">Список товаров изменился. Проверьте остатки и заказ ещё раз.</p>}
+    {active === "order" && reminder}
     <div className="rq-work">
       <div>
         <div className="rq-subhead">
@@ -202,7 +223,7 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
             {undo ? "Отменить нули" : "Пустые в ноль"}</button>}
         </div>
         {products.length ? <ProductGroups items={products} pool={pool} row={p =>
-          <Counter key={active + p.id} product={p} order={active === "order"} value={draft[active][p.id] ?? ""}
+          <Counter key={active + p.id} product={p} section={active} value={draft[active][p.id] ?? ""}
             update={value => update({ [active]: { ...draft[active], [p.id]: value } })} />
         }/> : <p className="rq-explain">Список пуст. Администратор может добавить товары.</p>}
         {active === "kamila" && <Needs values={draft.needs} edit={needs => update({ needs })}/>}
@@ -227,6 +248,7 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
           <button type="button" className="primary full" onClick={close}>Готово</button>
         </div> : <>
           <p className="rq-byline">{fullDay(today)} · Администратору</p>
+          {reminder}
           <ReportBody contents={review.contents}/>
           <div className="rq-confirm">
             <Message error={error}/>

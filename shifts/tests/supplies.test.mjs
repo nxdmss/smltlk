@@ -26,7 +26,7 @@ function setup(t) {
   const { items, version } = action("staff", "catalog");
   const id = name => items.find(i => i.name === name).id;
   const draft = () => ({
-    shop: 0, token: randomUUID(), version,
+    shop: 0, token: randomUUID(), version, orderUnit: "шт",
     order: { [id("Круассан")]: 6, [id("Кленовый пекан")]: 4, [id("Сэндвич")]: 0 },
     stock: { [id("Круассан")]: 0, [id("Кленовый пекан")]: 3, [id("Малиновая")]: 1710 },
     kamila: { [id("Милка")]: 0, [id("Куки шоколад")]: 1 },
@@ -69,6 +69,22 @@ test("A single dated submission keeps three kinds of quantity separate and notif
   assert.equal(read("admin").supplies.unread.length,0);
 });
 
+test("Workshop orders count whole pieces independently of stock units and reject old weight submissions", t => {
+  const { action, draft, id } = setup(t);
+  const coldBrew = id("Колд брю");
+  const body = { ...draft(), order: { [coldBrew]: 10 }, stock: { [coldBrew]: 1710 } };
+  const { orderUnit, ...old } = body;
+  assert.throws(() => action("staff", "submit", { ...old, order: { [coldBrew]: 3000 } }), /Обновите страницу/);
+  assert.throws(() => action("staff", "submit", { ...body, order: { [coldBrew]: 0.5 } }), /количество/);
+  const sent = action("staff", "submit", body);
+  const { contents } = action("admin", "open", { id: sent.id });
+  assert.equal(contents.order[0].amount, 10);
+  assert.equal(contents.order[0].unit, "шт");
+  assert.equal(contents.stock[0].amount, 1710);
+  assert.equal(contents.stock[0].unit, "г");
+  assert.equal(action("admin", "list").entries.length, 1);
+});
+
 test("Catalog changes are admin-only, immutable for receipts and shared by orders and stock",t=>{
   const {action, id, version, draft, db, temp, sign} = setup(t);
   const item = { name:"Пробный сироп", group:"bases", unit:"л" };
@@ -81,14 +97,18 @@ test("Catalog changes are admin-only, immutable for receipts and shared by order
   assert.throws(()=>action("admin","edit",{version:add.version,change}),/уже есть/);
   assert.throws(()=>action("staff","submit",draft()),e=>e.status===409);
   const key=add.items.at(-1).id;
-  const saved=action("staff","submit",{...draft(),version:add.version,order:{[key]:1.25},stock:{[key]:0}});
-  assert.equal(saved.contents.order[0].unit,"л");
+  assert.throws(()=>action("staff","submit",{...draft(),version:add.version,order:{[key]:1.25}}),/количество/);
+  const saved=action("staff","submit",{...draft(),version:add.version,order:{[key]:2},stock:{[key]:1.25}});
+  assert.equal(saved.contents.order[0].unit,"шт");
+  assert.equal(saved.contents.stock[0].unit,"л");
+  assert.equal(saved.contents.stock[0].amount,1.25);
   assert.equal(saved.contents.stock[0].name,item.name);
   const edit = action("admin","edit",{version:add.version,change:{id:key,item:{...item,unit:"г"}}});
   assert.notEqual(edit.items.at(-1).id,key);
   const remove=action("admin","edit",{version:edit.version,change:{id:id("Круассан")}});
   assert.ok(!remove.items.some(p=>p.name==="Круассан"));
-  assert.equal(action("admin","open",{id:saved.id}).contents.order[0].unit,"л");
+  assert.equal(action("admin","open",{id:saved.id}).contents.order[0].unit,"шт");
+  assert.equal(action("admin","open",{id:saved.id}).contents.stock[0].unit,"л");
   assert.ok(action("admin","open",{id:snapshot.id}).contents.stock.some(p=>p.name==="Круассан"));
   db.restore(join(temp,"backup",file));
   const admin=sign("401");

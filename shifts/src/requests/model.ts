@@ -21,12 +21,15 @@ export const poolOf = (group: Group): Pool => categories.workshop.includes(group
 export const sections = ["order", "stock", "kamila"] as const;
 export type Section = typeof sections[number];
 export const poolFor = (key: Section) => key === "kamila" ? "shop" : "workshop";
-export const names = { order: "В цех", stock: "Инвентаризация", kamila: "Камиле" };
+export const names = { order: "В цех", stock: "Инвентаризация", kamila: "Камилле" };
 export type Product = { id: string; name: string; group: Group; unit: Unit };
+export const orderUnit = "шт";
+export const unitFor = (section: Section, product: Product): Unit =>
+  section === "order" ? orderUnit : product.unit;
 export type Catalog = { version: number; items: Product[] };
 export type ChangeProduct = { id: string; item?: Omit<Product,"id"> };
 export type Amounts = Record<string,number>;
-export type Submission = { token: string; shop: number; needs: string[] } & Record<Section, Amounts>;
+export type Submission = { token: string; shop: number; needs: string[]; orderUnit: typeof orderUnit } & Record<Section, Amounts>;
 export type Line = Product & { amount: number };
 export type Contents = { needs: string[]; total: Record<Pool, number> } & Record<Section, Line[]>;
 export type Summary = {
@@ -87,10 +90,15 @@ export function makeContents(items: Product[], request: Submission): Contents {
     check(products.length === Object.keys(values).length, "Товары изменились. Проверьте заявку.");
     for (const p of products) {
       const amount = values[p.id];
+      const unit = unitFor(key, p);
+      // Old tabs still submit orders measured in grams or litres.
+      if (key === "order" && p.unit !== orderUnit && amount > 0) {
+        check(request.orderUnit === orderUnit, "Заказ в цех теперь в штуках. Обновите страницу и укажите количество заново.");
+      }
       check(Number.isFinite(amount) && amount >= 0 && amount <= 999999 &&
-        (decimal(p.unit) ? Number(amount.toFixed(3)) === amount : Number.isInteger(amount)),
+        (decimal(unit) ? Number(amount.toFixed(3)) === amount : Number.isInteger(amount)),
         "Проверьте количество для «" + p.name + "».");
-      if (key !== "order" || amount > 0) result[key].push({ ...p, amount });
+      if (key !== "order" || amount > 0) result[key].push({ ...p, unit, amount });
     }
   }
   check(sections.some(key => countRows(result, key)), "Укажите количество или добавьте строку в «Нужно».");
