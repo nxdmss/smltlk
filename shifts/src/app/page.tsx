@@ -4,6 +4,7 @@ import { DailyLinks, ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
 import { Bell, Delete, KeyRound, LogOut, Settings } from "lucide-react";
 import { ThemeDialog, useTheme } from "./theme";
+import { usePwaInstall } from "./pwa";
 import { PasswordDialog } from "./password-dialog";
 import { prettyDay, validDay, type View, type Change } from "@/lib/schedule";
 import { releasePush, useDevicePush } from "./schedule-push";
@@ -173,6 +174,7 @@ function Gate({
 
 export default function App() {
   const theme = useTheme();
+  const install = usePwaInstall();
   const [settings, setSettings] = useState(false);
   const [view, setView] = useState<View | null>(null),
     [focus, setFocus] = useState("");
@@ -378,6 +380,7 @@ export default function App() {
       setFocus((date) => (date === previous ? today : date));
   }, [today]);
   const signedIn = !!view;
+  const admin = view?.admin;
   const openSchedule = useCallback((day?: string) => {
     setNotices(false);
     setInboxJump(false);
@@ -407,25 +410,24 @@ export default function App() {
   }, [inboxJump, signedIn, busy]);
   useEffect(() => {
     if (!signedIn) return;
+    let pending: AbortController | undefined;
+    let stopped = false;
+    // Keep an admin's open edit tied to the version it was opened against.
+    const editing = () => admin && document.querySelector("dialog[open]:not([data-live])");
     async function refresh() {
-      if (
-        working.current ||
-        document.hidden ||
-        !active.current ||
-        (!notices && document.querySelector("dialog[open]:not([data-live])"))
-      )
-        return;
-      const id = ++seq.current;
+      if (pending || working.current || document.hidden || !active.current || editing()) return;
+      const id = seq.current;
+      const current = () => !stopped && id === seq.current && active.current;
+      const controller = new AbortController();
+      pending = controller;
+      const deadline = setTimeout(() => controller.abort(), 12000);
       try {
         // A PWA can stay open for months without another page load.
         // Renew its cookie once a day in place of a regular refresh.
         const renew = Date.now() - lastRenewed.current >= 86400000;
-        const data = renew ? await resume() : await request();
-        if (
-          seq.current !== id ||
-          (!notices && document.querySelector("dialog[open]:not([data-live])"))
-        )
-          return;
+        const data = renew ? await resume(controller.signal)
+          : await request(undefined, undefined, current, controller.signal);
+        if (!current() || editing()) return;
         if (!data) return lock();
         if (renew) lastRenewed.current = Date.now();
         setOffline(false);
@@ -436,23 +438,35 @@ export default function App() {
             : data,
         );
       } catch (e) {
-        if (id === seq.current) {
+        if (current()) {
           if ([401, 403].includes((e as { status: number }).status))
             lock(msg(e));
           else setOffline(true);
         }
+      } finally {
+        clearTimeout(deadline);
+        pending = undefined;
       }
     }
-    const interval = setInterval(refresh, 15000);
+    function onScheduleChanged(event: MessageEvent) {
+      if (event.origin === location.origin && event.data?.type === "schedule-changed") void refresh();
+    }
+    const interval = setInterval(refresh, 10000);
     if (notices || scheduleJump || inboxJump) void refresh();
     window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
     document.addEventListener("visibilitychange", refresh);
+    navigator.serviceWorker?.addEventListener("message", onScheduleChanged);
     return () => {
+      stopped = true;
+      pending?.abort();
       clearInterval(interval);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refresh);
+      navigator.serviceWorker?.removeEventListener("message", onScheduleChanged);
     };
-  }, [signedIn, lock, notices, scheduleJump, inboxJump]);
+  }, [signedIn, admin, lock, notices, scheduleJump, inboxJump]);
   if (starting)
     return (
       <main
@@ -558,13 +572,13 @@ export default function App() {
         )}
       </Workspace>
       {push.invite}
-      {settings && <ThemeDialog {...theme} onClose={() => setSettings(false)} />}
+      {settings && <ThemeDialog {...theme} onClose={() => setSettings(false)}>{install}</ThemeDialog>}
       {view.admin && passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)}
         onSaved={() => { lock(); setPasswordChanged(true); }} />}
       {report !== undefined && <ReportDialog id={report} canEdit={view.admin || view.buyer}
         onRead={onRead} onClose={() => setReport(undefined)} />}
       {notices && (
-        <Modal title="Уведомления" onClose={() => setNotices(false)}>
+        <Modal title="Уведомления" live onClose={() => setNotices(false)}>
           {push.settings}
           {view.buyer ? <DailyLinks entries={reports} open={day => {
             const entries = reports.filter(r => r.date.startsWith(day));

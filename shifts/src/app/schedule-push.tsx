@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { X } from "lucide-react";
 import { pushApi } from "./api";
 import { Brand } from "./ui";
+import { isStandalone, registerAppWorker } from "./pwa";
 
 type Device = {
   registration: ServiceWorkerRegistration;
@@ -24,10 +25,6 @@ function remember(account: string, value: "on" | "off" | "shown") {
 }
 function supported() {
   return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-}
-function installed() {
-  return window.matchMedia("(display-mode: standalone)").matches ||
-    !!(navigator as Navigator & { standalone?: boolean }).standalone;
 }
 function appleMobile() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -90,7 +87,7 @@ function PushWelcome({ account, dismiss, children }: {
     ["Обмены", "Предложения смен и ответы коллег"],
     ["Часы", "Изменения отработанного времени"],
   ];
-  return <dialog ref={ref} className="push-welcome" aria-labelledby="push-welcome-title"
+  return <dialog ref={ref} className="push-welcome" data-live aria-labelledby="push-welcome-title"
     onCancel={event => { event.preventDefault(); dismiss(); }}>
     <div className="push-welcome-inner">
       <div className="push-welcome-head">
@@ -138,7 +135,7 @@ export function useDevicePush(account: string, open: boolean) {
       if (busy.current || document.hidden) return;
       const id = ++current.current;
       try {
-        const registration = await navigator.serviceWorker.register("/push-worker.js", { scope: "/", updateViaCache: "none" });
+        const registration = await registerAppWorker();
         if (!registration.active) await navigator.serviceWorker.ready;
         let subscription = await registration.pushManager.getSubscription();
         const state = await pushApi.status(account, subscription?.endpoint);
@@ -234,7 +231,7 @@ export function useDevicePush(account: string, open: boolean) {
   useEffect(() => {
     if (available && device?.online && !device.enabled && !denied && !open && !saved(account)) setWelcome(true);
   }, [available, account, device, denied, open]);
-  const hint = !available ? (appleMobile() && !installed()
+  const hint = !available ? (appleMobile() && !isStandalone()
     ? "В Safari нажмите «Поделиться» → «На экран Домой». Откройте Small Talk с иконки и нажмите на колокольчик."
     : "На этом устройстве браузер не поддерживает пуши. Обновите его или откройте приложение с экрана «Домой».")
     : denied ? "Уведомления заблокированы. Разрешите их для Small Talk в настройках устройства или браузера."

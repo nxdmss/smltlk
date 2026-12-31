@@ -4,11 +4,12 @@ import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
 if (typeof location !== "undefined" && location.hash && !["#techcards", "#requests", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
-async function post<T>(action: string, body: object): Promise<T> {
+async function post<T>(action: string, body: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/api/" + action, {
     method: "POST",
     cache: "no-store",
     credentials: "same-origin",
+    signal,
     keepalive: action === "logout",
     headers: {
       "Content-Type": "application/json",
@@ -41,12 +42,12 @@ export async function signIn(pin: string, password?: string) {
   notify("in");
   return view;
 }
-export async function resume() {
+export async function resume(signal?: AbortSignal) {
   try {
     if (localStorage.getItem(accountEvent)?.startsWith("out:")) return null;
   } catch {}
   try {
-    return await post<View | null>("resume", {});
+    return await post<View | null>("resume", {}, signal);
   } catch (error) {
     if ([401, 403].includes((error as { status: number }).status)) return null;
     throw error;
@@ -59,18 +60,19 @@ export async function request(
   change?: Change,
   previous?: View,
   current = () => true,
+  signal?: AbortSignal,
 ) {
   const send = () =>
     post<View>(change ? "change" : "view", {
       change,
       version: previous?.version,
-    });
+    }, signal);
   try {
     return await send();
   } catch (error) {
     const status = (error as { status?: number }).status;
     if ((status !== 401 && status !== 403) || !current()) throw error;
-    const verified = await resume();
+    const verified = await resume(signal);
     if (!verified || !current()) throw error;
     if (!change) return verified;
     if (

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Modal } from "./ui";
 
 const key = "st-theme-v1";
@@ -47,9 +47,12 @@ export function useTheme() {
   return { theme, choose };
 }
 
-export function ThemeDialog({ theme, choose, onClose }: ReturnType<typeof useTheme> & { onClose: () => void }) {
+export function ThemeDialog({ theme, choose, onClose, children }: ReturnType<typeof useTheme> & {
+  onClose: () => void;
+  children?: ReactNode;
+}) {
   return (
-    <Modal title="Настройки" small onClose={onClose}>
+    <Modal title="Настройки" small live onClose={onClose}>
       <div className="theme-setting" role="group" aria-label="Тема">
         <b>Тема</b>
         <div className="segments">
@@ -61,6 +64,7 @@ export function ThemeDialog({ theme, choose, onClose }: ReturnType<typeof useThe
           ))}
         </div>
       </div>
+      {children}
     </Modal>
   );
 }

@@ -906,6 +906,17 @@ nav button.active:after {
   font-size: clamp(.78rem, 3.8vw, .95rem);
   border-radius: 0;
 }
+.pwa-install {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.pwa-install p {
+  color: var(--mute);
+  font-size: .9rem;
+}
 dialog:has(.theme-setting) {
   border-radius: 0;
 }

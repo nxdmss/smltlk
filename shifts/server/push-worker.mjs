@@ -1,6 +1,12 @@
-// Deliberately no fetch handler. Never cache pages, staff data or sessions.
 self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+
+// Let older Android browsers install the app. Always fetch pages from the server.
+self.addEventListener("fetch", event => {
+  const { request } = event;
+  if (request.mode === "navigate" && request.method === "GET" && new URL(request.url).origin === self.location.origin)
+    event.respondWith(fetch(request, { cache: "no-store" }));
+});
 
 const titles = {
   swap: "Вам предлагают обмен сменами",
@@ -31,11 +37,15 @@ self.addEventListener("push", event => {
     : day ? (payload.mine ? "Изменения затронули ваши смены." : "Откройте график, чтобы увидеть изменения.")
     : kind === "swap" || kind === "transfer" ? "Откройте предложение, чтобы ответить."
     : "Подробности в уведомлениях Small Talk.";
-  event.waitUntil(self.registration.showNotification(title, {
+  const notification = self.registration.showNotification(title, {
     body, icon: "/icon.png", lang: "ru",
     ...(day || test ? { tag: test ? "test" : "schedule", renotify: true } : {}),
     data: { day, inbox: !day },
-  }));
+  });
+  const refresh = day && !test ? self.clients.matchAll({ type: "window" }).then(windows => {
+    for (const client of windows) client.postMessage({ type: "schedule-changed" });
+  }) : undefined;
+  event.waitUntil(Promise.all([notification, refresh]));
 });
 
 self.addEventListener("notificationclick", event => {
