@@ -28,6 +28,7 @@ import {
   project,
   Invalid,
   moscowNow,
+  newPasswordError,
   displayName,
   swapOptions,
   transferOptions,
@@ -452,10 +453,8 @@ export function store(
     }
     const before = target();
     const value = normalizePassword(body.password);
-    const length = [...value].length;
-    requireValue(length >= 15 && length <= 128 &&
-      value === value.trim() && !/\p{Cc}/u.test(value) && !/^(.)\1+$/u.test(value), 400,
-      "Нужно от 15 до 128 символов без пробелов по краям. Не повторяйте один символ.");
+    const error = newPasswordError(value);
+    requireValue(!error, 400, error);
     if (self) {
       const current = normalizePassword(body.current);
       requireValue(current && await passwordMatches(current, before.tag), 403, "Неверный текущий пароль.");

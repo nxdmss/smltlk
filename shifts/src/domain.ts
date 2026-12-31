@@ -3,6 +3,7 @@ export { moscowNow, displayName, validDay, monday, hourError, shops, stationOpti
 export { patternError } from "./lib/weekly";
 export { validSkill } from "./lib/skills";
 export { validSheetColor } from "./lib/sheet-color";
+export { newPasswordError } from "./lib/password";
 export { swapOptions, transferOptions, transferCandidates } from "./lib/swaps";
 export { staffLabels, caption } from "./lib/skills";
 export { makeContents, changeProduct } from "./requests/model";

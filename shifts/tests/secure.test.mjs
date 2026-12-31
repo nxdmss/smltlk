@@ -188,6 +188,23 @@ test("Chosen staff and admin passwords survive restarts, keep the PIN and revoke
   } finally { other.close(); }
 });
 
+test("Staff and manager can choose six characters, including leading zeroes, but not five", async t => {
+  const { db } = fixture(t);
+  const current = db.protect();
+  const manager = await db.passwordLogin({ pin: "873", password: current }, LOCAL);
+  const auth = { origin: LOCAL, session: manager.session };
+  for (const password of ["01234", "000000", "12345 ", "е\u0308abcd", "🙂🙂🙂🙂🙂"]) {
+    await assert.rejects(db.setPassword(auth, "staff-password", { id: "p0", password }), { status: 400 });
+    await assert.rejects(db.setPassword(auth, "manager-password", { current, password }), { status: 400 });
+  }
+  await db.setPassword(auth, "staff-password", { id: "p0", password: "084792" });
+  await db.setPassword(auth, "manager-password", { current, password: "Чай6ё!" });
+  const staff = await db.passwordLogin({ pin: "013", password: "084792" }, LOCAL);
+  const owner = await db.passwordLogin({ pin: "873", password: "Чай6ё!" }, LOCAL);
+  assert.equal(staff.view.profile, "p0");
+  assert.equal(owner.view.admin, true);
+});
+
 test("An in-flight password verification or reset cannot undo a concurrent rotation", async t => {
   const { db } = fixture(t);
   const password = db.protect();

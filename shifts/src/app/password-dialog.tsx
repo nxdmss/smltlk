@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { newPasswordError, passwordHint, passwordMin } from "../lib/password";
 import { setManagerPassword, setStaffPassword } from "./api";
 import { Modal } from "./ui";
 
@@ -16,6 +17,11 @@ export function PasswordDialog({ staff, onClose, onSaved }: Props) {
     const password = String(form.get("password"));
     if (password !== form.get("repeat")) {
       setError("Пароли не совпадают.");
+      return;
+    }
+    const issue = newPasswordError(password);
+    if (issue) {
+      setError(issue);
       return;
     }
     setSaving(true);
@@ -42,11 +48,11 @@ export function PasswordDialog({ staff, onClose, onSaved }: Props) {
             autoCapitalize="none" spellCheck={false} required disabled={saving} />
         </label>}
         <label>Новый пароль
-          <input name="password" type="password" autoComplete="new-password" placeholder="От 15 до 128 символов"
+          <input name="password" type="password" autoComplete="new-password" placeholder={passwordHint} minLength={passwordMin}
             autoCapitalize="none" spellCheck={false} required disabled={saving} />
         </label>
         <label>Повторите пароль
-          <input name="repeat" type="password" autoComplete="new-password"
+          <input name="repeat" type="password" autoComplete="new-password" minLength={passwordMin}
             autoCapitalize="none" spellCheck={false} required disabled={saving} />
         </label>
         {error && <small className="access-error" role="alert">{error}</small>}
