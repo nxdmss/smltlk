@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DailyLinks, ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
-import { Bell, Delete, KeyRound, LogOut } from "lucide-react";
+import { Bell, Delete, KeyRound, LogOut, Settings } from "lucide-react";
+import { ThemeDialog, useTheme } from "./theme";
 import { PasswordDialog } from "./password-dialog";
 import { prettyDay, validDay, type View, type Change } from "@/lib/schedule";
 import { releasePush, useDevicePush } from "./schedule-push";
@@ -171,6 +172,8 @@ function Gate({
 }
 
 export default function App() {
+  const theme = useTheme();
+  const [settings, setSettings] = useState(false);
   const [view, setView] = useState<View | null>(null),
     [focus, setFocus] = useState("");
   const [notices, setNotices] = useState(false),
@@ -210,6 +213,7 @@ export default function App() {
     setBusy(false);
     setToast("");
     setNotices(false);
+    setSettings(false);
     setPasswordOpen(false);
     setPasswordChanged(false);
     setReport(undefined);
@@ -500,6 +504,10 @@ export default function App() {
         }}
         controls={
           <>
+            <button type="button" className="icon theme-button" aria-label="Настройки приложения"
+              title="Настройки" onClick={() => setSettings(true)}>
+              <Settings />
+            </button>
             <button
               className="icon bell"
               aria-label="Уведомления"
@@ -550,6 +558,7 @@ export default function App() {
         )}
       </Workspace>
       {push.invite}
+      {settings && <ThemeDialog {...theme} onClose={() => setSettings(false)} />}
       {view.admin && passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)}
         onSaved={() => { lock(); setPasswordChanged(true); }} />}
       {report !== undefined && <ReportDialog id={report} canEdit={view.admin || view.buyer}

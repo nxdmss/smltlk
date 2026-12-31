@@ -140,6 +140,9 @@ html:has(.crew-toolbar) {
   letter-spacing: -0.01em;
   opacity: 0.83;
 }
+:root[data-theme="dark"] .staff-status {
+  opacity: 1;
+}
 .sheet-spot .staff-status {
   font-size: 10.5px;
   opacity: 1;
@@ -172,7 +175,7 @@ html:has(.crew-toolbar) {
   margin: 0 0 10px;
   padding: 5px 11px;
   background: var(--peach);
-  color: #a22a05;
+  color: var(--warm-text, #a22a05);
   font-size: 0.84rem;
   font-weight: 590;
   display: inline-flex;
@@ -185,7 +188,7 @@ html:has(.crew-toolbar) {
 }
 .pending-staff[aria-pressed="true"] {
   background: var(--ink);
-  color: white;
+  color: var(--surface);
 }
 dialog:has(.profile-form),
 .profile-form button,
@@ -241,7 +244,7 @@ dialog:has(.profile-form),
   position: absolute;
   width: 13px;
   height: 13px;
-  border: 2px solid white;
+  border: 2px solid var(--surface);
   outline: 1px solid var(--ink);
   transform: translate(-50%, -50%);
   pointer-events: none;
@@ -260,14 +263,14 @@ dialog:has(.profile-form),
   appearance: none;
   width: 12px;
   height: 22px;
-  background: white;
+  background: var(--surface);
   border: 2px solid var(--ink);
   border-radius: 0;
 }
 .color-saturation::-moz-range-thumb {
   width: 9px;
   height: 18px;
-  background: white;
+  background: var(--surface);
   border: 2px solid var(--ink);
   border-radius: 0;
 }
@@ -295,7 +298,7 @@ dialog:has(.profile-form),
   text-align: center;
 }
 .color-options input:invalid {
-  border-color: var(--tea);
+  border-color: var(--alert-text, var(--tea));
 }
 .color-reset {
   display: flex;
@@ -338,7 +341,7 @@ dialog:has(.profile-form),
 }
 .skill-switch button[aria-pressed="true"] {
   color: var(--ink);
-  background: var(--red);
+  background: var(--orange-fill);
 }
 @media (hover: hover) {
   .profile-link:hover .staff-name b {
@@ -379,20 +382,20 @@ dialog:has(.profile-form),
 }
 .crew-tile .staff-status {
   opacity: 1;
-  color: #606467;
+  color: var(--secondary-text, #606467);
   font-size: 0.83rem;
 }
 .crew-tile[data-skill="barista"] {
-  background: #ffebe2;
+  background: var(--warm-tint, #ffebe2);
 }
 .crew-tile[data-skill="barista"] .staff-status {
-  color: #a5310b;
+  color: var(--warm-text, #a5310b);
 }
 .crew-tile[data-skill="cashier"] {
-  background: #def4f8;
+  background: var(--cold-tint, #def4f8);
 }
 .crew-tile[data-skill="cashier"] .staff-status {
-  color: #105869;
+  color: var(--blue-text, #105869);
 }
 .team-empty {
   padding: 32px 0;
@@ -408,7 +411,7 @@ dialog:has(.profile-form),
 }
 .crew-tile:active {
   background: var(--ink);
-  color: white;
+  color: var(--surface);
 }
 .crew-tile:active .staff-status {
   color: inherit;
@@ -523,7 +526,7 @@ dialog:has(.member-overview) {
 }
 .member-days > div {
   padding: 3px;
-  background: white;
+  background: var(--surface);
   min-height: 66px;
   display: flex;
   flex-direction: column;
@@ -538,8 +541,8 @@ dialog:has(.member-overview) {
   line-height: 20px;
 }
 .member-days time[aria-current] {
-  background: var(--red);
-  color: white;
+  background: var(--orange-fill);
+  color: var(--on-color);
 }
 .member-duty {
   display: flex;
@@ -555,15 +558,15 @@ dialog:has(.member-overview) {
   line-height: 1.1;
   font-weight: 560;
   padding: 4px 1px;
-  background: var(--red);
+  background: var(--orange-fill);
 }
 .member-duty.pm {
   background: var(--aqua);
   color: var(--aqua-ink);
 }
 .member-duty.whole {
-  background: var(--ink);
-  color: white;
+  background: var(--full-day);
+  color: var(--surface);
 }
 .member-duty span {
   display: flex;
@@ -862,7 +865,7 @@ dialog:has(.member-overview) {
 }
 .access-form .access-error,
 .access-issue .access-error {
-  color: #b62032;
+  color: var(--alert-text, #b62032);
 }
 .password-form {
   width: 100%;
@@ -891,18 +894,30 @@ dialog:has(.member-overview) {
 dialog:has(.password-form) {
   border-radius: 0;
 }
-@media (min-width: 521px) and (max-width: 565px) {
+@media (min-width: 521px) and (max-width: 615px) {
   .shifts-head .head:has(.manager-password) {
+    gap: 10px;
+  }
+  .shifts-head .head:has(.manager-password) nav {
     gap: 12px;
   }
-  .shifts-head .head:has(.manager-password) nav {
-    gap: 13px;
+  .shifts-head .head:has(.manager-password) nav button {
+    font-size: .9rem;
+  }
+  .shifts-head .account:has(.manager-password) {
+    gap: 2px;
   }
 }
-@media (max-width: 435px) {
+@media (max-width: 480px) {
   .shifts-head .head:has(.manager-password),
   .shifts-head .head:has(.manager-password) nav {
-    gap: 8px;
+    gap: clamp(5px, 10vw - 33px, 9px);
+  }
+  .shifts-head .head:has(.manager-password) {
+    width: calc(100% - 20px);
+  }
+  .shifts-head .account:has(.manager-password) button {
+    width: clamp(25px, 10vw - 10px, 32px);
   }
   .shifts-head .head:has(.manager-password) nav button {
     font-size: clamp(13px, 3.42vw, 15px);
@@ -911,10 +926,16 @@ dialog:has(.password-form) {
     gap: 0;
   }
 }
-@media (max-width: 364px) {
+@media (max-width: 369px) {
   .shifts-head .head:has(.manager-password),
   .shifts-head .head:has(.manager-password) nav {
-    gap: clamp(4px, 10vw - 28px, 8px);
+    gap: clamp(3px, 10vw - 29px, 5px);
+  }
+  .shifts-head .head:has(.manager-password) {
+    width: calc(100% - 12px);
+  }
+  .shifts-head .account:has(.manager-password) svg {
+    width: 18px;
   }
   .shifts-head .head:has(.manager-password) .brand svg {
     width: 20px;

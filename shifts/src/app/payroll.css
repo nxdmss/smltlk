@@ -79,7 +79,7 @@
   top: env(safe-area-inset-top, 0px);
   z-index: 1;
   background: var(--paper);
-  color: #585e61;
+  color: var(--secondary-text, #585e61);
   font-size: 0.845rem;
   font-weight: 540;
   height: 42px;
@@ -178,7 +178,7 @@
 }
 @media (hover: hover) {
   .pay-row:hover {
-    background: #fafaf8;
+    background: var(--hover-surface, #fafaf8);
   }
   .pay-row button:hover {
     color: var(--deeper);

@@ -6,8 +6,8 @@
   grid-template-columns: 1fr 1fr;
 }
 .pin-art {
-  background: var(--red);
-  color: white;
+  background: var(--orange-fill);
+  color: var(--on-color);
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -60,7 +60,7 @@
 .pin-dots i {
   width: 16px;
   height: 16px;
-  border: 2px solid #cacbc8;
+  border: 2px solid var(--rule-strong, #cacbc8);
   border-radius: 50%;
   transition:
     background 0.12s,
@@ -105,8 +105,8 @@
   }
 }
 .pin-pad button:active:not(:disabled) {
-  background: var(--red);
-  color: white;
+  background: var(--orange-fill);
+  color: var(--on-color);
 }
 .pin-message {
   color: var(--mute);
@@ -139,7 +139,7 @@
   color: var(--red);
 }
 .logout {
-  color: #565960;
+  color: var(--secondary-text, #565960);
   padding-inline: 5px;
 }
 .logout:hover {
@@ -179,7 +179,7 @@
   font-size: 0.89rem;
   font-weight: 550;
   padding: 10px 13px;
-  color: #686b6f;
+  color: var(--secondary-text, #686b6f);
 }
 .own-month > button {
   padding: 10px;
@@ -187,7 +187,7 @@
   flex-direction: column;
   gap: 7px;
   min-height: 105px;
-  background: white;
+  background: var(--surface);
   text-align: left;
   align-items: stretch;
 }
@@ -202,22 +202,22 @@
   align-self: start;
 }
 .own-month button.outside {
-  color: #b4b6b2;
-  background: #fbfbfa;
+  color: var(--dim-text, #b4b6b2);
+  background: var(--faint-surface, #fbfbfa);
 }
 .own-month button.chosen {
   scroll-margin-block-end: max(24px, env(safe-area-inset-bottom));
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 .own-month button.today .day-number {
-  background: var(--red);
-  color: white;
+  background: var(--orange-fill);
+  color: var(--on-color);
 }
 .own-month button.today.chosen {
   box-shadow: inset 0 0 0 2px var(--red);
 }
 .own-month .no-data {
-  color: #737775;
+  color: var(--quiet-text, #737775);
   font-size: 0.81rem;
   padding: 4px 2px;
 }
@@ -270,7 +270,7 @@
 }
 .mini-ledger button:hover,
 .own-month > button:hover {
-  background: #fafaf9;
+  background: var(--hover-surface, #fafaf9);
 }
 .management .manager-tools {
   margin-bottom: 22px;
@@ -336,7 +336,7 @@
 }
 .mark-pick button[aria-pressed="true"] {
   background: var(--ink);
-  color: white;
+  color: var(--surface);
 }
 .board {
   position: relative;
@@ -374,13 +374,14 @@
 }
 .day-ribbon button[aria-pressed="true"] {
   background: var(--ink);
-  color: white;
+  color: var(--surface);
 }
 .day-ribbon button.today[aria-pressed="true"] {
-  background: var(--red);
+  background: var(--orange-fill);
+  color: var(--on-color);
 }
 .day-ribbon button[aria-pressed="true"] span {
-  color: white;
+  color: inherit;
 }
 .roster-window {
   overflow: auto;
@@ -405,17 +406,17 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  background: white;
+  background: var(--surface);
 }
 .roster-table thead th {
   position: sticky;
   top: 0;
-  background: #f7f7f5;
+  background: var(--paper);
   z-index: 2;
   border-bottom: 1px solid var(--outline);
 }
 .roster-table thead tr > th:first-child {
-  background: #f7f7f5;
+  background: var(--paper);
   z-index: 3;
   font-size: 0.86rem;
   color: var(--mute);
@@ -424,7 +425,7 @@
 .roster-table th,
 .roster-table td {
   border-right: 1px solid var(--line);
-  border-bottom: 1px solid #c8cdca;
+  border-bottom: 1px solid var(--rule-strong, #c8cdca);
   padding: 7px 5px;
   vertical-align: top;
 }
@@ -458,7 +459,7 @@
 }
 .roster-table tr.chosen-day > th:first-child {
   box-shadow: inset 3px 0 var(--red);
-  background: #fff5f1;
+  background: var(--warm-tint, #fff5f1);
 }
 .branch-title {
   text-align: left;
@@ -475,7 +476,7 @@
 .roster-table .unpublished {
   text-align: center;
   vertical-align: middle;
-  color: #888;
+  color: var(--quiet-text, #888);
   font-size: 0.85rem;
   height: 56px;
 }
@@ -643,8 +644,8 @@
     display: none;
   }
   .own-month .no-plan {
-    background: #f8f8f7;
-    color: #9da09f;
+    background: var(--faint-surface, #f8f8f7);
+    color: var(--dim-text, #9da09f);
   }
   .own-shift {
     display: flex;
@@ -981,8 +982,8 @@
   border-radius: var(--radius);
 }
 .next-duty {
-  background: var(--red);
-  color: white;
+  background: var(--orange-fill);
+  color: var(--on-color);
   display: grid;
   align-content: center;
   gap: 7px;
@@ -1041,7 +1042,7 @@
 .hour-numbers small {
   display: block;
   font-size: 0.88rem;
-  color: #65696b;
+  color: var(--secondary-text, #65696b);
   letter-spacing: -0.01em;
 }
 .hour-numbers strong {
@@ -1127,7 +1128,7 @@
 }
 .assignment.am,
 .period-slots.am {
-  --tile-bg: var(--red);
+  --tile-bg: var(--orange-fill);
   --tile-fg: var(--ink);
 }
 .assignment.pm,
@@ -1148,22 +1149,22 @@
 .phase.all-day,
 .own-shift.all-day,
 .week-full {
-  background: var(--ink);
-  color: white;
+  background: var(--full-day);
+  color: var(--surface);
 }
 .assignment.mine {
-  box-shadow: inset 0 0 0 4px #000;
+  box-shadow: inset 0 0 0 4px var(--mine);
 }
 .assignment.mine.full-day {
   padding: 7px 10px;
-  box-shadow: inset 0 0 0 4px #000, inset 0 0 0 6px white;
+  box-shadow: inset 0 0 0 4px var(--mine), inset 0 0 0 6px var(--surface);
 }
 .phone-board {
   display: none;
 }
 @media (hover: hover) {
   .monthly-hours:hover {
-    background: #fafaf9;
+    background: var(--hover-surface, #fafaf9);
   }
   .assignment:hover {
     filter: brightness(0.96);
@@ -1478,7 +1479,7 @@
   background: var(--soft);
 }
 .swap-details .swap-brief:last-child {
-  background: #d8f3f8;
+  background: var(--cold-tint, #d8f3f8);
   color: var(--aqua-ink);
 }
 .swap-card h3 svg {

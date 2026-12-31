@@ -27,8 +27,8 @@
  .shifts-head nav .active:after{bottom:4px}
  .shifts-head .account{gap:9px}
  .shifts-head .who b{font-size:.955rem}
- .shifts-head .bell{width:36px;height:42px}
- .shifts-head .bell svg{width:21px;height:21px}
+ .shifts-head :is(.bell,.theme-button){width:36px;height:42px}
+ .shifts-head :is(.bell,.theme-button) svg{width:21px;height:21px}
 }
 @media(max-width:390px){
  .shifts-head .head{gap:15px}
@@ -42,7 +42,7 @@
 }
 
 main.workspace[hidden],main.library[hidden]{display:none}
-.shifts-head nav,.shifts-head .bell,.shifts-head .logout,.shifts-head .home{flex-shrink:0}
+.shifts-head nav,.shifts-head :is(.bell,.theme-button),.shifts-head .logout,.shifts-head .home{flex-shrink:0}
 .shifts-head .account,.shifts-head .user,.shifts-head .who{min-width:0}
 .shifts-head .user .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shifts-head .user .who small{display:none}
@@ -67,15 +67,15 @@ main.workspace[hidden],main.library[hidden]{display:none}
 /* The recipe sheet is a single level. Every cell opens one recipe. */
 main.frame.library {
   --radius: 0;
-  --paper-line: #d7d9d6;
-  --quiet: #5a6064;
+  --paper-line: var(--rule-subtle, #d7d9d6);
+  --quiet: var(--secondary-text, #5a6064);
   --sheet-gap: 16px;
   --inset: 14px;
   --cols: 4;
   padding: 6px 0 max(42px, env(safe-area-inset-bottom));
 }
 .library button {border-radius:0}
-.library button:focus-visible {outline:2px solid #006476;outline-offset:2px}
+.library button:focus-visible {outline:2px solid var(--blue-text, #006476);outline-offset:2px}
 .library[data-cover] > * {opacity:0;pointer-events:none}
 .library[data-cover]::before {
   content:"Техкарты скрыты";
@@ -94,15 +94,15 @@ main.frame.library {
   }
 }
 .library [data-group] {--caption:var(--ink)}
-.library [data-group="new"] {--band:#ff5597}
-.library [data-group="classic"] {--band:var(--red)}
-.library :is([data-group="cold"],[data-group="shake"]) {--band:var(--aqua);--caption:#0a2b31}
-.library [data-group="sweet"] {--band:#ffcfb9}
-.library [data-group="tea"] {--band:var(--tea);--caption:white}
-.library [data-group="prep"] {--band:var(--ink);--caption:white}
+.library [data-group="new"] {--band:var(--pink)}
+.library [data-group="classic"] {--band:var(--orange-fill)}
+.library :is([data-group="cold"],[data-group="shake"]) {--band:var(--aqua);--caption:var(--colored-ink, #0a2b31)}
+.library [data-group="sweet"] {--band:var(--apricot)}
+.library [data-group="tea"] {--band:var(--tea);--caption:var(--on-color)}
+.library [data-group="prep"] {--band:var(--ink);--caption:var(--surface)}
 .sheet-toolbar {
   position:sticky;top:0;z-index:4;
-  background:#fff;
+  background:var(--surface);
   display:grid;
   grid-template-columns:minmax(210px, 1fr) max-content 40px;
   align-items:center;
@@ -191,7 +191,7 @@ main.frame.library {
   min-width:0;
   min-height:0;
   align-items:stretch;
-  background:white;
+  background:var(--surface);
   box-shadow:inset 0 0 0 1px var(--paper-line);
   text-align:left;
   line-height:1.24;
@@ -248,7 +248,7 @@ main.frame.library {
 .sheet-empty button,.dose dt button {
   text-decoration:underline;
   text-underline-offset:4px;
-  text-decoration-color:#8b8d8a;
+  text-decoration-color:var(--quiet-text, #8b8d8a);
 }
 .sheet-empty button {min-height:44px;font-weight:600}
 
@@ -346,7 +346,7 @@ main.frame.library {
   .sheet-toolbar {padding-top:7px}
   .sheet-groups {display:grid;grid-template-columns:repeat(4,1fr);gap:0}
   .sheet-groups button {font-size:.945rem;min-height:38px}
-  .sheet-groups button[aria-pressed=true] {color:white;background:var(--ink)}
+  .sheet-groups button[aria-pressed=true] {color:var(--surface);background:var(--ink)}
   .sheet-groups button[aria-pressed=true]:after {display:none}
   .sheet-search input[type="search"] {height:43px}
   .sheet-search {gap:8px}
@@ -403,7 +403,7 @@ main.frame.library {
   .site-header.shifts-head .user .who small {font-size:.75em}
   .shifts-head .logout {font-size:.94em}
   .shifts-head .account svg,.shifts-head nav svg {width:1.26em;height:1.26em}
-  .shifts-head .bell {width:2.25em;height:2.25em}
+  .shifts-head :is(.bell,.theme-button) {width:2.25em;height:2.25em}
   .shifts-head .bell i {width:.6em;height:.6em;right:.3em;top:.27em}
   .shifts-head .divider {height:1.6em}
   main.frame.library {
