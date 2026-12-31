@@ -2,32 +2,56 @@
 self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
 
+const titles = {
+  swap: "Вам предлагают обмен сменами",
+  transfer: "Вам предлагают смену",
+  swapped: "Обмен сменами состоялся",
+  transferred: "Смена передана",
+  accepted: "Смена принята",
+  withdrawn: "Предложение отозвано",
+  "swap-declined": "Обмен отклонён",
+  "transfer-declined": "Передача смены отклонена",
+  "swap-cancelled": "Обмен отменён",
+  "transfer-cancelled": "Передача смены отменена",
+  hours: "Учёт смены изменился",
+  report: "Новая заявка",
+  correction: "Заявка исправлена",
+};
+
 self.addEventListener("push", event => {
   let payload;
   try { payload = event.data?.json(); } catch {}
   const test = payload?.test === true;
   const day = /^\d{4}-\d\d-\d\d$/.test(payload?.day) ? payload.day : "";
-  event.waitUntil(self.registration.showNotification(test ? "Уведомления включены" : "График изменился", {
-    body: test ? "Сюда будут приходить изменения графика." : "Проверьте смены в общем графике.",
-    icon: "/icon.png", lang: "ru", tag: test ? "test" : "schedule", renotify: true,
-    data: { day },
+  const kind = payload?.kind;
+  const shop = Number.isInteger(payload?.shop) ? " · ST-" + (payload.shop + 1) : "";
+  const title = test ? "Уведомления включены" : day ? "График изменился"
+    : Object.hasOwn(titles, kind) ? titles[kind] + shop : "Новое уведомление";
+  const body = test ? "Сюда будут приходить все ваши уведомления."
+    : day ? (payload.mine ? "Изменения затронули ваши смены." : "Откройте график, чтобы увидеть изменения.")
+    : kind === "swap" || kind === "transfer" ? "Откройте предложение, чтобы ответить."
+    : "Подробности в уведомлениях Small Talk.";
+  event.waitUntil(self.registration.showNotification(title, {
+    body, icon: "/icon.png", lang: "ru",
+    ...(day || test ? { tag: test ? "test" : "schedule", renotify: true } : {}),
+    data: { day, inbox: !day },
   }));
 });
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const day = event.notification.data?.day ?? "";
+  const { day = "", inbox = false } = event.notification.data ?? {};
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
     if (existing) {
       try {
         if (!existing.focused) await existing.focus();
-        existing.postMessage({ type: "open-schedule", day });
+        existing.postMessage({ type: inbox ? "open-notices" : "open-schedule", day });
         return;
       } catch {}
     }
-    const url = new URL("/#schedule", self.location.origin);
+    const url = new URL(inbox ? "/#notifications" : "/#schedule", self.location.origin);
     if (day) url.searchParams.set("shiftDay", day);
     await self.clients.openWindow(url.href);
   })());

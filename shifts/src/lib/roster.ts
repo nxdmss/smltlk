@@ -246,7 +246,7 @@ function publish(d: Data, w: string, now: string) {
   for (const s of before) {
     const changed = after.find((b) => b.id === s.id && b.who === s.who);
     if (!changed || different(s, changed)) changedDays.push(changed?.day ?? s.day);
-    if (!changed) notify(d, s.who, "Смена отменена", details(s), now);
+    if (!changed) notify(d, s.who, "Смена отменена", details(s), now, s.day);
     else if (different(s, changed))
       notify(
         d,
@@ -254,12 +254,13 @@ function publish(d: Data, w: string, now: string) {
         "Смена изменена",
         "Было " + details(s) + ". Теперь " + details(changed) + (changed.note ? ". " + changed.note : ""),
         now,
+        changed.day,
       );
   }
   for (const s of after)
     if (!before.some((b) => b.id === s.id && b.who === s.who)) {
       changedDays.push(s.day);
-      notify(d, s.who, "Новая смена", details(s), now);
+      notify(d, s.who, "Новая смена", details(s), now, s.day);
     }
   const firstDay = changedDays.sort()[0] ?? (patternChanges(d, w).length ? w : undefined);
   d.live = [...d.live.filter((s) => monday(s.day) !== w), ...after].sort(byDate);

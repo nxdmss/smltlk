@@ -5,7 +5,7 @@ import { Workspace } from "./workspace";
 import { Bell, Delete, KeyRound, LogOut } from "lucide-react";
 import { PasswordDialog } from "./password-dialog";
 import { prettyDay, validDay, type View, type Change } from "@/lib/schedule";
-import { releasePush, useSchedulePush } from "./schedule-push";
+import { releasePush, useDevicePush } from "./schedule-push";
 import { Brand, Modal, Portrait } from "./ui";
 import { Personal, SharedSchedule } from "./personal";
 import { signIn, request, signOut, resume, accountEvent, suppliesApi } from "./api";
@@ -184,7 +184,8 @@ export default function App() {
   const [report, setReport] = useState<number>();
   const [daily, setDaily] = useState<{ day: string; key: string }>();
   const [scheduleJump, setScheduleJump] = useState(0);
-  const push = useSchedulePush(view ? (view.admin ? "manager" : view.profile) : "", notices);
+  const [inboxJump, setInboxJump] = useState(false);
+  const push = useDevicePush(view ? (view.admin ? "manager" : view.profile) : "", notices || inboxJump);
   const onRead = useCallback((id: number) => {
     setView(old => old?.supplies?.unread.some(r => r.id === id)
       ? { ...old, supplies: { ...old.supplies, unread: old.supplies.unread.filter(r => r.id !== id) } }
@@ -192,6 +193,7 @@ export default function App() {
   }, []);
   const [starting, setStarting] = useState(true);
   const active = useRef(false),
+    lastRenewed = useRef(0),
     seq = useRef(0),
     working = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -213,6 +215,7 @@ export default function App() {
     setReport(undefined);
     setDaily(undefined);
     setScheduleJump(0);
+    setInboxJump(false);
     setTeam(false);
     setError(message);
     setOffline(false);
@@ -220,11 +223,15 @@ export default function App() {
   }, []);
   const enter = useCallback((data: View) => {
     active.current = true;
+    lastRenewed.current = Date.now();
     setView(data);
     const day = new URLSearchParams(location.search).get("shiftDay") || "";
     if (location.hash === "#schedule") {
       history.replaceState(null, "", "/#schedule");
       setScheduleJump(n => n + 1);
+    } else if (location.hash === "#notifications") {
+      history.replaceState(null, "", "/");
+      setInboxJump(true);
     }
     setFocus(validDay(day) ? day : data.now.slice(0, 10));
     window.scrollTo(0, 0);
@@ -279,13 +286,14 @@ export default function App() {
   async function exitAccount() {
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     lock();
-    void releasePush();
     const id = seq.current;
     working.current = true;
     setBusy(true);
     try {
       await signOut();
+      void releasePush(false);
     } catch {
+      void releasePush(true);
       if (id === seq.current)
         setError("Нет связи. Выход сохранён на устройстве.");
     } finally {
@@ -366,6 +374,33 @@ export default function App() {
       setFocus((date) => (date === previous ? today : date));
   }, [today]);
   const signedIn = !!view;
+  const openSchedule = useCallback((day?: string) => {
+    setNotices(false);
+    setInboxJump(false);
+    setReport(undefined);
+    setTeam(false);
+    setDaily(undefined);
+    if (day && validDay(day)) setFocus(day);
+    setScheduleJump(n => n + 1);
+  }, []);
+  useEffect(() => {
+    function onPush(event: MessageEvent) {
+      if (event.origin !== location.origin) return;
+      if (event.data?.type === "open-notices") setInboxJump(true);
+      if (event.data?.type === "open-schedule") openSchedule(event.data.day);
+    }
+    navigator.serviceWorker?.addEventListener("message", onPush);
+    return () => navigator.serviceWorker?.removeEventListener("message", onPush);
+  }, [openSchedule]);
+  function openNotices() {
+    setNotices(true);
+    if (!view?.buyer) void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
+  }
+  useEffect(() => {
+    if (!inboxJump || !signedIn || busy) return;
+    setInboxJump(false);
+    openNotices();
+  }, [inboxJump, signedIn, busy]);
   useEffect(() => {
     if (!signedIn) return;
     async function refresh() {
@@ -378,12 +413,17 @@ export default function App() {
         return;
       const id = ++seq.current;
       try {
-        const data = await request();
+        // A PWA can stay open for months without another page load.
+        // Renew its cookie once a day in place of a regular refresh.
+        const renew = Date.now() - lastRenewed.current >= 86400000;
+        const data = renew ? await resume() : await request();
         if (
           seq.current !== id ||
           (!notices && document.querySelector("dialog[open]:not([data-live])"))
         )
           return;
+        if (!data) return lock();
+        if (renew) lastRenewed.current = Date.now();
         setOffline(false);
         setView((old) =>
           old && old.version === data.version && old.now === data.now &&
@@ -400,26 +440,15 @@ export default function App() {
       }
     }
     const interval = setInterval(refresh, 15000);
-    function openSchedule(event: MessageEvent) {
-      if (event.origin !== location.origin || event.data?.type !== "open-schedule") return;
-      setNotices(false);
-      setReport(undefined);
-      setTeam(false);
-      setDaily(undefined);
-      if (validDay(event.data.day)) setFocus(event.data.day);
-      setScheduleJump(n => n + 1);
-      void refresh();
-    }
-    navigator.serviceWorker?.addEventListener("message", openSchedule);
+    if (notices || scheduleJump || inboxJump) void refresh();
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(interval);
-      navigator.serviceWorker?.removeEventListener("message", openSchedule);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [signedIn, lock, notices]);
+  }, [signedIn, lock, notices, scheduleJump, inboxJump]);
   if (starting)
     return (
       <main
@@ -448,10 +477,6 @@ export default function App() {
   const reports = view.supplies?.unread ?? [];
   const unread = reports.length > 0 ||
     view.notices.some((n) => !n.seen) || offers.some((x) => !x.seen);
-  function openNotices() {
-    setNotices(true);
-    if (!view?.buyer) void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
-  }
   return (
     <>
       <Workspace
@@ -470,6 +495,7 @@ export default function App() {
         select={(toTeam, today) => {
           setTeam(toTeam);
           if (today) setFocus(view.now.slice(0, 10));
+          if (!view.admin && !view.buyer) setScheduleJump(n => n + 1);
           return true;
         }}
         controls={
@@ -510,7 +536,6 @@ export default function App() {
           </>
         }
       >
-        {push.invite}
         {offline && (
           <div className="offline" role="status">
             Нет связи. Показаны данные последней загрузки.
@@ -524,6 +549,7 @@ export default function App() {
           <Personal {...{ view, focus, setFocus, mutate, busy, scheduleJump }} />
         )}
       </Workspace>
+      {push.invite}
       {view.admin && passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)}
         onSaved={() => { lock(); setPasswordChanged(true); }} />}
       {report !== undefined && <ReportDialog id={report} canEdit={view.admin || view.buyer}
@@ -552,7 +578,9 @@ export default function App() {
                   {prettyDay(n.date.slice(0, 10), view.now.slice(0, 10))} ·{" "}
                   {n.date.slice(11)}
                 </small>
-                <h3>{n.title}</h3>
+                <h3>{n.shiftDay ? <button className="notice-shift" onClick={() => openSchedule(n.shiftDay)}>
+                  {n.title}<span aria-hidden="true">→</span>
+                </button> : n.title}</h3>
                 <p>{n.text}</p>
               </div>
             ))

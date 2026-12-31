@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Pencil, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
 import {
   type View,
@@ -62,12 +62,16 @@ export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump }: 
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "day" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
+  const selectedDay = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!scheduleJump) return;
     setPop(null);
     offer(null);
     setFilter("");
-    setShared(true);
+    setShared(false);
+    // Let the workspace reveal the month before checking a late-month date.
+    const frame = requestAnimationFrame(() => selectedDay.current?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
   }, [scheduleJump]);
   const { pay, time, periods } = employeeMonth(view.people[0], view, month, view.now);
   const shifts = duties(view.live, view),
@@ -162,6 +166,7 @@ export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump }: 
               return (
                 <button
                   key={day}
+                  ref={day === focus ? selectedDay : null}
                   onClick={() => {
                     setFocus(day);
                     if (list.length === 1) setPop(list[0]);

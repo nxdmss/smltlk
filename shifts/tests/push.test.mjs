@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createECDH, generateKeyPairSync, randomBytes, verify } from "node:crypto";
+import { createECDH, generateKeyPairSync, randomBytes, randomUUID, verify } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,7 +125,7 @@ test("Only successful publications fan out to all devices, including unchanged s
   assert.equal(f.push(f.first, "status").publicKey, publicKey);
   Date.now.mock.mockImplementation(() => time + 75000);
   await f.db.push.drain(send);
-  assert.deepEqual(delivered.sort(), [[android, { day: week }], [endpoint, { day: week }]]);
+  assert.deepEqual(delivered.sort(), [[android, { day: week }], [endpoint, { day: week, mine: true }]]);
   Date.now.mock.mockImplementation(() => time + 120000);
   await f.db.push.drain(async (device, payload) => { delivered.push([device.endpoint, payload]); return 410; });
   assert.equal(delivered.length, 3);
@@ -159,9 +159,133 @@ test("Test is device-only, revocation cancels delivery and portable backups clea
   f.push(f.other, "disable");
   assert.equal(f.push(f.other, "status", { endpoint: android }).enabled, false);
   f.enable(f.other, android);
+  f.change(save("2027-01-18"));
+  f.change({ type: "publish", week: "2027-01-18" });
   const db = new DatabaseSync(join(f.dir, "smalltalk.sqlite"));
   try {
+    assert.equal(db.prepare("SELECT count(*) AS n FROM push_outbox").get().n, 1);
     db.exec("PRAGMA foreign_keys=OFF; PRAGMA trusted_schema=OFF; DELETE FROM pin_sessions");
     assert.equal(db.prepare("SELECT count(*) AS n FROM push_devices").get().n, 0);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM push_outbox").get().n, 0);
   } finally { db.close(); }
+});
+
+async function drain(db) {
+  const events = [];
+  await db.push.drain(async ({ endpoint }, payload) => { events.push([endpoint, payload]); return 204; });
+  return events.sort();
+}
+
+test("A personal change points to its actual day even after another publication and reauthentication", async t => {
+  let now = Date.parse("2026-12-30T16:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  const f = fixture(t);
+  f.enable(f.first, endpoint);
+  f.enable(f.other, android);
+  const day = "2027-01-07";
+  f.change(save(week, [day]));
+  f.change(publish);
+  const more = save(next);
+  more.item.who = "p1";
+  f.change(more);
+  f.change({ type: "publish", week: next });
+  const old = f.first.session;
+  f.first.session = f.db.login({ pin: "037" }, LOCAL, old).session;
+  assert.equal(f.push(f.first, "status", { endpoint }).enabled, true);
+  assert.throws(() => f.db.perform({ session: old, origin: LOCAL }, "view", {}), { status: 401 });
+  now += 11000;
+  assert.deepEqual(await drain(f.db), [[android, { day: next, mine: true }], [endpoint, { day, mine: true }]]);
+  const switched = f.db.login({ pin: "302" }, LOCAL, f.first.session);
+  assert.equal(f.push({ session: switched.session, origin: LOCAL }, "status", { account: "p1", endpoint }).enabled, false);
+});
+
+test("A pending schedule from the previous release coexists with a swap and is not resent after restart", async t => {
+  const now = Date.parse("2026-12-30T16:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  const f = fixture(t);
+  f.change(save(week));
+  const other = save(week, ["2027-01-05"]);
+  other.item.who = "p1";
+  f.change(other);
+  f.change(publish);
+  f.enable(f.first, endpoint);
+  f.enable(f.other, android);
+  const sql = new DatabaseSync(join(f.dir, "smalltalk.sqlite"));
+  try {
+    sql.prepare("UPDATE push_devices SET event=?,day=?,due=? WHERE endpoint=?").run(randomUUID(), week, now, android);
+  } finally { sql.close(); }
+  const restart = () => { f.db.close(); f.db = store(f.dir); };
+  restart();
+  const give = f.db.perform(f.first, "view", {}).live[0].id;
+  const take = f.db.perform(f.other, "view", {}).live[0].id;
+  const change = (user, change) => f.db.perform(user, "change", { change, version: f.db.read().version });
+  const { id } = change(f.first, { type: "offer", give, take }).exchanges[0];
+  assert.deepEqual(await drain(f.db), [[android, { day: week }], [android, { kind: "swap" }]]);
+  restart();
+  assert.deepEqual(await drain(f.db), []);
+  change(f.other, { type: "answer", id, action: "accept" });
+  assert.deepEqual(await drain(f.db), [[android, { kind: "swapped" }], [endpoint, { kind: "swapped" }]]);
+});
+
+test("Offers, answers and hours go only to their recipients and do not replay on read", async t => {
+  let now = Date.parse("2026-12-30T16:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  const f = fixture(t);
+  f.change(save(week));
+  f.change(publish);
+  const managerPhone = endpoint + "z";
+  f.enable(f.first, endpoint);
+  f.enable(f.other, android);
+  f.enable(f.manager, managerPhone);
+  const change = (user, change) => f.db.perform(user, "change", { change, version: f.db.read().version });
+  const give = f.db.perform(f.first, "view", {}).live[0].id;
+  const [recipient] = f.db.perform(f.first, "options", { give, mode: "transfer", version: f.db.read().version });
+  const offer = () => change(f.first, { type: "transfer", give, recipient }).transfers[0].id;
+  const id = offer();
+  assert.deepEqual(await drain(f.db), [[android, { kind: "transfer" }]]);
+  change(f.other, { type: "seen" });
+  assert.deepEqual(await drain(f.db), []);
+  change(f.other, { type: "answer", id, action: "decline" });
+  assert.deepEqual(await drain(f.db), [[endpoint, { kind: "transfer-declined" }]]);
+  change(f.first, { type: "answer", id: offer(), action: "cancel" });
+  assert.deepEqual(await drain(f.db), [[android, { kind: "withdrawn" }]]);
+  change(f.other, { type: "answer", id: offer(), action: "accept" });
+  assert.deepEqual(await drain(f.db), [[android, { kind: "accepted" }],
+    [endpoint, { kind: "transferred" }], [managerPhone, { kind: "transferred" }]].sort());
+  now = Date.parse("2027-01-05T16:00:00Z");
+  for (const hours of ["absent", null, { start: "08:00", end: "15:00" }]) {
+    f.change({ type: "confirm", id: give, hours });
+    assert.deepEqual(await drain(f.db), [[android, { kind: "hours" }]]);
+  }
+});
+
+test("New reports reach manager and buyer once, corrections notify only the other reviewer", async t => {
+  const f = fixture(t);
+  const sign = async (pin, password) => ({ origin: LOCAL, ...await f.db.passwordLogin({ pin, password }, LOCAL) });
+  const admin = await sign("908", f.db.protect());
+  const password = randomUUID();
+  await f.db.setPassword(admin, "buyer-password", { pin: "555", password });
+  const buyer = await sign("555", password);
+  const staff = await sign("037", f.db.perform(admin, "issue-password", { id: "p0" }).password);
+  const enable = (who, account, url) => {
+    const { publicKey } = f.db.perform(who, "push", { account, action: "status" });
+    f.db.perform(who, "push", { action: "enable", account, publicKey, subscription: subscription(url) });
+  };
+  enable(admin, "manager", endpoint);
+  enable(buyer, "buyer", android);
+  enable(staff, "p0", endpoint + "y");
+  const call = (who, action, data = {}) => f.db.perform(who, "supplies", { action, ...data });
+  const { version } = call(staff, "catalog");
+  const data = { shop: 1, version, orderUnit: "шт", order: {}, stock: {}, kamila: {}, needs: ["Лайм"] };
+  const submission = { ...data, token: randomUUID() };
+  const { id } = call(staff, "submit", submission);
+  assert.equal(call(staff, "submit", submission).id, id);
+  const report = { kind: "report", shop: 1 };
+  assert.deepEqual(await drain(f.db), [[android, report], [endpoint, report]]);
+  const fix = { ...data, id, revision: 0, needs: ["Мята"] };
+  call(buyer, "correct", fix);
+  assert.throws(() => call(admin, "correct", fix), { status: 409 });
+  assert.deepEqual(await drain(f.db), [[endpoint, { kind: "correction", shop: 1 }]]);
+  call(admin, "correct", { ...data, id, revision: 1 });
+  assert.deepEqual(await drain(f.db), [[android, { kind: "correction", shop: 1 }]]);
 });

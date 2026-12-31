@@ -206,6 +206,7 @@
   background: #fbfbfa;
 }
 .own-month button.chosen {
+  scroll-margin-block-end: max(24px, env(safe-area-inset-bottom));
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 .own-month button.today .day-number {

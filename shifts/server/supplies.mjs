@@ -26,7 +26,7 @@ const summary = ({ id, shop, author, date, seen, summary }) =>
 const receipt = row => ({ ...summary(row), contents: JSON.parse(row.contents) });
 
 // Separate tables keep submissions from invalidating a manager's schedule edits.
-export function supplies(db, requireValue) {
+export function supplies(db, requireValue, notifyReport) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS supply_catalog (
       id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL, items TEXT NOT NULL
@@ -116,6 +116,7 @@ export function supplies(db, requireValue) {
       db.prepare("UPDATE supply_reports SET contents=?,summary=?,seen=? WHERE id=?")
         .run(JSON.stringify(contents), countsOf(contents), Number(manager), id);
       db.prepare("DELETE FROM buyer_reads WHERE report=?").run(id);
+      notifyReport(id, row.shop, uid);
       return handle(uid, people, { action: "open", id });
     }
     if (action === "open") {
@@ -156,6 +157,7 @@ export function supplies(db, requireValue) {
       INSERT INTO supply_reports(uid,token,shop,author,date,summary,contents) VALUES(?,?,?,?,?,?,?)
     `).run(uid, token, body.shop, author, moscowNow(),
       countsOf(contents), JSON.stringify(contents));
+    notifyReport(lastInsertRowid, body.shop);
     return receipt(report.get(lastInsertRowid));
   }
   function restore(copy) {

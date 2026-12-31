@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { pushApi } from "./api";
+import { Brand } from "./ui";
 
 type Device = {
   registration: ServiceWorkerRegistration;
@@ -9,12 +10,17 @@ type Device = {
   online: boolean;
   enabled: boolean;
 };
-const preference = "st-schedule-push-v1";
-function saved() {
-  try { return localStorage.getItem(preference); } catch { return null; }
+const preference = "st-device-push-v2:";
+function saved(account: string) {
+  try {
+    const choice = localStorage.getItem(preference + account);
+    if (choice) return choice;
+    const legacy = localStorage.getItem("st-schedule-push-v1");
+    return legacy === account ? "on" : legacy === "off:" + account ? "off" : null;
+  } catch { return null; }
 }
-function remember(value: string) {
-  try { localStorage.setItem(preference, value); } catch {}
+function remember(account: string, value: "on" | "off" | "shown") {
+  try { localStorage.setItem(preference + account, value); } catch {}
 }
 function supported() {
   return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -41,22 +47,78 @@ function errorText(error: unknown) {
   return error instanceof Error && "status" in error ? error.message :
     "Не удалось подключить уведомления. Проверьте интернет и повторите.";
 }
-export async function releasePush() {
-  remember("");
+async function subscribe(registration: ServiceWorkerRegistration, key: string) {
+  let sub = await registration.pushManager.getSubscription();
+  if (sub && (sub.expirationTime && sub.expirationTime <= Date.now() || !sameKey(sub, key))) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  return sub ?? registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decode(key) });
+}
+
+export async function releasePush(offline: boolean) {
   if (!supported()) return;
   try {
     const registration = await navigator.serviceWorker.getRegistration("/");
-    const subscription = await registration?.pushManager.getSubscription();
-    await subscription?.unsubscribe();
-  } catch { /* The server also revokes this device with its session. */ }
+    // Online logout already unlinks the server. Keep the installation's
+    // browser permission and endpoint so returning doesn't require another tap.
+    if (offline) await (await registration?.pushManager.getSubscription())?.unsubscribe();
+    for (const note of await registration?.getNotifications() ?? []) note.close();
+  } catch { /* Older browsers may not support enumerating notifications. */ }
 }
 
-export function useSchedulePush(account: string, open: boolean) {
+function PushWelcome({ account, dismiss, children }: {
+  account: string; dismiss: () => void; children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.showModal();
+    remember(account, "shown");
+    return () => el.close();
+  }, [account]);
+  const rows = account === "buyer" ? [
+    ["Заявки", "Новые заявки с четырёх точек"],
+    ["Правки", "Исправления в заявках от администратора"],
+    ["График", "Изменения в общем графике"],
+  ] : account === "manager" ? [
+    ["График", "Публикация изменений на всех точках"],
+    ["Смены", "Обмены и передачи смен между сотрудниками"],
+    ["Заявки", "Новые заявки и исправления от Камиллы"],
+  ] : [
+    ["График", "Новые, изменённые и отменённые смены"],
+    ["Обмены", "Предложения смен и ответы коллег"],
+    ["Часы", "Изменения отработанного времени"],
+  ];
+  return <dialog ref={ref} className="push-welcome" aria-labelledby="push-welcome-title"
+    onCancel={event => { event.preventDefault(); dismiss(); }}>
+    <div className="push-welcome-inner">
+      <div className="push-welcome-head">
+        <Brand />
+        <button type="button" className="icon" aria-label="Закрыть" onClick={dismiss}><X /></button>
+      </div>
+      <div className="push-welcome-main">
+        <div>
+          <h1 id="push-welcome-title">Включите уведомления</h1>
+          <p>Small Talk сообщит об изменениях, даже когда приложение закрыто.</p>
+        </div>
+        <div>
+          <table aria-label="Какие уведомления будут приходить"><tbody>
+            {rows.map(([name, text]) => <tr key={name}><th scope="row">{name}</th><td>{text}</td></tr>)}
+          </tbody></table>
+          {children}
+        </div>
+      </div>
+    </div>
+  </dialog>;
+}
+
+export function useDevicePush(account: string, open: boolean) {
   const [device, setDevice] = useState<Device>();
   const [pending, setPending] = useState(false);
   const [info, setInfo] = useState("");
   const [error, setError] = useState("");
-  const [hidden, setHidden] = useState(false);
+  const [welcome, setWelcome] = useState(false);
   const [retry, setRetry] = useState(0);
   const current = useRef(0);
   const busy = useRef(false);
@@ -65,7 +127,7 @@ export function useSchedulePush(account: string, open: boolean) {
     setDevice(undefined);
     setInfo("");
     setError("");
-    setHidden(false);
+    setWelcome(false);
     setPending(false);
     busy.current = false;
     return () => { current.current++; };
@@ -78,16 +140,30 @@ export function useSchedulePush(account: string, open: boolean) {
       try {
         const registration = await navigator.serviceWorker.register("/push-worker.js", { scope: "/", updateViaCache: "none" });
         if (!registration.active) await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.getSubscription();
+        let subscription = await registration.pushManager.getSubscription();
         const state = await pushApi.status(account, subscription?.endpoint);
         if (id !== current.current) return;
-        const matches = subscription && sameKey(subscription, state.publicKey) && Notification.permission === "granted";
-        if (!matches) state.enabled = false;
-        // Reattach the same opted-in browser after a new session, never another profile.
-        if (subscription && matches && !state.enabled && saved() === account) {
-          Object.assign(state, await pushApi.enable(account, state.publicKey, subscription));
+        const granted = Notification.permission === "granted";
+        const optedIn = state.enabled || saved(account) === "on";
+        if (!granted || !subscription || !sameKey(subscription, state.publicKey) ||
+            (subscription.expirationTime && subscription.expirationTime <= Date.now())) state.enabled = false;
+        // Never ask the OS in the background. Renew only an existing opt-in for
+        // this profile, including when the browser rotated or lost the endpoint.
+        if (granted && optedIn && !state.enabled) {
+          try {
+            subscription = await subscribe(registration, state.publicKey);
+            if (id !== current.current) return;
+            Object.assign(state, await pushApi.enable(account, state.publicKey, subscription));
+          } catch (e) {
+            if (id === current.current) {
+              setDevice({ registration, subscription, ...state });
+              setError(e instanceof Error && "status" in e ? e.message : "Нажмите «Включить», чтобы восстановить подписку.");
+            }
+            return;
+          }
         }
         if (id === current.current) {
+          if (state.enabled) remember(account, "on");
           setDevice({ registration, subscription, ...state });
           setError("");
         }
@@ -116,28 +192,22 @@ export function useSchedulePush(account: string, open: boolean) {
       if (action === "enable") {
         // iOS requires the permission prompt to follow the tap directly.
         if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") {
-          setHidden(true);
+          setWelcome(false);
           if (Notification.permission !== "denied") setInfo("Разрешите уведомления в окне браузера.");
           return;
         }
         if (id !== current.current) return;
-        let sub = await device.registration.pushManager.getSubscription();
-        if (sub && !sameKey(sub, device.publicKey)) {
-          await sub.unsubscribe();
-          sub = null;
-        }
-        sub ??= await device.registration.pushManager.subscribe({
-          userVisibleOnly: true, applicationServerKey: decode(device.publicKey),
-        });
+        const sub = await subscribe(device.registration, device.publicKey);
         if (id !== current.current) return;
         const state = await pushApi.enable(account, device.publicKey, sub);
         if (id !== current.current) return;
-        remember(account);
+        remember(account, "on");
+        setWelcome(false);
         setDevice({ ...device, ...state, subscription: sub });
       } else if (action === "disable") {
         const state = await pushApi.disable(account);
         if (id !== current.current) return;
-        remember("off:" + account);
+        remember(account, "off");
         setDevice({ ...device, ...state, subscription: null });
         await device.subscription?.unsubscribe().catch(() => {});
       } else if (device.subscription) {
@@ -147,9 +217,9 @@ export function useSchedulePush(account: string, open: boolean) {
     } catch (e) {
       if (id !== current.current) return;
       if (action === "test" && (e as { status?: number }).status === 409) {
-        remember("");
         await device.subscription?.unsubscribe().catch(() => {});
         setDevice({ ...device, enabled: false, subscription: null });
+        setRetry(n => n + 1);
       }
       setError(errorText(e));
     } finally {
@@ -161,18 +231,21 @@ export function useSchedulePush(account: string, open: boolean) {
   }
 
   const denied = available && Notification.permission === "denied";
+  useEffect(() => {
+    if (available && device?.online && !device.enabled && !denied && !open && !saved(account)) setWelcome(true);
+  }, [available, account, device, denied, open]);
   const hint = !available ? (appleMobile() && !installed()
     ? "В Safari нажмите «Поделиться» → «На экран Домой». Откройте Small Talk с иконки и нажмите на колокольчик."
     : "На этом устройстве браузер не поддерживает пуши. Обновите его или откройте приложение с экрана «Домой».")
     : denied ? "Уведомления заблокированы. Разрешите их для Small Talk в настройках устройства или браузера."
       : !device ? (error ? "" : "Проверяем устройство…")
         : !device.online ? "Сервер пока не отправляет пуши. Подписку можно сохранить заранее."
-          : device.enabled ? "Включены на этом устройстве." : "Получайте пуш, когда администратор публикует график.";
+          : device.enabled ? "Все уведомления включены на этом устройстве." : "Получайте все уведомления, даже когда Small Talk закрыт.";
   const enable = <button type="button" className="primary" disabled={pending} onClick={() => void act("enable")}>
     {pending ? "Подключаем…" : "Включить"}
   </button>;
-  const settings = <section className="schedule-push" aria-label="Изменения графика">
-    <strong>Изменения графика</strong>
+  const settings = <section className="schedule-push" aria-label="Пуш-уведомления">
+    <strong>Пуш-уведомления</strong>
     {hint && <p>{hint}</p>}
     {available && !denied && device && <div className="push-actions">
       {device.enabled ? <>
@@ -185,16 +258,11 @@ export function useSchedulePush(account: string, open: boolean) {
       <button type="button" className="push-retry" onClick={() => setRetry(n => n + 1)}>Обновить статус</button>}
     {info && <p role="status">{info}</p>}
   </section>;
-  const invite = available && installed() && device?.online && !device.enabled && !denied &&
-    !hidden && !open && saved() !== "off:" + account && (
-      <div className="push-invite">
-        <strong>Уведомлять об изменениях графика?</strong>
+  const invite = welcome && available && !open && device && !device.enabled && !denied && (
+      <PushWelcome account={account} dismiss={() => setWelcome(false)}>
         {enable}
-        <button type="button" className="icon" aria-label="Скрыть предложение" onClick={() => {
-          remember("off:" + account); setHidden(true);
-        }}><X size={18}/></button>
         {error && <p role="alert">{error}</p>}
-      </div>
+      </PushWelcome>
     );
   return { settings, invite };
 }

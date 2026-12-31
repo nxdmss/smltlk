@@ -26,7 +26,7 @@ export type Shift = Hours & {
   actual?: Hours; // Explicit override only. Completed shifts default to their published hours.
   absent?: true;
 };
-export type Notice = { id: string; who: string; title: string; text: string; date: string; seen: boolean };
+export type Notice = { id: string; who: string; title: string; text: string; date: string; seen: boolean; shiftDay?: string };
 export type WeekPattern = Record<number, Hours[]>;
 export type PendingSwap = {
   id: string;

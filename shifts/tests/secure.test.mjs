@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { store, LOCAL } from "../server/store.mjs";
+import { store, LOCAL, digest } from "../server/store.mjs";
 import { loadSchedule } from "../server/import.mjs";
 import { application } from "../server/app.mjs";
 
@@ -72,7 +72,39 @@ test("VPS must fail closed on missing data, either key or incomplete setup", t =
   } finally { delete process.env.ST_REQUIRE_SECURE; }
 });
 
-test("Cloud login form, per-device rate limit, administrator session limit and release endpoint", async t => {
+test("Existing valid sessions migrate to persistent access for every role without reviving expired tokens", async t => {
+  const { db, root } = fixture(t);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const sign = async (pin, password) => ({ origin: LOCAL, session: (await db.passwordLogin({ pin, password }, LOCAL)).session });
+  const owner = await sign("873", db.protect());
+  const pass = "test-only-secret";
+  await db.setPassword(owner, "buyer-password", { pin: "777", password: pass });
+  const buyer = await sign("777", pass);
+  const expired = await sign("777", pass);
+  const staff = await sign("013", db.perform(owner, "issue-password", { id: "p0" }).password);
+  const old = new DatabaseSync(join(root, "smalltalk.sqlite"));
+  try {
+    old.prepare("UPDATE pin_sessions SET expires=?").run(now + 12 * 3600000);
+    old.prepare("UPDATE pin_sessions SET expires=? WHERE hash=?").run(now - 1, digest(expired.session));
+  } finally { old.close(); }
+  const upgraded = store(root);
+  try {
+    const read = auth => upgraded.perform(auth, "resume", {});
+    Date.now.mock.mockImplementation(() => now + 730 * 86400000);
+    assert.equal(read(owner).admin, true);
+    assert.equal(read(buyer).buyer, true);
+    assert.equal(read(staff).profile, "p0");
+    assert.throws(() => read(expired), { status: 401 });
+    await upgraded.setPassword(owner, "buyer-password", { pin: "777", password: pass + "2" });
+    assert.throws(() => read(buyer), { status: 401 });
+    upgraded.perform(staff, "logout", {});
+    assert.throws(() => read(staff), { status: 401 });
+    assert.equal(read(owner).admin, true);
+  } finally { upgraded.close(); }
+});
+
+test("Cloud login form, per-device rate limit, persistent administrator session and release endpoint", async t => {
   const { db } = fixture(t);
   const password = db.protect();
   const server = application(db);
@@ -94,7 +126,7 @@ test("Cloud login form, per-device rate limit, administrator session limit and r
     Date.now = () => now() + 11 * 3600000;
     db.perform({ session: signed.session, origin: LOCAL }, "resume", {});
     Date.now = () => now() + 13 * 3600000;
-    assert.throws(() => db.perform({ session: signed.session, origin: LOCAL }, "view", {}), { status: 401 });
+    assert.equal(db.perform({ session: signed.session, origin: LOCAL }, "view", {}).admin, true);
   } finally { Date.now = now; }
   const post = (path, body, session = "") => new Promise((resolve, reject) => {
     const req = request(base + "/api/" + path, { method: "POST",

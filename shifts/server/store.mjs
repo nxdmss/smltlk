@@ -57,9 +57,8 @@ const msgPin = "Код должен состоять из трёх цифр.";
 const conflict = "График изменился. Обновите данные и повторите действие.";
 const invalid = "Неверный код.";
 const duplicate = "Код уже занят. Выберите другой.";
-// Refreshed on each visit. Only the digest of the random browser token is stored.
+// Refresh the browser cookie on each visit. Server sessions have no timer.
 export const sessionSeconds = 400 * 24 * 60 * 60;
-const sessionLifetime = sessionSeconds * 1000;
 
 const derive = promisify(scrypt);
 const derivePin = promisify(pbkdf2);
@@ -143,10 +142,17 @@ export function store(
     DROP TABLE IF EXISTS grants;
     COMMIT;
   `);
-  const orders = supplies(db, requireValue);
   const push = pushDevices(db, base, PUBLIC, requireValue);
+  const orders = supplies(db, requireValue, push.report);
   const run = (s, ...params) => db.prepare(s).run(...params);
   const first = (s, ...params) => db.prepare(s).get(...params);
+  // Zero means "until revoked". Carry over only still-valid sessions from
+  // older builds. Expired tokens must never become valid again on restart.
+  tx(() => {
+    const now = Date.now();
+    run("DELETE FROM pin_sessions WHERE expires<>0 AND expires<=?", now);
+    run("UPDATE pin_sessions SET expires=0 WHERE expires>?", now);
+  });
   // Persist the switch in SQLite. Clearing an environment variable or changing
   // the deployment must never turn PIN-only login back on for migrated data.
   const secure = () => !!first("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='access_keys'");
@@ -411,27 +417,20 @@ export function store(
     const { uid, salt } = account;
     const result = view(read(), uid);
     remember(uid, salt, lookup(pin));
-    const session = randomToken(),
-      now = Date.now();
-    run("DELETE FROM pin_sessions WHERE expires<=?", now);
-    if (previous)
-      run(
-        "DELETE FROM pin_sessions WHERE hash=? AND scope=?",
-        digest(previous),
-        origin,
-      );
-    run(
-      "INSERT INTO pin_sessions VALUES(?,?,?,?)",
-      digest(session),
-      uid,
-      origin,
-      now + (secure() && (uid === "manager" || uid === "buyer") ? 12 * 3600000 : sessionLifetime),
-    );
+    const session = randomToken();
+    run("INSERT INTO pin_sessions VALUES(?,?,?,0)", digest(session), uid, origin);
+    if (previous) {
+      const old = digest(previous);
+      // Re-authentication in the same profile also preserves undelivered pushes.
+      run("UPDATE push_devices SET session=? WHERE session=? AND EXISTS " +
+        "(SELECT 1 FROM pin_sessions WHERE hash=? AND uid=? AND scope=?)", digest(session), old, old, uid, origin);
+      run("DELETE FROM pin_sessions WHERE hash=? AND scope=?", old, origin);
+    }
     return { session, view: result };
   }
   function identity(auth) {
     const row = first(
-      "SELECT uid FROM pin_sessions WHERE hash=? AND scope=? AND expires>?",
+      "SELECT uid FROM pin_sessions WHERE hash=? AND scope=? AND (expires=0 OR expires>?)",
       digest(auth.session),
       auth.origin,
       Date.now(),
@@ -511,17 +510,7 @@ export function store(
       const uid = identity(auth);
       const manager = uid === "manager";
       const row = read();
-      if (path === "resume") {
-        const profile = view(row, uid);
-        if (!((manager || uid === "buyer") && secure())) run(
-          "UPDATE pin_sessions SET expires=? WHERE hash=? AND scope=?",
-          Date.now() + sessionLifetime,
-          digest(auth.session),
-          auth.origin,
-        );
-        return profile;
-      }
-      if (path === "view") return view(row, uid);
+      if (path === "resume" || path === "view") return view(row, uid);
       if (path === "push") {
         requireValue(manager || (uid === "buyer" ? ready() : countByOwner(JSON.parse(row.content), uid)), 403, invalid);
         return push.manage(digest(auth.session), uid, body);
@@ -607,6 +596,7 @@ export function store(
           email: "",
         };
       }
+      const queueNotifications = push.watchInbox(d);
       const publishedDay = applyChange(
         d,
         change,
@@ -630,10 +620,10 @@ export function store(
         409,
         conflict,
       );
-      if (manager && publishedDay) push.enqueue(publishedDay);
+      queueNotifications(manager && publishedDay);
       return view({ content, version: row.version + 1 }, uid);
     };
-    return ["view", "options", "recipes", "staff-code"].includes(path) ? op() : tx(op);
+    return ["resume", "view", "options", "recipes", "staff-code"].includes(path) ? op() : tx(op);
   }
   function backup({ daily = false } = {}) {
     requireValue(!secure(), 403, "Используйте зашифрованные резервные копии.");
