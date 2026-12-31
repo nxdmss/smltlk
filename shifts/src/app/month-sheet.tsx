@@ -19,7 +19,7 @@ import { monthGrid, weekdayClass, type SheetEntry } from "@/lib/month-grid";
 import { sheetStyle } from "@/lib/sheet-color";
 import { enableSheetZoom } from "./sheet-zoom";
 
-export function useTableView(area: "admin" | "staff") {
+export function useTableView(area: "admin" | "staff" | "buyer") {
   const key = "st-layout-" + area;
   const [table, update] = useState(() => {
     try {

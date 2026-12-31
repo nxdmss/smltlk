@@ -1,13 +1,13 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ReportDialog, ReportLink } from "../requests/report";
+import { DailyLinks, ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
 import { Bell, Delete, KeyRound, LogOut } from "lucide-react";
 import { PasswordDialog } from "./password-dialog";
 import { prettyDay, type View, type Change } from "@/lib/schedule";
 import { Brand, Modal, Portrait } from "./ui";
-import { Personal } from "./personal";
-import { signIn, request, signOut, resume, accountEvent } from "./api";
+import { Personal, SharedSchedule } from "./personal";
+import { signIn, request, signOut, resume, accountEvent, suppliesApi } from "./api";
 import { ExchangeCard } from "./exchanges";
 import { Management } from "./management";
 
@@ -181,6 +181,7 @@ export default function App() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
   const [report, setReport] = useState<number>();
+  const [daily, setDaily] = useState<{ day: string; key: string }>();
   const onRead = useCallback((id: number) => {
     setView(old => old?.supplies?.unread.some(r => r.id === id)
       ? { ...old, supplies: { ...old.supplies, unread: old.supplies.unread.filter(r => r.id !== id) } }
@@ -207,6 +208,7 @@ export default function App() {
     setPasswordOpen(false);
     setPasswordChanged(false);
     setReport(undefined);
+    setDaily(undefined);
     setTeam(false);
     setError(message);
     setOffline(false);
@@ -426,7 +428,7 @@ export default function App() {
     view.notices.some((n) => !n.seen) || offers.some((x) => !x.seen);
   function openNotices() {
     setNotices(true);
-    void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
+    if (!view?.buyer) void mutate({ type: "seen" }).catch((e) => flash(msg(e)));
   }
   return (
     <>
@@ -434,6 +436,9 @@ export default function App() {
         key={view.admin ? "manager" : view.profile}
         account={view.admin ? "manager" : view.profile}
         admin={view.admin}
+        buyer={view.buyer}
+        daily={daily}
+        offline={offline}
         today={view.now.slice(0,10)}
         supplies={view.supplies}
         onRead={onRead}
@@ -460,6 +465,7 @@ export default function App() {
                 <KeyRound />
               </button>
             )}
+            {view.buyer && <div className="user"><span className="who"><b>Камилла</b><small>Закупки</small></span></div>}
             {!view.admin && self && (
               <div className="user">
                 <Portrait p={self} />
@@ -488,16 +494,24 @@ export default function App() {
         )}
         {view.admin ? (
           <Management {...{ view, focus, setFocus, mutate, busy, team }} />
+        ) : view.buyer ? (
+          <SharedSchedule {...{ view, focus, setFocus }} />
         ) : (
           <Personal {...{ view, focus, setFocus, mutate, busy }} />
         )}
       </Workspace>
       {view.admin && passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)}
         onSaved={() => { lock(); setPasswordChanged(true); }} />}
-      {report !== undefined && <ReportDialog id={report} onRead={onRead} onClose={() => setReport(undefined)} />}
+      {report !== undefined && <ReportDialog id={report} canEdit={view.admin || view.buyer}
+        onRead={onRead} onClose={() => setReport(undefined)} />}
       {notices && (
         <Modal title="Уведомления" onClose={() => setNotices(false)}>
-          {reports.map(r => <ReportLink key={r.id} entry={r} open={() => {
+          {view.buyer ? <DailyLinks entries={reports} open={day => {
+            const entries = reports.filter(r => r.date.startsWith(day));
+            setNotices(false);
+            setDaily({ day, key: crypto.randomUUID() });
+            void suppliesApi.readDay(day, entries[0].id).then(() => entries.forEach(r => onRead(r.id)), e => flash(msg(e)));
+          }}/> : reports.map(r => <ReportLink key={r.id} entry={r} open={() => {
             setNotices(false);
             setReport(r.id);
           }} />)}

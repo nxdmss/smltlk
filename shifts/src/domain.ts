@@ -6,4 +6,5 @@ export { validSheetColor } from "./lib/sheet-color";
 export { newPasswordError } from "./lib/password";
 export { swapOptions, transferOptions, transferCandidates } from "./lib/swaps";
 export { staffLabels, caption } from "./lib/skills";
-export { makeContents, changeProduct } from "./requests/model";
+export { makeContents, changeProduct, receiptItems } from "./requests/model";
+export { changeSupplier, ordersFor, validateTargets } from "./requests/purchasing";

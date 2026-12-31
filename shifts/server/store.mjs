@@ -350,7 +350,8 @@ export function store(
   }
   function view(row, uid) {
     const data = JSON.parse(row.content);
-    requireValue(uid === "manager" || countByOwner(data, uid), 403, invalid);
+    if (uid === "buyer") requireValue(!data.people.some(p => p.id === uid), 403, invalid);
+    requireValue(uid === "manager" || (uid === "buyer" ? ready() : countByOwner(data, uid)), 403, invalid);
     const v = project(
       data,
       uid === "manager",
@@ -359,7 +360,7 @@ export function store(
       row.version,
       moscowNow(),
     );
-    v.supplies = orders.state(v.admin);
+    v.supplies = orders.state(uid);
     if (v.admin) {
       const ids = accountIds();
       v.people = v.people.map((p) => ({
@@ -422,7 +423,7 @@ export function store(
       digest(session),
       uid,
       origin,
-      now + (secure() && uid === "manager" ? 12 * 3600000 : sessionLifetime),
+      now + (secure() && (uid === "manager" || uid === "buyer") ? 12 * 3600000 : sessionLifetime),
     );
     return { session, view: result };
   }
@@ -438,11 +439,17 @@ export function store(
   }
   async function setPassword(auth, path, body) {
     const self = path === "manager-password";
-    const uid = self ? "manager" : body.id;
+    const buyer = path === "buyer-password";
+    const uid = self ? "manager" : buyer ? "buyer" : body.id;
     function target() {
       requireValue(ready() && identity(auth) === "manager", 403, "Только для администратора.");
+      if (buyer) {
+        requireValue(!JSON.parse(read().content).people.some(p => p.id === uid), 409, "Этот идентификатор занят.");
+        requireValue(typeof body.pin === "string" && /^\d{3}$/.test(body.pin), 400, msgPin);
+        return first("SELECT salt,tag FROM accounts JOIN access_keys USING(uid) WHERE uid='buyer'") ?? {};
+      }
       if (!self) {
-        requireValue(path === "staff-password" && typeof uid === "string" && uid !== "manager" &&
+        requireValue(path === "staff-password" && typeof uid === "string" && uid !== "manager" && uid !== "buyer" &&
           countByOwner(JSON.parse(read().content), uid), 404, "Сотрудник не найден.");
       }
       const account = first(
@@ -460,13 +467,14 @@ export function store(
       requireValue(current && await passwordMatches(current, before.tag), 403, "Неверный текущий пароль.");
       requireValue(current !== value, 400, "Введите другой пароль.");
     } else if (before.tag) {
-      requireValue(!await passwordMatches(value, before.tag), 400, "Этот пароль уже используется сотрудником.");
+      requireValue(!await passwordMatches(value, before.tag), 400, "Этот пароль уже используется.");
     }
     const salt = randomBytes(16).toString("hex");
     const hash = await hashPassword(value, salt);
     return tx(() => {
       const now = target();
       requireValue(before.salt === now.salt && before.tag === now.tag, 409, "Данные входа изменились. Откройте форму заново.");
+      if (buyer) setPin(uid, body.pin, true);
       replacePassword(uid, "scrypt-v1:" + salt + ":" + hash.toString("hex"));
       return { ok: true };
     });
@@ -503,7 +511,7 @@ export function store(
       const row = read();
       if (path === "resume") {
         const profile = view(row, uid);
-        if (!(manager && secure())) run(
+        if (!((manager || uid === "buyer") && secure())) run(
           "UPDATE pin_sessions SET expires=? WHERE hash=? AND scope=?",
           Date.now() + sessionLifetime,
           digest(auth.session),
@@ -512,6 +520,17 @@ export function store(
         return profile;
       }
       if (path === "view") return view(row, uid);
+      if (path === "buyer-access") {
+        requireValue(manager && ready(), 403, "Только для администратора.");
+        requireValue(!JSON.parse(row.content).people.some(p => p.id === "buyer"), 409, "Этот идентификатор занят.");
+        if (body.disable === true) run("DELETE FROM accounts WHERE uid='buyer'");
+        return { active: accountIds().has("buyer"), code: readStaffCode("buyer") };
+      }
+      if (uid === "buyer") {
+        requireValue(ready() && path === "supplies" && !JSON.parse(row.content).people.some(p => p.id === uid),
+          403, "Недоступно для этого профиля.");
+        return orders.handle(uid, [], body);
+      }
       const d = JSON.parse(row.content);
       requireValue(manager || countByOwner(d, uid), 403, invalid);
       if (path === "supplies") return orders.handle(uid, d.people, body);

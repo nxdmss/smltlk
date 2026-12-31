@@ -36,8 +36,8 @@ export type Summary = {
   id: number; shop: number; date: string; author: string; seen: boolean;
   counts: Record<Section, number>; needsCount: number;
 };
-export type Receipt = Summary & { contents: Contents };
-export type SupplyState = { version: number; unread: Summary[] };
+export type Receipt = Summary & { contents: Contents; revision?: number; editor?: string; editedAt?: string; original?: Contents };
+export type SupplyState = { version: number; unread: Summary[]; activity?: string };
 export type HistoryPage = { entries: Summary[]; more: boolean };
 export const decimal = (unit: Unit) => unit === "кг" || unit === "л";
 export const increment = (unit: Unit) => decimal(unit) ? .1 : unit === "г" || unit === "мл" ? 100 : 1;
@@ -47,7 +47,8 @@ export const countRows = (body: Contents, section: Section) =>
   body[section].length + (section === "kamila" ? body.needs.length : 0);
 
 function validText(value: unknown, limit: number) {
-  check(typeof value === "string" && value.trim().length && value.length <= limit, "Проверьте текст.");
+  check(typeof value === "string" && value.trim().length && value.length <= limit &&
+    !/[\uD800-\uDFFF]/u.test(value), "Проверьте текст.");
   return value.trim().replace(/\s+/gu, " ");
 }
 
@@ -77,7 +78,7 @@ export function changeProduct(items: Product[], change: ChangeProduct): Product[
 
 // Both the review screen and the server use the current catalog. No product
 // names, units, staff identifiers or timestamps are trusted from the form.
-export function makeContents(items: Product[], request: Submission): Contents {
+export function makeContents(items: Product[], request: Omit<Submission,"token">): Contents {
   check(Number.isInteger(request.shop) && !!shops[request.shop], "Выберите точку.");
   check(Array.isArray(request.needs) && request.needs.length <= 30, "Можно указать до 30 пожеланий.");
   const needs = request.needs.map(s => validText(s, 120));
@@ -103,4 +104,13 @@ export function makeContents(items: Product[], request: Submission): Contents {
   }
   check(sections.some(key => countRows(result, key)), "Укажите количество или добавьте строку в «Нужно».");
   return result;
+}
+
+// Keep discontinued products and their original units available when correcting a receipt.
+export function receiptItems(items: Product[], previous: Contents): Product[] {
+  const byId = new Map(items.map(p => [p.id, p]));
+  for (const key of sections) for (const { id, name, group, unit } of previous[key]) {
+    if (!byId.has(id) || key === "stock") byId.set(id, { id, name, group, unit });
+  }
+  return [...byId.values()];
 }

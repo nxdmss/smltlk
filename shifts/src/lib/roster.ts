@@ -88,8 +88,6 @@ export function project(
       admin: true,
     };
   }
-  const person = data.people.find((p) => p.id === profile);
-  check(person, "Профиль не найден.");
   const visible = data.live.filter((s) => data.published.includes(monday(s.day)));
   const colors = sheetColors(data.people);
   const board = duties(visible, { patterns: data.patterns }).map((s) => {
@@ -99,6 +97,14 @@ export function project(
       sheetColor: colors.get(s.who),
     };
   });
+  // Purchasing is a separate account. Return only the public schedule.
+  if (profile === "buyer") return {
+    profile, buyer: true, admin: false, version, now, board,
+    patterns: data.patterns, published: data.published,
+    live: [], people: [], drafts: {}, notices: [],
+  };
+  const person = data.people.find((p) => p.id === profile);
+  check(person, "Профиль не найден.");
   return {
     live: visible.filter((s) => s.who === profile),
     patterns: data.patterns,

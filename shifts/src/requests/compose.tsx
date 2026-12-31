@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Minus, Plus, X } from "lucide-react";
+import { amounts, numeric, Counter, Needs } from "./fields";
 import { fullDay, locationName } from "@/lib/schedule";
 import { suppliesApi } from "../app/api";
 import { Message, Modal } from "../app/ui";
 import { ProductGroups } from "./editor";
 import { dateText, message, ReportBody, RequestTabs } from "./report";
 import {
-  type Catalog, type Product, type Section, type Submission, type Receipt, type Contents,
-  decimal, formatAmount, increment, makeContents, names, orderUnit, poolFor, poolOf, sections, unitFor, unitLabel,
+  type Catalog, type Section, type Submission, type Receipt, type Contents,
+  makeContents, names, orderUnit, poolFor, poolOf, sections, unitLabel,
 } from "./model";
 
 type Fields = Record<string, string>;
@@ -47,73 +47,12 @@ function load(key: string, catalog: Catalog) {
   return { draft: fresh(catalog.version), updated: false };
 }
 
-const numeric = (text: string) => Number(text.replace(",", "."));
-const amounts = (values: Fields) => Object.fromEntries(
-  Object.entries(values).filter(([,v]) => v !== "").map(([k,v]) => [k, numeric(v)]),
-);
 function submission(draft: Draft, shop: number): Submission {
   return {
     token: draft.token, shop, orderUnit, order: amounts(draft.order), stock: amounts(draft.stock),
     kamila: amounts(draft.kamila), needs: draft.needs.map(s => s.trim()).filter(Boolean),
   };
 }
-function Counter({ product, value, section, update }: {
-  product: Product; value: string; section: Section; update: (value: string) => void;
-}) {
-  const { name } = product;
-  const unit = unitFor(section, product);
-  const order = section === "order";
-  const step = increment(unit);
-  const number = numeric(value);
-  const change = (by: number) => update(formatAmount(Number(Math.max(0, number + by).toFixed(3))));
-  const fraction = decimal(unit);
-  const pattern = fraction ? /^\d{0,6}([.,]\d{0,3})?$/ : /^\d{0,6}$/;
-  return <div className="rq-row" data-set={order ? number > 0 : value !== ""}>
-    <span>{name}</span>
-    <div className="rq-counter">
-      <button type="button" aria-label={"Уменьшить · " + name} disabled={!number} onClick={() => change(-step)}>
-        <Minus/>
-      </button>
-      <label data-long={value.length >= 6}>
-        <input aria-label={name + ", " + unitLabel(unit)} type="text" inputMode={fraction ? "decimal" : "numeric"}
-          value={value} placeholder={order ? "0" : "–"} autoComplete="off" enterKeyHint="done"
-          onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
-          onChange={e => {
-            const raw = e.target.value.trim();
-            if (pattern.test(raw)) update(raw.replace(/^([.,])/, "0$1"));
-          }}/>
-        <small>{unitLabel(unit)}</small>
-      </label>
-      <button type="button" aria-label={"Увеличить · " + name} disabled={number + step > 999999} onClick={() => change(step)}>
-        <Plus/>
-      </button>
-    </div>
-  </div>;
-}
-
-function Needs({ values, edit }: { values: string[]; edit: (values: string[]) => void }) {
-  const last = useRef<HTMLInputElement>(null);
-  const add = () => {
-    if (values.length < 30) edit([...values, ""]);
-    requestAnimationFrame(() => {
-      last.current?.focus({ preventScroll: true });
-      last.current?.scrollIntoView({ block: "center" });
-    });
-  };
-  return <section className="rq-needs">
-    <h3>Нужно</h3>
-    {values.map((text, i) => <div key={i}>
-      <input ref={i === values.length - 1 ? last : null} type="text" placeholder={i === 0 ? "Например, лайм, 2 кг" : "Что ещё нужно?"}
-        aria-label={"Нужно · " + (i + 1)} value={text} maxLength={120}
-        onChange={e => edit(values.map((s, j) => i === j ? e.target.value : s))}
-        onKeyDown={e => { if (e.key === "Enter") add(); }}/>
-      {(values.length > 1 || text) && <button type="button" aria-label={"Удалить строку " + (i + 1)}
-        onClick={() => edit(values.length > 1 ? values.filter((_, n) => n !== i) : [""])}><X/></button>}
-    </div>)}
-    <button className="rq-add" type="button" disabled={values.length >= 30} onClick={add}><Plus/>Добавить строку</button>
-  </section>;
-}
-
 type Props = { catalog: Catalog; shop: number; today: string; account: string; reload: () => void };
 type Review = { data: Submission; contents: Contents };
 
@@ -236,10 +175,10 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
       <div className="rq-modal">
         {sent ? <div className="rq-sent" role="status">
           <h2>{locationName(sent.shop)}</h2><p>{dateText(sent.date)}</p>
-          <p>Заявка у администратора.</p>
+          <p>Заявка сохранена во входящих.</p>
           <button type="button" className="primary full" onClick={close}>Готово</button>
         </div> : <>
-          <p className="rq-byline">{fullDay(today)} · Администратору</p>
+          <p className="rq-byline">{fullDay(today)}</p>
           {reminder}
           <ReportBody contents={review.contents}/>
           <div className="rq-confirm">

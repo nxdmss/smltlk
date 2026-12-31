@@ -39,6 +39,21 @@ import { Board, BranchPicker, MonthBar, monthDays, type DateProps } from "./boar
 
 const job = (s: Duty, detailed = false) => roleLabel({ mark: s.mark, switchAt: roleChange(s) }, detailed);
 type Props = DateProps & { view: View; busy: boolean; mutate: Mutate };
+export function SharedSchedule({ view, focus, setFocus }: DateProps & { view: View }) {
+  const [filter, setFilter] = useState("");
+  const layout = useTableView("buyer");
+  return <div className="staff-overview" aria-label="Общий график">
+    <div className="staff-controls">
+      <div className="staff-period"><MonthBar {...{focus, setFocus}} today={view.now.slice(0, 10)} /></div>
+      <div className="staff-layout">
+        <BranchPicker value={filter} choose={setFilter} />
+        <ViewSwitch {...layout} />
+      </div>
+    </div>
+    <Board table={layout.table} {...{view, focus, setFocus, filter}} />
+  </div>;
+}
+
 export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
   const today = view.now.slice(0, 10),
     month = startOfMonth(focus);

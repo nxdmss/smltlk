@@ -176,7 +176,7 @@ export function application(db) {
           res.end(req.method === "HEAD" ? undefined : path === "/" ? home : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|issue-password|manager-password|staff-password|supplies|recipes|recipe-release)$/.exec(path)?.[1];
+        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|recipe-release)$/.exec(path)?.[1];
         if (req.method !== "POST" || !op || (secure && op === "recipe-release") || (!secure && op.endsWith("-password")))
           throw new Refused(404, "Нет такого запроса.");
         const origin = isPublic ? PUBLIC : LOCAL;
@@ -205,7 +205,7 @@ export function application(db) {
           if (op === "resume") return json(res, 200, null);
           throw new Refused(401, "Войдите снова.");
         }
-        if (op === "manager-password" || op === "staff-password") {
+        if (op === "manager-password" || op === "staff-password" || op === "buyer-password") {
           const saved = await passwordGuard(req, isPublic, () => db.setPassword({ session, origin }, op, body));
           if (op === "manager-password") setSession(res, isPublic, "");
           return json(res, 200, saved);

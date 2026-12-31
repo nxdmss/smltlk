@@ -7,15 +7,21 @@ import { type Catalog, type Summary, type SupplyState, names, sections } from ".
 import { message, ReportDialog } from "./report";
 import { CatalogEditor } from "./editor";
 import { Compose } from "./compose";
+import { Suppliers } from "./suppliers";
+import { DayReport } from "./day";
 
-type Mode = "write" | "list" | "edit";
+type Mode = "write" | "list" | "edit" | "day" | "suppliers";
 type Props = {
-  account: string; admin: boolean; supplies?: SupplyState; today: string;
+  account: string; admin: boolean; buyer: boolean; supplies?: SupplyState; today: string;
+  initialDay?: string;
+  offline: boolean;
   onRead: (id: number) => void;
 };
 
-export function Requests({ account, admin, supplies, today, onRead }: Props) {
-  const [mode, setMode] = useState<Mode>(admin ? "list" : "write");
+export function Requests({ account, admin, buyer, supplies, today, onRead, initialDay, offline }: Props) {
+  const canManage = admin || buyer;
+  const [mode, setMode] = useState<Mode>(buyer ? "day" : admin ? "list" : "write");
+  const [date, setDate] = useState(initialDay && initialDay !== today ? initialDay : "");
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, fail] = useState("");
   const [retry, refresh] = useState(0);
@@ -45,26 +51,36 @@ export function Requests({ account, admin, supplies, today, onRead }: Props) {
     <div className="rq-top">
       <h1>Заявки</h1>
       {mode === "write" && <span className="rq-day">{fullDay(today)}</span>}
-      <div role="group" aria-label="Раздел заявок" className="rq-modes">
+      <div role="group" aria-label="Раздел заявок" className={"rq-modes" + (canManage ? " rq-manage" : "")}>
+        {canManage && <button aria-pressed={mode === "day"} onClick={() => setMode("day")}>Отчёт</button>}
         <button aria-pressed={mode === "list"} onClick={() => setMode("list")}>
-          {admin ? "Входящие" : "История"}
-          {admin && unread.length > 0 && <i aria-label="Есть новые заявки" />}
+          {canManage ? "Входящие" : "История"}
+          {canManage && unread.length > 0 && <i aria-label="Есть новые заявки" />}
         </button>
         <button aria-pressed={mode === "write"} onClick={() => setMode("write")}>
           Заполнить
         </button>
-        {admin && <button aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
+        {canManage && <button aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
           Товары
+        </button>}
+        {canManage && <button aria-pressed={mode === "suppliers"} onClick={() => setMode("suppliers")}>
+          Поставщики
         </button>}
       </div>
     </div>
-    {mode === "list" ?
-      <Received {...{ admin, onRead, unread }} />
+    {offline && <div className="offline" role="status">Нет связи. Показаны данные последней загрузки.</div>}
+    {mode === "day" && canManage ?
+      <DayReport {...{ today, onRead, offline }} day={date || today} setDay={d => setDate(d === today ? "" : d)}
+        activity={supplies?.activity} settings={() => setMode("suppliers")} />
+      : mode === "list" ?
+      <Received admin={canManage} {...{ onRead, unread }} activity={supplies?.activity} />
       : <>
         {error && <div className="rq-retry">
           <Message error={error}/><button className="secondary" onClick={reload}>Повторить</button>
         </div>}
-        {catalog ? mode === "edit" && admin
+        {catalog ? mode === "suppliers" && canManage
+          ? <Suppliers {...{ catalog, admin, reload }} />
+          : mode === "edit" && canManage
           ? <CatalogEditor {...{ catalog, reload }} saved={setCatalog}/>
           : <>
             <Points selected={shop} change={switchShop}/>
@@ -86,8 +102,8 @@ function Points({ selected, change, all = false }: {
   </div>;
 }
 
-function Received({ admin, unread, onRead }: {
-  admin: boolean; unread: Summary[]; onRead: (id: number) => void;
+function Received({ admin, unread, onRead, activity }: {
+  admin: boolean; unread: Summary[]; onRead: (id: number) => void; activity?: string;
 }) {
   const [shop, setShop] = useState(-1);
   const [day, filter] = useState("");
@@ -131,7 +147,7 @@ function Received({ admin, unread, onRead }: {
       setLoading(false);
     }, e => { if (current) { fail(message(e)); setLoading(false); } });
     return () => { current = false; };
-  }, [shop, day, retry, cursor, latestId]);
+  }, [shop, day, retry, cursor, latestId, cursor ? undefined : activity]);
   return <>
     <div className="rq-filters">
       <Points selected={shop} change={i => { setCursor(undefined); setShop(i); }} all/>
@@ -164,6 +180,7 @@ function Received({ admin, unread, onRead }: {
           ? "Здесь появятся заявки со всех четырёх точек." : "Здесь будут ваши отправленные заявки."}</p>
       </div>
       : more && <button className="secondary full" onClick={() => setCursor(entries.at(-1)?.id)}>Показать ещё</button>}
-    {open !== undefined && <ReportDialog id={open} onRead={read} onClose={() => show(undefined)} />}
+    {open !== undefined && <ReportDialog id={open} canEdit={admin} onRead={read} onClose={() => show(undefined)}
+      onSaved={() => { setCursor(undefined); refresh(i => i + 1); }} />}
   </>;
 }

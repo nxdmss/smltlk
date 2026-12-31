@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { UsersRound } from "lucide-react";
 import { Requests } from "../requests/requests";
+import { DraftContext, type OrderDrafts } from "../requests/purchase";
 import type { SupplyState } from "../requests/model";
 import { Brand } from "./ui";
 import { getRecipes } from "./api";
@@ -8,10 +9,11 @@ import { Library, initialBook, type IndexState } from "../recipes/library";
 import { protectRecipes } from "../recipes/privacy";
 import type { RecipeBook } from "../recipes/catalog";
 
-type Page = { open: boolean; requests?: boolean; book: IndexState; y?: number; canBack?: boolean };
-const fromURL = (): Page => ({
-  open: location.hash === "#techcards",
-  requests: location.hash === "#requests",
+type DailyLink = { day: string; key: string };
+type Page = { open: boolean; requests?: boolean; daily?: DailyLink; book: IndexState; y?: number; canBack?: boolean };
+const fromURL = (buyer: boolean): Page => ({
+  open: !buyer && location.hash === "#techcards",
+  requests: buyer ? location.hash !== "#schedule" : location.hash === "#requests",
   book: initialBook(),
 });
 
@@ -23,6 +25,9 @@ type Props = {
   controls: ReactNode;
   children: ReactNode;
   admin: boolean;
+  buyer?: boolean;
+  daily?: DailyLink;
+  offline: boolean;
   team: boolean;
   busy: boolean;
   select: (team: boolean, today: boolean) => boolean;
@@ -30,8 +35,9 @@ type Props = {
 
 // Mount once per signed-in account. The schedule remains mounted so opening
 // a recipe doesn't lose the selected month, scrollable grid or pending edits.
-export function Workspace({ account, supplies, today, onRead, controls, children, admin, team, busy, select }: Props) {
-  const [page, setPage] = useState(fromURL);
+export function Workspace({ account, supplies, today, onRead, controls, children, admin, buyer = false, daily, offline, team, busy, select }: Props) {
+  const [page, setPage] = useState(() => fromURL(buyer));
+  const [drafts] = useState<OrderDrafts>(() => new Map());
   const [data, setData] = useState<RecipeBook>();
   const [failure, setFailure] = useState("");
   const [retry, setRetry] = useState(0);
@@ -46,7 +52,7 @@ export function Workspace({ account, supplies, today, onRead, controls, children
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
     function pop() {
-      setPage(historyPages.get(history.state?.section) ?? fromURL());
+      setPage(historyPages.get(history.state?.section) ?? fromURL(buyer));
     }
     window.addEventListener("popstate", pop);
     return () => {
@@ -54,7 +60,7 @@ export function Workspace({ account, supplies, today, onRead, controls, children
       window.removeEventListener("popstate", pop);
       document.title = "Смены · Small Talk";
     };
-  }, [historyPages]);
+  }, [historyPages, buyer]);
   useEffect(() => {
     if (!open || data) return;
     let current = true;
@@ -81,7 +87,7 @@ export function Workspace({ account, supplies, today, onRead, controls, children
     const old = history.state?.section;
     const id = !push && historyPages.has(old) ? old : crypto.randomUUID();
     historyPages.set(id, next);
-    const url = location.pathname + location.search + (next.open ? "#techcards" : next.requests ? "#requests" : "");
+    const url = location.pathname + location.search + (next.open ? "#techcards" : next.requests ? "#requests" : buyer ? "#schedule" : "");
     if (push) history.pushState({ section: id }, "", url);
     else history.replaceState({ section: id }, "", url);
   }
@@ -90,6 +96,9 @@ export function Workspace({ account, supplies, today, onRead, controls, children
     record(next, push);
     setPage(next);
   }
+  useLayoutEffect(() => {
+    if (buyer && daily) navigate({ open: false, book, requests: true, daily }, true);
+  }, [buyer, daily]);
   function change(next: IndexState, push = false) {
     const same = book.id === next.id && book.section === next.section && book.q === next.q;
     navigate({ open: true, book: next, canBack: push || (same && page.canBack), y: same ? window.scrollY : 0 }, push);
@@ -119,7 +128,7 @@ export function Workspace({ account, supplies, today, onRead, controls, children
           </button>
           <nav aria-label="Разделы">
             <button {...tab(!open && !requests && !team)} onClick={() => schedule()}>График</button>
-            <button {...tab(open)} onClick={showBook}>Техкарты</button>
+            {!buyer && <button {...tab(open)} onClick={showBook}>Техкарты</button>}
             <button {...tab(!!requests)} onClick={() => requests ? window.scrollTo(0, 0) : navigate({ open: false, book, requests: true }, true)}>
               Заявки
             </button>
@@ -132,8 +141,12 @@ export function Workspace({ account, supplies, today, onRead, controls, children
           <div className="account">{controls}</div>
         </div>
       </header>
-      <main className="frame workspace" hidden={open || requests}>{children}</main>
-      {requests && <Requests {...{ account, admin, supplies, today, onRead }} />}
+      {/* The buyer starts in requests. Measure the schedule on its first visible render. */}
+      <main className="frame workspace" hidden={open || requests}>{buyer && requests ? null : children}</main>
+      {requests && <DraftContext.Provider value={drafts}>
+        <Requests key={page.daily?.key} initialDay={page.daily?.day}
+          {...{ account, admin, buyer, supplies, today, onRead, offline }} />
+      </DraftContext.Provider>}
       <main ref={library} className="frame library" hidden={!open}>
         {data ? (
           <Library account={account} data={data} active={open} state={book} change={change}

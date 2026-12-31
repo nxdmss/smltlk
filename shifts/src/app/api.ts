@@ -1,7 +1,8 @@
-import type { Catalog, ChangeProduct, HistoryPage, Receipt, Submission } from "../requests/model";
+import type { Amounts, Catalog, ChangeProduct, HistoryPage, Receipt, Submission } from "../requests/model";
+import type { Correction, Daily, Directory, Supplier } from "../requests/purchasing";
 import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
-if (typeof location !== "undefined" && location.hash && !["#techcards", "#requests"].includes(location.hash))
+if (typeof location !== "undefined" && location.hash && !["#techcards", "#requests", "#schedule"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object): Promise<T> {
   const response = await fetch("/api/" + action, {
@@ -117,6 +118,18 @@ export async function setManagerPassword(current: string, password: string) {
 }
 
 export const suppliesApi = {
+  access: (disable = false) => post<{ active: boolean; code: string | null }>("buyer-access", { disable }),
+  setAccess: (pin: string, password: string) => post<{ ok: boolean }>("buyer-password", { pin, password }),
+  directory: () => post<Directory>("supplies", { action: "directory" }),
+  supplier: ({ version, catalog }: Directory, entry: Supplier, remove = false) =>
+    post<Directory>("supplies", { action: "supplier", version, catalog, entry, remove }),
+  daily: (day: string) => post<Daily>("supplies", { action: "daily", day }),
+  readDay: (day: string, id: number) => post("supplies", { action: "read-day", day, id }),
+  plan: ({ day, token }: Daily, targets: Amounts[]) =>
+    post<Daily>("supplies", { action: "plan", day, token, targets }),
+  confirm: ({ day, token }: Daily, id: string, undo: boolean) =>
+    post<Daily>("supplies", { action: "confirm-order", day, token, id, undo }),
+  correct: (correction: Correction) => post<Receipt>("supplies", { ...correction, action: "correct" }),
   catalog: () => post<Catalog>("supplies", { action: "catalog" }),
   edit: (version: number, change: ChangeProduct) =>
     post<Catalog>("supplies", { action: "edit", version, change }),
