@@ -278,12 +278,6 @@
   color: var(--quiet-text, #72797c);
   background: var(--faint-surface, #fafbf9);
 }
-/* Shade the saved employee colour only in the roster and its preview.
-   The actual swatch and the colour picker still show the original value. */
-:root[data-theme="dark"] :is(.sheet-spot[style], .color-example) {
-  background-image: linear-gradient(#06090ca0, #06090ca0);
-  color: var(--ink) !important;
-}
 .sheet-spot.open svg {
   height: 14px;
   width: 14px;

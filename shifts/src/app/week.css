@@ -177,6 +177,7 @@
 }
 .week-day[aria-current] .day-label {
   background: var(--orange-fill);
+  color: var(--fill-ink, inherit);
   font-weight: 620;
 }
 .day-tiles {
@@ -239,7 +240,7 @@
   position: relative;
   justify-content: center;
   background: color-mix(in srgb, var(--tile-bg) 50%, var(--surface));
-  color: color-mix(in srgb, var(--tile-fg) 75%, var(--surface));
+  color: var(--vacant-ink, color-mix(in srgb, var(--tile-fg) 75%, var(--surface)));
 }
 .week-spot.vacant .role-letter {
   position: absolute;
@@ -488,7 +489,7 @@ dialog:has(.name-grid) {
 .name-grid button[aria-pressed="true"],
 .name-grid button:enabled:active {
   background: var(--orange-fill);
-  color: var(--ink);
+  color: var(--fill-ink, var(--ink));
 }
 .name-grid p {
   grid-column: 1/-1;
@@ -496,6 +497,10 @@ dialog:has(.name-grid) {
 @media (hover: hover) {
   .name-grid button:enabled:hover {
     background: var(--peach);
+  }
+  .name-grid button[aria-pressed="true"]:enabled:hover,
+  .name-grid button:enabled:active:hover {
+    color: var(--ink);
   }
   .assignment-actions .icon:last-child:hover {
     color: var(--deeper);

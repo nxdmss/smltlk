@@ -43,7 +43,6 @@
   --radius: 6px;
   --gap: 32px;
 }
-/* Keep accents legible both as text and as large blocks of colour. */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --surface: #101113;
@@ -54,20 +53,22 @@
   --line: #303338;
   --outline: #41454b;
   --backdrop: rgb(0 0 0 / 65%);
-  --red: #ef7852;
-  --deeper: #f08e6b;
-  --orange-fill: #a44020;
-  --danger-fill: #9c371e;
-  --aqua: #246575;
-  --aqua-ink: #e0f1f3;
-  --tea: #942f43;
-  --pink: #96385e;
-  --apricot: #75472f;
-  --peach: #39221c;
+  --red: #ff8456;
+  --deeper: #ffa17e;
+  --orange-fill: #ff7845;
+  --danger-fill: #f36762;
+  --aqua: #55cbe5;
+  --aqua-ink: #082932;
+  --tea: #e65366;
+  --pink: #f67eaf;
+  --apricot: #ffad76;
+  --peach: #47261c;
   --warm-tint: var(--peach);
-  --cold-tint: #162f36;
-  --pink-tint: #3a202e;
-  --on-color: #f5f2ee;
+  --cold-tint: #153941;
+  --pink-tint: #472238;
+  --fill-ink: #111318;
+  --on-color: var(--fill-ink);
+  --vacant-ink: var(--ink);
   --full-day: #b7bdc4;
   --mine: #f5f5f5;
 
@@ -77,9 +78,9 @@
   --dim-text: #8a9099;
   --dark-ink: var(--ink);
   --colored-ink: var(--aqua-ink);
-  --blue-text: #7ec5d2;
-  --warm-text: #f69a78;
-  --alert-text: #f18c9b;
+  --blue-text: #83d9ec;
+  --warm-text: #ffad8b;
+  --alert-text: #ffa0ad;
   --inverse-muted: #464b50;
   --primary-hover: #cdd1d5;
   --rule-strong: #51555a;
@@ -561,7 +562,7 @@ nav button.active:after {
 }
 .sun,
 .opening {
-  color: var(--ink);
+  color: var(--fill-ink, var(--ink));
   background: var(--orange-fill);
 }
 .moon {

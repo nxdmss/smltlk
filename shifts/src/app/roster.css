@@ -25,6 +25,9 @@
   height: auto;
   width: 1.75em;
 }
+:root[data-theme="dark"] .pin-art .brand svg {
+  filter: brightness(0);
+}
 .pin-art h1 {
   position: relative;
   z-index: 2;
@@ -1129,7 +1132,7 @@
 .assignment.am,
 .period-slots.am {
   --tile-bg: var(--orange-fill);
-  --tile-fg: var(--ink);
+  --tile-fg: var(--fill-ink, var(--ink));
 }
 .assignment.pm,
 .period-slots.pm {
@@ -1480,7 +1483,7 @@
 }
 .swap-details .swap-brief:last-child {
   background: var(--cold-tint, #d8f3f8);
-  color: var(--aqua-ink);
+  color: var(--blue-text, var(--aqua-ink));
 }
 .swap-card h3 svg {
   color: var(--red);

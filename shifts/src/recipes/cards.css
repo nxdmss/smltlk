@@ -93,7 +93,7 @@ main.frame.library {
     content:"Печать техкарт запрещена";
   }
 }
-.library [data-group] {--caption:var(--ink)}
+.library [data-group] {--caption:var(--fill-ink,var(--ink))}
 .library [data-group="new"] {--band:var(--pink)}
 .library [data-group="classic"] {--band:var(--orange-fill)}
 .library :is([data-group="cold"],[data-group="shake"]) {--band:var(--aqua);--caption:var(--colored-ink, #0a2b31)}
