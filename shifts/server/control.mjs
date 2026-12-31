@@ -153,7 +153,7 @@ async function action(op) {
     if (!db.ready()) throw Error("Сначала настройте пароль.");
     const code = await secret("Код администратора");
     const password = await secret("Пароль администратора");
-    const { session, view } = db.login({ pin: code, password }, PUBLIC);
+    const { session, view } = await db.passwordLogin({ pin: code, password }, PUBLIC);
     db.perform({ session, origin: PUBLIC }, "logout", {});
     if (!view.admin) throw Error("Нужна учётная запись администратора.");
     console.log("Вход администратора проверен. Тестовый сеанс закрыт.");

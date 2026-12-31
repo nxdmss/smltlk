@@ -109,6 +109,12 @@ export const getRecipes = () => post<RecipeBook>("recipes", {});
 // Keep individual staff codes out of the roster and background refreshes.
 export const getStaffCode = (id: string) => post<{ code: string | null; issued?: boolean }>("staff-code", { id });
 export const issuePassword = (id: string) => post<{ password: string }>("issue-password", { id });
+export const setStaffPassword = (id: string, password: string) =>
+  post<{ ok: true }>("staff-password", { id, password });
+export async function setManagerPassword(current: string, password: string) {
+  await post("manager-password", { current, password });
+  notify("out");
+}
 
 export const suppliesApi = {
   catalog: () => post<Catalog>("supplies", { action: "catalog" }),

@@ -1,4 +1,5 @@
 import { request } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -21,7 +22,7 @@ function fixture(t) {
   return { db, root };
 }
 
-test("Secure mode revokes legacy sessions, rejects PIN-only entry and persists across restarts", t => {
+test("Secure mode revokes legacy sessions, rejects PIN-only entry and persists across restarts", async t => {
   const { db, root } = fixture(t);
   const old = db.login({ pin: "873" }, LOCAL);
   const password = db.protect();
@@ -31,30 +32,30 @@ test("Secure mode revokes legacy sessions, rejects PIN-only entry and persists a
   try {
     assert.equal(other.ready(), true);
     for (const body of [{ pin: "873" }, { pin: "013", password }, { pin: "873", password: "A".repeat(24) }])
-      assert.throws(() => other.login(body, LOCAL), { status: 403 });
+      await assert.rejects(() => other.passwordLogin(body, LOCAL), { status: 403 });
     assert.throws(() => other.backup(), { status: 403 });
-    const owner = other.login({ pin: "873", password }, LOCAL);
+    const owner = await other.passwordLogin({ pin: "873", password }, LOCAL);
     const auth = { origin: LOCAL, session: owner.session };
     assert(!JSON.stringify(owner.view).includes(password));
     const issue = (who = auth, id = "p0") => other.perform(who, "issue-password", { id });
     assert.throws(() => issue(auth, "manager"), { status: 404 });
     assert.throws(() => issue(auth, "missing"), { status: 404 });
     const employee = issue();
-    const staff = other.login({ pin: "013", password: employee.password }, LOCAL);
+    const staff = await other.passwordLogin({ pin: "013", password: employee.password }, LOCAL);
     const client = { session: staff.session, origin: LOCAL };
     assert.equal(staff.view.admin, false);
     assert.throws(() => issue(client), { status: 403 });
-    assert.throws(() => other.login({ pin: "873", ...employee }, LOCAL), { status: 403 });
+    await assert.rejects(() => other.passwordLogin({ pin: "873", ...employee }, LOCAL), { status: 403 });
     const card = other.perform(auth, "staff-code", { id: "p0" });
     assert.deepEqual(card, { code: "013", issued: true });
     const next = issue();
-    assert.throws(() => other.login({ pin: "013", ...employee }, LOCAL), { status: 403 });
+    await assert.rejects(() => other.passwordLogin({ pin: "013", ...employee }, LOCAL), { status: 403 });
     assert.throws(() => other.perform(client, "resume", {}), { status: 401 });
-    assert.equal(other.login({ pin: "013", ...next }, LOCAL).view.profile, "p0");
+    assert.equal((await other.passwordLogin({ pin: "013", ...next }, LOCAL)).view.profile, "p0");
     const updated = other.protect(true);
     assert.throws(() => other.perform(auth, "resume", {}), { status: 401 });
-    assert.throws(() => other.login({ pin: "873", password }, LOCAL), { status: 403 });
-    assert.equal(other.login({ pin: "873", password: updated }, LOCAL).view.admin, true);
+    await assert.rejects(() => other.passwordLogin({ pin: "873", password }, LOCAL), { status: 403 });
+    assert.equal((await other.passwordLogin({ pin: "873", password: updated }, LOCAL)).view.admin, true);
   } finally { other.close(); }
 });
 
@@ -87,7 +88,7 @@ test("Cloud login form, per-device rate limit, administrator session limit and r
   });
   assert.match(home, /data-access="password"/);
   assert.equal((await (await fetch(base + "/health")).json()).login, "password");
-  const signed = db.login({ pin: "873", password }, LOCAL);
+  const signed = await db.passwordLogin({ pin: "873", password }, LOCAL);
   const now = Date.now;
   try {
     Date.now = () => now() + 11 * 3600000;
@@ -95,16 +96,105 @@ test("Cloud login form, per-device rate limit, administrator session limit and r
     Date.now = () => now() + 13 * 3600000;
     assert.throws(() => db.perform({ session: signed.session, origin: LOCAL }, "view", {}), { status: 401 });
   } finally { Date.now = now; }
-  const post = (path, body) => new Promise((resolve, reject) => {
+  const post = (path, body, session = "") => new Promise((resolve, reject) => {
     const req = request(base + "/api/" + path, { method: "POST",
-      headers: { Host: new URL(LOCAL).host, Origin: LOCAL, "Content-Type": "application/json" } },
+      headers: { Host: new URL(LOCAL).host, Origin: LOCAL, "Content-Type": "application/json",
+        ...(session ? { Cookie: "st-shifts-local=" + session } : {}) } },
       r => { r.resume(); resolve(r.statusCode); });
     req.on("error", reject);
     req.end(JSON.stringify(body));
   });
   assert.equal(await post("recipe-release", {}), 404);
   assert.equal(await post("issue-password", { id: "p0" }), 401);
+  assert.equal(await post("staff-password", { id: "p0" }), 401);
+  assert.equal(await post("manager-password", {}), 401);
+  const body = { password: "An example only for this test" };
+  assert.equal(await post("staff-password", { id: "p0", ...body }, signed.session), 200);
+  const employee = await db.passwordLogin({ pin: "013", ...body }, LOCAL);
+  assert.equal(await post("staff-password", { id: "p0", ...body }, employee.session), 403);
+  assert.equal(await post("manager-password", { current: password, ...body }, employee.session), 403);
+  for (let i = 0; i < 6; i++) assert.equal(await post("manager-password", body, signed.session), 403);
+  assert.equal(await post("manager-password", { current: password, ...body }, signed.session), 429);
   assert.equal(await post("login", { pin: "873", password }), 200);
   for (let i = 0; i < 8; i++) assert.equal(await post("login", { pin: "873" }), 403);
   assert.equal(await post("login", { pin: "873", password }), 429);
+});
+
+test("Chosen staff and admin passwords survive restarts, keep the PIN and revoke only the intended sessions", async t => {
+  const { db, root } = fixture(t);
+  const admin = db.protect();
+  const login = async (pin, password) => ({
+    origin: LOCAL, session: (await db.passwordLogin({ pin, password }, LOCAL)).session,
+  });
+  const a = await login("873", admin);
+  const b = await login("873", admin);
+  const staff = async (password, id = "p0", auth = a) => db.setPassword(auth, "staff-password", { id, password });
+  const own = async (current, password, auth = a) => db.setPassword(auth, "manager-password", { current, password });
+  const phrase = "Листья под первым снегом 12";
+  const updated = "Корзина свежих яблок 57";
+  await assert.rejects(staff(phrase, "manager"), { status: 404 });
+  await assert.rejects(staff(phrase, "missing"), { status: 404 });
+  for (const bad of [null, 100000, "1234", "z".repeat(16), "у".repeat(129), " " + phrase, "aaa\n" + phrase])
+    await assert.rejects(staff(bad), { status: 400 });
+  assert.equal(db.perform(a, "staff-code", { id: "p0" }).issued, false);
+  assert.deepEqual(await staff(phrase), { ok: true });
+  const disk = new DatabaseSync(join(root, "smalltalk.sqlite"), { readOnly: true });
+  try {
+    const saved = disk.prepare("SELECT tag FROM access_keys WHERE uid='p0'").get().tag;
+    assert.match(saved, /^scrypt-v1:[0-9a-f]{32}:[0-9a-f]{64}$/);
+    await staff(phrase + "!");
+    await staff(phrase);
+    assert.notEqual(disk.prepare("SELECT tag FROM access_keys WHERE uid='p0'").get().tag, saved);
+  } finally { disk.close(); }
+  const s = await login("013", phrase);
+  assert.equal(db.perform(s, "view", {}).profile, "p0");
+  assert.throws(() => db.login({ pin: "873" }, LOCAL), { status: 403 });
+  await assert.rejects(staff(updated, "p0", s), { status: 403 });
+  await assert.rejects(own(admin, updated, s), { status: 403 });
+  await assert.rejects(own("incorrect", updated), { status: 403 });
+  await assert.rejects(own(admin, admin), { status: 400 });
+  await assert.rejects(login("873", phrase), { status: 403 });
+  await assert.rejects(login("000", phrase), { status: 403 });
+  assert.deepEqual(await own(admin, updated), { ok: true });
+  for (const who of [a, b]) assert.throws(() => db.perform(who, "view", {}), { status: 401 });
+  await assert.rejects(login("873", admin), { status: 403 });
+  assert.equal(db.perform(s, "view", {}).profile, "p0");
+  const other = store(root);
+  try {
+    const owner = await other.passwordLogin({ pin: "873", password: updated }, LOCAL);
+    const auth = { origin: LOCAL, session: owner.session };
+    assert.equal(owner.view.admin, true);
+    assert.deepEqual(other.perform(auth, "staff-code", { id: "p0" }), { code: "013", issued: true });
+    assert.ok(!JSON.stringify(owner.view).includes(phrase));
+    const replacement = "0123456789abcdefghijklmN"; // same format as a random credential
+    await staff(replacement, "p0", auth);
+    assert.throws(() => db.perform(s, "view", {}), { status: 401 });
+    await assert.rejects(login("013", phrase), { status: 403 });
+    const employee = await login("013", replacement);
+    db.reset("p0", "014");
+    await assert.rejects(login("013", replacement), { status: 403 });
+    assert.throws(() => db.perform(employee, "view", {}), { status: 401 });
+    const after = await login("014", replacement);
+    const fresh = other.perform(auth, "issue-password", { id: "p0" });
+    assert.throws(() => db.perform(after, "view", {}), { status: 401 });
+    await assert.rejects(login("014", replacement), { status: 403 });
+    await login("014", fresh.password);
+    await assert.rejects(own(admin, phrase, auth), { status: 403 });
+    await own(updated, phrase, auth);
+    const recovery = db.protect(true);
+    await assert.rejects(login("873", phrase), { status: 403 });
+    await login("873", recovery);
+    assert.equal(db.read().version, 1);
+  } finally { other.close(); }
+});
+
+test("An in-flight password verification or reset cannot undo a concurrent rotation", async t => {
+  const { db } = fixture(t);
+  const password = db.protect();
+  const who = { origin: LOCAL, ...(await db.passwordLogin({ pin: "873", password }, LOCAL)) };
+  const inflight = db.passwordLogin({ pin: "873", password }, LOCAL);
+  const change = db.setPassword(who, "manager-password", { current: password, password: "One long test passphrase" });
+  const fresh = db.protect(true);
+  await Promise.all([assert.rejects(inflight, { status: 403 }), assert.rejects(change, { status: 401 })]);
+  assert.equal((await db.passwordLogin({ pin: "873", password: fresh }, LOCAL)).view.admin, true);
 });

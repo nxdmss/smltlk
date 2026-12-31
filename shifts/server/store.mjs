@@ -1,12 +1,15 @@
 import { supplies } from "./supplies.mjs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
+import { promisify } from "node:util";
 import {
   createCipheriv,
   createDecipheriv,
   createHash,
   createHmac,
   randomBytes,
+  scrypt,
+  pbkdf2,
   pbkdf2Sync,
   timingSafeEqual,
 } from "node:crypto";
@@ -55,6 +58,26 @@ const duplicate = "Код уже занят. Выберите другой.";
 // Refreshed on each visit. Only the digest of the random browser token is stored.
 export const sessionSeconds = 400 * 24 * 60 * 60;
 const sessionLifetime = sessionSeconds * 1000;
+
+const derive = promisify(scrypt);
+const derivePin = promisify(pbkdf2);
+const passwordTag = (value) => digest("smalltalk/access/v1/" + value);
+const manualTag = /^scrypt-v1:([a-f0-9]{32}):([a-f0-9]{64})$/;
+const generated = /^[A-Za-z0-9_-]{24}$/;
+const normalizePassword = value => typeof value === "string" && value.length <= 256 && value.isWellFormed()
+  ? value.normalize("NFC") : "";
+const hashPassword = (value, salt) => derive(value, Buffer.from(salt, "hex"), 32,
+  { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
+
+async function passwordMatches(value, tag = "") {
+  // Old random credentials remain valid until explicitly replaced.
+  if (generated.test(value) && /^[a-f0-9]{64}$/.test(tag) &&
+      timingSafeEqual(Buffer.from(tag, "hex"), Buffer.from(passwordTag(value), "hex"))) return true;
+  const parsed = manualTag.exec(tag);
+  // Also do one derivation on an unknown PIN.
+  const derived = await hashPassword(value, parsed?.[1] ?? "0".repeat(32));
+  return !!parsed && timingSafeEqual(derived, Buffer.from(parsed[2], "hex"));
+}
 
 // Keys live in the installation's data volume, outside SQLite snapshots.
 function localKey(dir, filename) {
@@ -125,14 +148,14 @@ export function store(
   // the deployment must never turn PIN-only login back on for migrated data.
   const secure = () => !!first("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='access_keys'");
   const ready = () => secure() && !!first("SELECT 1 FROM access_keys WHERE uid='manager'");
-  // Only uniformly random, server-generated 144-bit credentials. No chosen
-  // passwords. As with browser tokens, never store the original credential.
-  const passwordTag = (value) => digest("smalltalk/access/v1/" + value);
+  function replacePassword(uid, tag) {
+    run("INSERT INTO access_keys(uid,tag) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET tag=excluded.tag",
+      uid, tag);
+    revoke(uid);
+  }
   function issue(uid) {
     const password = randomBytes(18).toString("base64url");
-    run("INSERT INTO access_keys(uid,tag) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET tag=excluded.tag",
-      uid, passwordTag(password));
-    revoke(uid);
+    replacePassword(uid, passwordTag(password));
     return password;
   }
   function protect(rotate = false) {
@@ -221,6 +244,7 @@ export function store(
     const found = matches(pin);
     if (found.some((row) => row.uid !== uid)) throw new Invalid(duplicate);
     if (preserveSame && found.length) {
+      remember(uid, found[0].salt, lookup(pin));
       storeStaffCode(uid, found[0].salt, pin);
       return;
     }
@@ -346,44 +370,60 @@ export function store(
     }
     return v;
   }
-  function login({ pin, password }, origin, previous = "") {
+  function login({ pin }, origin, previous = "") {
     requireValue(origin === LOCAL || origin === PUBLIC, 403, "Неверный адрес.");
     requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
     return tx(() => {
-      let account;
-      const protectedLogin = secure();
-      if (protectedLogin || process.env.ST_REQUIRE_SECURE === "1") {
-        const denied = "Проверьте код и пароль.";
-        requireValue(ready() && typeof password === "string" && /^[A-Za-z0-9_-]{24}$/.test(password), 403, denied);
-        account = first("SELECT a.* FROM accounts a JOIN access_keys k ON a.uid=k.uid WHERE k.tag=?", passwordTag(password));
-        requireValue(account && timingSafeEqual(account.verifier,
-          pbkdf2Sync(pin, account.salt, 600000, 32, "sha256")), 403, denied);
-      } else {
-        const found = matches(pin);
-        requireValue(found.length === 1, 403, invalid);
-        account = found[0];
-      }
-      const { uid, salt } = account;
-      const result = view(read(), uid);
-      remember(uid, salt, lookup(pin));
-      const session = randomToken(),
-        now = Date.now();
-      run("DELETE FROM pin_sessions WHERE expires<=?", now);
-      if (previous)
-        run(
-          "DELETE FROM pin_sessions WHERE hash=? AND scope=?",
-          digest(previous),
-          origin,
-        );
-      run(
-        "INSERT INTO pin_sessions VALUES(?,?,?,?)",
-        digest(session),
-        uid,
-        origin,
-        now + (protectedLogin && uid === "manager" ? 12 * 3600000 : sessionLifetime),
-      );
-      return { session, view: result };
+      requireValue(!secure() && process.env.ST_REQUIRE_SECURE !== "1", 403, "Проверьте код и пароль.");
+      const found = matches(pin);
+      requireValue(found.length === 1, 403, invalid);
+      return grant(found[0], pin, origin, previous);
     });
+  }
+  async function passwordLogin({ pin, password }, origin, previous = "") {
+    const denied = "Проверьте код и пароль.";
+    requireValue(origin === LOCAL || origin === PUBLIC, 403, "Неверный адрес.");
+    requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
+    const value = normalizePassword(password);
+    requireValue(ready() && value, 403, denied);
+    // PIN lookup selects the salted verifier. Never index a chosen password by a fast digest.
+    const account = first(
+      "SELECT a.*, k.tag FROM accounts a JOIN access_keys k ON k.uid=a.uid " +
+      "JOIN login_index i ON i.uid=a.uid AND i.salt=a.salt WHERE i.key_id=? AND i.tag=?",
+      keyId, lookup(pin),
+    ) ?? (generated.test(value) && first(
+      "SELECT a.*, k.tag FROM accounts a JOIN access_keys k ON k.uid=a.uid WHERE k.tag=?", passwordTag(value),
+    ));
+    requireValue(await passwordMatches(value, account?.tag), 403, denied);
+    requireValue(timingSafeEqual(account.verifier, await derivePin(pin, account.salt, 600000, 32, "sha256")), 403, denied);
+    return tx(() => {
+      // Another request may have reset this code or password during the asynchronous work.
+      requireValue(first("SELECT 1 FROM accounts a JOIN access_keys k ON k.uid=a.uid WHERE a.uid=? AND a.salt=? AND k.tag=?",
+        account.uid, account.salt, account.tag), 403, denied);
+      return grant(account, pin, origin, previous);
+    });
+  }
+  function grant(account, pin, origin, previous) {
+    const { uid, salt } = account;
+    const result = view(read(), uid);
+    remember(uid, salt, lookup(pin));
+    const session = randomToken(),
+      now = Date.now();
+    run("DELETE FROM pin_sessions WHERE expires<=?", now);
+    if (previous)
+      run(
+        "DELETE FROM pin_sessions WHERE hash=? AND scope=?",
+        digest(previous),
+        origin,
+      );
+    run(
+      "INSERT INTO pin_sessions VALUES(?,?,?,?)",
+      digest(session),
+      uid,
+      origin,
+      now + (secure() && uid === "manager" ? 12 * 3600000 : sessionLifetime),
+    );
+    return { session, view: result };
   }
   function identity(auth) {
     const row = first(
@@ -394,6 +434,43 @@ export function store(
     );
     requireValue(row, 401, "Войдите снова.");
     return row.uid;
+  }
+  async function setPassword(auth, path, body) {
+    const self = path === "manager-password";
+    const uid = self ? "manager" : body.id;
+    function target() {
+      requireValue(ready() && identity(auth) === "manager", 403, "Только для администратора.");
+      if (!self) {
+        requireValue(path === "staff-password" && typeof uid === "string" && uid !== "manager" &&
+          countByOwner(JSON.parse(read().content), uid), 404, "Сотрудник не найден.");
+      }
+      const account = first(
+        "SELECT a.salt,k.tag FROM accounts a JOIN login_index i ON i.uid=a.uid AND i.salt=a.salt " +
+        "LEFT JOIN access_keys k ON k.uid=a.uid WHERE a.uid=? AND i.key_id=?", uid, keyId);
+      requireValue(account, 409, "Сначала сохраните код входа в карточке сотрудника.");
+      return account;
+    }
+    const before = target();
+    const value = normalizePassword(body.password);
+    const length = [...value].length;
+    requireValue(length >= 15 && length <= 128 &&
+      value === value.trim() && !/\p{Cc}/u.test(value) && !/^(.)\1+$/u.test(value), 400,
+      "Нужно от 15 до 128 символов без пробелов по краям. Не повторяйте один символ.");
+    if (self) {
+      const current = normalizePassword(body.current);
+      requireValue(current && await passwordMatches(current, before.tag), 403, "Неверный текущий пароль.");
+      requireValue(current !== value, 400, "Введите другой пароль.");
+    } else if (before.tag) {
+      requireValue(!await passwordMatches(value, before.tag), 400, "Этот пароль уже используется сотрудником.");
+    }
+    const salt = randomBytes(16).toString("hex");
+    const hash = await hashPassword(value, salt);
+    return tx(() => {
+      const now = target();
+      requireValue(before.salt === now.salt && before.tag === now.tag, 409, "Данные входа изменились. Откройте форму заново.");
+      replacePassword(uid, "scrypt-v1:" + salt + ":" + hash.toString("hex"));
+      return { ok: true };
+    });
   }
   function recipeCount() {
     return first("SELECT json_array_length(content, '$.cards') AS n FROM recipe_book WHERE id=1")?.n ?? 0;
@@ -617,6 +694,8 @@ export function store(
     restore,
     enroll,
     login,
+    passwordLogin,
+    setPassword,
     perform,
     recipeCount,
     installRecipes,

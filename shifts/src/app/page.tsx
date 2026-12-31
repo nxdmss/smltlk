@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
-import { Bell, Delete, LogOut } from "lucide-react";
+import { Bell, Delete, KeyRound, LogOut } from "lucide-react";
+import { PasswordDialog } from "./password-dialog";
 import { prettyDay, type View, type Change } from "@/lib/schedule";
 import { Brand, Modal, Portrait } from "./ui";
 import { Personal } from "./personal";
@@ -16,7 +17,8 @@ const msg = (e: unknown) =>
     ? e.message
     : "Не удалось подключиться. Проверьте соединение.";
 
-function PasswordGate({ busy, error, unlock, onInput }: {
+function PasswordGate({ busy, error, unlock, onInput, changed }: {
+  changed?: boolean;
   busy: boolean;
   error: string;
   unlock: (code: string, password: string) => void;
@@ -37,7 +39,8 @@ function PasswordGate({ busy, error, unlock, onInput }: {
           <label>Пароль<input name="password" type="password" autoComplete="current-password"
             autoCapitalize="none" spellCheck={false} required /></label>
           <button type="submit" className="primary" disabled={busy}>{busy ? "Проверяем…" : "Войти"}</button>
-          <small role="status" className={error ? "access-error" : ""}>{error || "Получите личный пароль у администратора."}</small>
+          <small role="status" className={error ? "access-error" : ""}>{error || (changed
+            ? "Пароль изменён. Войдите с новым паролем." : "Получите личный пароль у администратора.")}</small>
         </form>
       </div>
     </main>
@@ -175,6 +178,8 @@ export default function App() {
     [toast, setToast] = useState(""),
     [offline, setOffline] = useState(false);
   const [team, setTeam] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   const [report, setReport] = useState<number>();
   const onRead = useCallback((id: number) => {
     setView(old => old?.supplies?.unread.some(r => r.id === id)
@@ -199,6 +204,8 @@ export default function App() {
     setBusy(false);
     setToast("");
     setNotices(false);
+    setPasswordOpen(false);
+    setPasswordChanged(false);
     setReport(undefined);
     setTeam(false);
     setError(message);
@@ -410,7 +417,7 @@ export default function App() {
     );
   if (!view || !focus) {
     const Login = document.documentElement.dataset.access === "password" ? PasswordGate : Gate;
-    return <Login {...{ busy, error, unlock }} onInput={() => setError("")} />;
+    return <Login {...{ busy, error, unlock, changed: passwordChanged }} onInput={() => setError("")} />;
   }
   const self = view.people.find((p) => p.id === view.profile);
   const offers = [...(view.transfers ?? []), ...(view.exchanges ?? [])];
@@ -447,6 +454,13 @@ export default function App() {
               <Bell />
               {unread && <i />}
             </button>
+            {view.admin && document.documentElement.dataset.access === "password" && (
+              <button type="button" className="logout manager-password" title="Пароль администратора"
+                aria-label="Пароль администратора" onClick={() => setPasswordOpen(true)}>
+                <KeyRound />
+                <span>Пароль</span>
+              </button>
+            )}
             {!view.admin && self && (
               <div className="user">
                 <Portrait p={self} />
@@ -479,6 +493,8 @@ export default function App() {
           <Personal {...{ view, focus, setFocus, mutate, busy }} />
         )}
       </Workspace>
+      {view.admin && passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)}
+        onSaved={() => { lock(); setPasswordChanged(true); }} />}
       {report !== undefined && <ReportDialog id={report} onRead={onRead} onClose={() => setReport(undefined)} />}
       {notices && (
         <Modal title="Уведомления" onClose={() => setNotices(false)}>

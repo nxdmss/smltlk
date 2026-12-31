@@ -33,6 +33,7 @@ import {
 import { canStaff, assignmentError, sameAssignment, skillNames } from "@/lib/skills";
 import { type DraftRate, payrollPreview, rateDates } from "@/lib/pay";
 import { getStaffCode, issuePassword } from "./api";
+import { PasswordDialog } from "./password-dialog";
 import { hoursFor, sameHours } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
 import { SheetColor } from "./sheet-color";
@@ -349,12 +350,15 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
   const [savedCode, setSavedCode] = useState<string | null | undefined>(p.hasPin ? undefined : null);
   const [issued, setIssued] = useState<boolean>();
   const [issuedPassword, setIssuedPassword] = useState("");
+  const [manual, setManual] = useState(false);
+  const [savedPassword, setSavedPassword] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [accessError, setAccessError] = useState("");
   async function generate() {
     if (issuing || !p.hasPin || changed) return;
     if (issued && !window.confirm("Заменить пароль? Все устройства сотрудника выйдут из аккаунта.")) return;
     setIssuing(true);
+    setSavedPassword(false);
     setAccessError("");
     setIssuedPassword("");
     try {
@@ -371,6 +375,8 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
   const [typed, setTyped] = useState<string>();
   useEffect(() => {
     setIssuedPassword("");
+    setManual(false);
+    setSavedPassword(false);
     setIssued(undefined);
     setAccessError("");
     if (!p.hasPin) return;
@@ -391,6 +397,7 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
     (person.sheetColor || "") !== (p.sheetColor || "") || codeChanged || !!entries.length || !!errors.length;
   useEffect(() => setDirty(changed), [changed, setDirty]);
   return (
+    <>
     <form
       className="edit-form profile-form"
       onSubmit={(e) => {
@@ -494,9 +501,16 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
           <small>Передайте сотруднику лично. После закрытия пароль исчезнет.</small>
           <button type="button" className="secondary" onClick={() => setIssuedPassword("")}>Скрыть</button>
         </> : <>
-          <button type="button" className="secondary" disabled={busy || changed || issuing}
-            onClick={() => void generate()}>{issuing ? "Готовим…" : issued ? "Заменить пароль" : "Выдать пароль"}</button>
-          <small>{changed ? "Сначала сохраните изменения." : issued ? "Замена завершит все сеансы сотрудника." : "Без пароля войти нельзя."}</small>
+          <strong>Пароль сотрудника</strong>
+          <div className="password-actions">
+            <button type="button" className="primary" disabled={busy || changed || issuing}
+              onClick={() => { setManual(true); setAccessError(""); }}>Задать вручную</button>
+            <button type="button" className="secondary" disabled={busy || changed || issuing}
+              onClick={() => void generate()}>{issuing ? "Готовим…" : "Сгенерировать"}</button>
+          </div>
+          <small role="status">{changed ? "Сначала сохраните изменения." : savedPassword
+            ? "Пароль сохранён. Код входа не изменился." : issued
+            ? "Замена завершит все сеансы сотрудника." : "Без пароля войти нельзя."}</small>
         </>}
         {accessError && <small role="alert" className="access-error">{accessError}</small>}
       </div>}
@@ -508,5 +522,8 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
         </button>
       )}
     </form>
+    {manual && <PasswordDialog staff={p} onClose={() => setManual(false)}
+      onSaved={() => { setManual(false); setIssued(true); setSavedPassword(true); }} />}
+    </>
   );
 }

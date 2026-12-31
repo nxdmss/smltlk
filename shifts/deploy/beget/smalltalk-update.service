@@ -1,0 +1,19 @@
+[Unit]
+Description=Check and deploy the Small Talk application
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/smalltalk
+ExecStart=/bin/bash /usr/local/sbin/smalltalk-update poll
+StateDirectory=smalltalk-updater
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/smalltalk-updater
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+NoNewPrivileges=yes
+TimeoutStartSec=20min

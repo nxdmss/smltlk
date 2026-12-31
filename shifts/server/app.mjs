@@ -90,7 +90,8 @@ async function readJson(req) {
 // Short, per-client cooldown for repeated errors.
 function loginGuard() {
   const failures = new Map();
-  return (req, isPublic, login) => {
+  let pending = 0;
+  return async (req, isPublic, login) => {
     const forwarded = String(req.headers["x-forwarded-for"] || "")
       .split(",")
       .at(-1)
@@ -105,18 +106,18 @@ function loginGuard() {
         : { count: 0, until: now + 60000 };
     if (recent.count >= 8)
       throw new Refused(429, "Слишком много попыток. Попробуйте через минуту.");
+    if (pending >= 4) throw new Refused(429, "Вход занят. Повторите через несколько секунд.");
+    if (failures.size >= 4096 && !failures.has(ip))
+      failures.delete(failures.keys().next().value);
+    recent.count++;
+    failures.set(ip, recent);
+    pending++;
     try {
-      const signed = login();
-      failures.delete(ip);
+      const signed = await login();
+      if (failures.get(ip) === recent) failures.delete(ip);
       return signed;
-    } catch (error) {
-      if (error instanceof Refused && [400, 403].includes(error.status)) {
-        if (failures.size >= 4096 && !failures.has(ip))
-          failures.delete(failures.keys().next().value);
-        recent.count++;
-        failures.set(ip, recent);
-      }
-      throw error;
+    } finally {
+      pending--;
     }
   };
 }
@@ -127,6 +128,7 @@ export function application(db) {
   const home = secure ? Buffer.from(files.get("/").bytes.toString()
     .replace('<html lang="ru">', '<html lang="ru" data-access="password">')) : files.get("/").bytes;
   const guard = loginGuard();
+  const passwordGuard = loginGuard();
   return http.createServer(
     { requestTimeout: 20000, headersTimeout: 12000, maxHeaderSize: 12288 },
     async (req, res) => {
@@ -174,8 +176,8 @@ export function application(db) {
           res.end(req.method === "HEAD" ? undefined : path === "/" ? home : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|issue-password|supplies|recipes|recipe-release)$/.exec(path)?.[1];
-        if (req.method !== "POST" || !op || (secure && op === "recipe-release") || (!secure && op === "issue-password"))
+        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|issue-password|manager-password|staff-password|supplies|recipes|recipe-release)$/.exec(path)?.[1];
+        if (req.method !== "POST" || !op || (secure && op === "recipe-release") || (!secure && op.endsWith("-password")))
           throw new Refused(404, "Нет такого запроса.");
         const origin = isPublic ? PUBLIC : LOCAL;
         if (
@@ -188,8 +190,8 @@ export function application(db) {
         if (op === "recipe-release") return json(res, 200, db.installRecipes(body));
         const session = browserSession(req, isPublic);
         if (op === "login") {
-          const signed = guard(req, isPublic, () =>
-            db.login(body, origin, session),
+          const signed = await guard(req, isPublic, () =>
+            secure ? db.passwordLogin(body, origin, session) : db.login(body, origin, session),
           );
           setSession(res, isPublic, signed.session);
           return json(res, 200, { view: signed.view });
@@ -202,6 +204,11 @@ export function application(db) {
         if (!session) {
           if (op === "resume") return json(res, 200, null);
           throw new Refused(401, "Войдите снова.");
+        }
+        if (op === "manager-password" || op === "staff-password") {
+          const saved = await passwordGuard(req, isPublic, () => db.setPassword({ session, origin }, op, body));
+          if (op === "manager-password") setSession(res, isPublic, "");
+          return json(res, 200, saved);
         }
         const result = db.perform({ session, origin }, op, body);
         if (op === "resume") setSession(res, isPublic, session);
