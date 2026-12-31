@@ -458,7 +458,6 @@ export default function App() {
               <button type="button" className="logout manager-password" title="Пароль администратора"
                 aria-label="Пароль администратора" onClick={() => setPasswordOpen(true)}>
                 <KeyRound />
-                <span>Пароль</span>
               </button>
             )}
             {!view.admin && self && (
