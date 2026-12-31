@@ -1,4 +1,5 @@
 import { supplies } from "./supplies.mjs";
+import { pushDevices } from "./push.mjs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
@@ -143,6 +144,7 @@ export function store(
     COMMIT;
   `);
   const orders = supplies(db, requireValue);
+  const push = pushDevices(db, base, PUBLIC, requireValue);
   const run = (s, ...params) => db.prepare(s).run(...params);
   const first = (s, ...params) => db.prepare(s).get(...params);
   // Persist the switch in SQLite. Clearing an environment variable or changing
@@ -520,6 +522,10 @@ export function store(
         return profile;
       }
       if (path === "view") return view(row, uid);
+      if (path === "push") {
+        requireValue(manager || (uid === "buyer" ? ready() : countByOwner(JSON.parse(row.content), uid)), 403, invalid);
+        return push.manage(digest(auth.session), uid, body);
+      }
       if (path === "buyer-access") {
         requireValue(manager && ready(), 403, "Только для администратора.");
         requireValue(!JSON.parse(row.content).people.some(p => p.id === "buyer"), 409, "Этот идентификатор занят.");
@@ -601,7 +607,7 @@ export function store(
           email: "",
         };
       }
-      applyChange(
+      const publishedDay = applyChange(
         d,
         change,
         manager ? "" : uid,
@@ -624,6 +630,7 @@ export function store(
         409,
         conflict,
       );
+      if (manager && publishedDay) push.enqueue(publishedDay);
       return view({ content, version: row.version + 1 }, uid);
     };
     return ["view", "options", "recipes", "staff-code"].includes(path) ? op() : tx(op);
@@ -704,6 +711,7 @@ export function store(
     }
   }
   return {
+    push,
     secure,
     ready,
     protect,

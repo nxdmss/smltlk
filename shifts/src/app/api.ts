@@ -107,6 +107,16 @@ export const transferChoices = (give: string, version: number) =>
 
 export const getRecipes = () => post<RecipeBook>("recipes", {});
 
+type PushState = { enabled: boolean; online: boolean };
+export const pushApi = {
+  status: (account: string, endpoint?: string) =>
+    post<PushState & { publicKey: string }>("push", { action: "status", account, endpoint }),
+  enable: (account: string, publicKey: string, subscription: PushSubscription) =>
+    post<PushState>("push", { action: "enable", account, publicKey, subscription: subscription.toJSON() }),
+  disable: (account: string) => post<PushState>("push", { action: "disable", account }),
+  test: (account: string, endpoint: string) => post<{ ok: boolean }>("push", { action: "test", account, endpoint }),
+};
+
 // Keep individual staff codes out of the roster and background refreshes.
 export const getStaffCode = (id: string) => post<{ code: string | null; issued?: boolean }>("staff-code", { id });
 export const issuePassword = (id: string) => post<{ password: string }>("issue-password", { id });

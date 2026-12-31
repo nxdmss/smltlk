@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Pencil, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
 import {
   type View,
@@ -38,7 +38,7 @@ import { ViewSwitch, useTableView } from "./month-sheet";
 import { Board, BranchPicker, MonthBar, monthDays, type DateProps } from "./board";
 
 const job = (s: Duty, detailed = false) => roleLabel({ mark: s.mark, switchAt: roleChange(s) }, detailed);
-type Props = DateProps & { view: View; busy: boolean; mutate: Mutate };
+type Props = DateProps & { view: View; busy: boolean; mutate: Mutate; scheduleJump: number };
 export function SharedSchedule({ view, focus, setFocus }: DateProps & { view: View }) {
   const [filter, setFilter] = useState("");
   const layout = useTableView("buyer");
@@ -54,7 +54,7 @@ export function SharedSchedule({ view, focus, setFocus }: DateProps & { view: Vi
   </div>;
 }
 
-export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
+export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump }: Props) {
   const today = view.now.slice(0, 10),
     month = startOfMonth(focus);
   const layout = useTableView("staff");
@@ -62,6 +62,13 @@ export function Personal({ view, focus, setFocus, busy, mutate }: Props) {
     [filter, setFilter] = useState("");
   const [pop, setPop] = useState<Duty | "day" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
+  useLayoutEffect(() => {
+    if (!scheduleJump) return;
+    setPop(null);
+    offer(null);
+    setFilter("");
+    setShared(true);
+  }, [scheduleJump]);
   const { pay, time, periods } = employeeMonth(view.people[0], view, month, view.now);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);

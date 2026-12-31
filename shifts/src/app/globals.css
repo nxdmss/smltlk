@@ -2123,3 +2123,31 @@ input[type="time"]::-webkit-date-and-time-value {
   min-height: 100dvh;
   gap: 12px;
 }
+
+.schedule-push {
+  padding: 16px;
+  margin-bottom: 20px;
+  background: var(--paper);
+}
+.schedule-push strong, .push-invite strong { font-weight: 680; }
+.schedule-push p, .push-invite p { margin-top: 5px; font-size: .92rem; color: #56595b; }
+.push-actions { display: flex; gap: 8px; margin-top: 14px; }
+.push-actions button { padding: 0 6px; flex: 1 1 0; min-width: 0; min-height: 44px; }
+.push-retry { font-weight: 580; text-decoration: underline; font-size: .91rem; margin-top: 12px; }
+.push-invite {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 10px 4px 10px 13px;
+  background: var(--paper);
+}
+.push-invite .primary { padding: 0 12px; min-height: 40px; }
+.push-invite strong { line-height: 1.25; font-size: .93rem; }
+.push-invite p { grid-column: 1 / -1; }
+.schedule-push [role=alert], .push-invite [role=alert] { color: var(--tea); }
+@media (max-width: 380px) {
+  .push-invite .primary { padding: 0 8px; }
+  .push-invite strong, .push-invite .primary { font-size: .86rem; }
+}

@@ -4,7 +4,8 @@ import { DailyLinks, ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
 import { Bell, Delete, KeyRound, LogOut } from "lucide-react";
 import { PasswordDialog } from "./password-dialog";
-import { prettyDay, type View, type Change } from "@/lib/schedule";
+import { prettyDay, validDay, type View, type Change } from "@/lib/schedule";
+import { releasePush, useSchedulePush } from "./schedule-push";
 import { Brand, Modal, Portrait } from "./ui";
 import { Personal, SharedSchedule } from "./personal";
 import { signIn, request, signOut, resume, accountEvent, suppliesApi } from "./api";
@@ -182,6 +183,8 @@ export default function App() {
   const [passwordChanged, setPasswordChanged] = useState(false);
   const [report, setReport] = useState<number>();
   const [daily, setDaily] = useState<{ day: string; key: string }>();
+  const [scheduleJump, setScheduleJump] = useState(0);
+  const push = useSchedulePush(view ? (view.admin ? "manager" : view.profile) : "", notices);
   const onRead = useCallback((id: number) => {
     setView(old => old?.supplies?.unread.some(r => r.id === id)
       ? { ...old, supplies: { ...old.supplies, unread: old.supplies.unread.filter(r => r.id !== id) } }
@@ -209,6 +212,7 @@ export default function App() {
     setPasswordChanged(false);
     setReport(undefined);
     setDaily(undefined);
+    setScheduleJump(0);
     setTeam(false);
     setError(message);
     setOffline(false);
@@ -217,7 +221,12 @@ export default function App() {
   const enter = useCallback((data: View) => {
     active.current = true;
     setView(data);
-    setFocus(data.now.slice(0, 10));
+    const day = new URLSearchParams(location.search).get("shiftDay") || "";
+    if (location.hash === "#schedule") {
+      history.replaceState(null, "", "/#schedule");
+      setScheduleJump(n => n + 1);
+    }
+    setFocus(validDay(day) ? day : data.now.slice(0, 10));
     window.scrollTo(0, 0);
   }, []);
   const restore = useCallback(async () => {
@@ -270,6 +279,7 @@ export default function App() {
   async function exitAccount() {
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     lock();
+    void releasePush();
     const id = seq.current;
     working.current = true;
     setBusy(true);
@@ -390,10 +400,22 @@ export default function App() {
       }
     }
     const interval = setInterval(refresh, 15000);
+    function openSchedule(event: MessageEvent) {
+      if (event.origin !== location.origin || event.data?.type !== "open-schedule") return;
+      setNotices(false);
+      setReport(undefined);
+      setTeam(false);
+      setDaily(undefined);
+      if (validDay(event.data.day)) setFocus(event.data.day);
+      setScheduleJump(n => n + 1);
+      void refresh();
+    }
+    navigator.serviceWorker?.addEventListener("message", openSchedule);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(interval);
+      navigator.serviceWorker?.removeEventListener("message", openSchedule);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
@@ -438,6 +460,7 @@ export default function App() {
         admin={view.admin}
         buyer={view.buyer}
         daily={daily}
+        scheduleJump={scheduleJump}
         offline={offline}
         today={view.now.slice(0,10)}
         supplies={view.supplies}
@@ -487,6 +510,7 @@ export default function App() {
           </>
         }
       >
+        {push.invite}
         {offline && (
           <div className="offline" role="status">
             Нет связи. Показаны данные последней загрузки.
@@ -497,7 +521,7 @@ export default function App() {
         ) : view.buyer ? (
           <SharedSchedule {...{ view, focus, setFocus }} />
         ) : (
-          <Personal {...{ view, focus, setFocus, mutate, busy }} />
+          <Personal {...{ view, focus, setFocus, mutate, busy, scheduleJump }} />
         )}
       </Workspace>
       {view.admin && passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)}
@@ -506,6 +530,7 @@ export default function App() {
         onRead={onRead} onClose={() => setReport(undefined)} />}
       {notices && (
         <Modal title="Уведомления" onClose={() => setNotices(false)}>
+          {push.settings}
           {view.buyer ? <DailyLinks entries={reports} open={day => {
             const entries = reports.filter(r => r.date.startsWith(day));
             setNotices(false);

@@ -8,9 +8,11 @@ import {
   LOCAL,
   PUBLIC,
   DOMAIN,
+  digest,
   sessionSeconds,
 } from "./store.mjs";
 import { Invalid } from "./domain.mjs";
+import { relayReady } from "./web-push.mjs";
 
 const cookieName = (secure) =>
   secure ? "__Host-st-shifts" : "st-shifts-local";
@@ -42,6 +44,8 @@ const allowed = {
   "/app.js": "text/javascript; charset=utf-8",
   "/app.css": "text/css; charset=utf-8",
   "/icon.png": "image/png",
+  "/icon-192.png": "image/png",
+  "/icon-512.png": "image/png",
   "/favicon.svg": "image/svg+xml",
   "/cappuccino.webp": "image/webp",
   "/fonts/golos-text-cyrillic-wght-normal.woff2": "font/woff2",
@@ -61,6 +65,19 @@ const files = new Map(
     },
   ]),
 );
+files.set("/manifest.webmanifest", {
+  mime: "application/manifest+json; charset=utf-8",
+  bytes: Buffer.from(JSON.stringify({
+    id: "/", name: "Small Talk", short_name: "Small Talk", lang: "ru",
+    start_url: "/", scope: "/", display: "standalone",
+    background_color: "#ffffff", theme_color: "#ffffff",
+    icons: [192, 512].map(size => ({ src: "/icon-" + size + ".png", sizes: size + "x" + size, type: "image/png" })),
+  })),
+});
+files.set("/push-worker.js", {
+  mime: "text/javascript; charset=utf-8",
+  bytes: readFileSync(new URL("./push-worker.mjs", import.meta.url)),
+});
 const json = (response, status, obj) => {
   response.setHeader("content-type", "application/json; charset=utf-8");
   response.writeHead(status);
@@ -121,7 +138,7 @@ function loginGuard() {
     }
   };
 }
-export function application(db) {
+export function application(db, pushReady = () => false) {
   const secure = db.secure();
   if ((secure || process.env.ST_REQUIRE_SECURE === "1") && !db.ready())
     throw Error("Сначала настройте защищённый вход через консоль.");
@@ -154,6 +171,7 @@ export function application(db) {
             login: secure ? "password" : "pin",
             recipes: db.recipeCount(),
             revision: process.env.ST_REVISION || "local",
+            push: pushReady(),
           });
         const isPublic =
           req.headers.host === DOMAIN &&
@@ -176,7 +194,7 @@ export function application(db) {
           res.end(req.method === "HEAD" ? undefined : path === "/" ? home : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|resume|view|options|change|logout|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|recipe-release)$/.exec(path)?.[1];
+        const op = /^\/api\/(login|resume|view|options|change|logout|push|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|recipe-release)$/.exec(path)?.[1];
         if (req.method !== "POST" || !op || (secure && op === "recipe-release") || (!secure && op.endsWith("-password")))
           throw new Refused(404, "Нет такого запроса.");
         const origin = isPublic ? PUBLIC : LOCAL;
@@ -211,6 +229,10 @@ export function application(db) {
           return json(res, 200, saved);
         }
         const result = db.perform({ session, origin }, op, body);
+        if (op === "push") {
+          if (body.action === "test") return json(res, 200, await db.push.test(digest(session)));
+          result.online = pushReady();
+        }
         if (op === "resume") setSession(res, isPublic, session);
         return json(res, 200, result);
       } catch (error) {
@@ -239,7 +261,19 @@ if (
 ) {
   const db = store();
   if (!db.read()) throw new Error("Создайте график через START.cmd");
-  const app = application(db);
+  let online = false;
+  const app = application(db, () => online);
+  async function checkPush() {
+    online = await relayReady();
+  }
+  void checkPush();
+  const monitor = setInterval(checkPush, 15000);
+  let running;
+  const delivery = setInterval(() => {
+    if (online && !running) running = db.push.drain()
+      .catch(() => console.warn("Не удалось проверить очередь уведомлений"))
+      .finally(() => { running = undefined; });
+  }, 2000);
   function daily() {
     try {
       db.backup({ daily: true });
@@ -255,7 +289,10 @@ if (
     console.log("Small Talk запущен"),
   );
   function stop() {
-    app.close(() => {
+    clearInterval(monitor);
+    clearInterval(delivery);
+    app.close(async () => {
+      await running;
       db.close();
       process.exit(0);
     });

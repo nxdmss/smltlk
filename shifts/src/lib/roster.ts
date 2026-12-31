@@ -242,8 +242,10 @@ function publish(d: Data, w: string, now: string) {
     after = d.drafts[w] ?? [];
   check(d.drafts[w] || !d.published.includes(w), "Нет изменений для публикации.");
   checkAssignments(d, after, before, now);
+  const changedDays: string[] = [];
   for (const s of before) {
     const changed = after.find((b) => b.id === s.id && b.who === s.who);
+    if (!changed || different(s, changed)) changedDays.push(changed?.day ?? s.day);
     if (!changed) notify(d, s.who, "Смена отменена", details(s), now);
     else if (different(s, changed))
       notify(
@@ -255,8 +257,11 @@ function publish(d: Data, w: string, now: string) {
       );
   }
   for (const s of after)
-    if (!before.some((b) => b.id === s.id && b.who === s.who))
+    if (!before.some((b) => b.id === s.id && b.who === s.who)) {
+      changedDays.push(s.day);
       notify(d, s.who, "Новая смена", details(s), now);
+    }
+  const firstDay = changedDays.sort()[0] ?? (patternChanges(d, w).length ? w : undefined);
   d.live = [...d.live.filter((s) => monday(s.day) !== w), ...after].sort(byDate);
   if (!d.published.includes(w)) d.published.push(w);
   if (d.draftPatterns?.[w]) {
@@ -266,6 +271,7 @@ function publish(d: Data, w: string, now: string) {
     else delete d.patterns[w];
   }
   discard(d, w);
+  return firstDay;
 }
 // A draft can cover the end of one month and the beginning of another.
 // Publish only the visible side, then keep the other side as a draft.
@@ -296,12 +302,15 @@ function publishMonth(d: Data, first: string, now: string) {
     plans.push({ w, next, original });
   }
   check(plans.length, "Нет правок для публикации.");
+  const days: string[] = [];
   for (const { w, next, original } of plans) {
     d.drafts[w] = next;
-    publish(d, w, now);
+    const day = publish(d, w, now);
+    if (day) days.push(day);
     d.drafts[w] = original;
     if (!changes(d, w).total) discard(d, w);
   }
+  return days.sort()[0];
 }
 export function applyChange(
   d: Data,
@@ -311,6 +320,7 @@ export function applyChange(
   now: string,
   accounts: ReadonlySet<string> = new Set(),
 ) {
+  let publishedDay;
   if (c.type === "offer" || c.type === "transfer" || c.type === "answer") {
     check(
       !owner && d.people.some((p) => p.id === profile && !p.archived),
@@ -320,9 +330,10 @@ export function applyChange(
     else if (c.type === "transfer") proposeTransfer(d, profile, c.give, c.recipient, now, accounts);
     else answerSwap(d, profile, c, now);
   } else {
-    changeSchedule(d, c, profile, owner, now);
+    publishedDay = changeSchedule(d, c, profile, owner, now);
   }
   removeInvalidSwaps(d, now);
+  return publishedDay;
 }
 
 function changeSchedule(
@@ -349,10 +360,8 @@ function changeSchedule(
       "Выберите недели.",
     );
     for (const w of c.weeks) check(validDay(w) && monday(w) === w && d.drafts[w], "Черновик уже изменён.");
-    for (const w of c.weeks) {
-      if (c.action === "publish") publish(d, w, now);
-      else discard(d, w);
-    }
+    if (c.action === "publish") return c.weeks.map(w => publish(d, w, now)).sort()[0];
+    for (const w of c.weeks) discard(d, w);
     return;
   }
   if (c.type === "rates") return changeRates(d, c);

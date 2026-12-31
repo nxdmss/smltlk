@@ -35,6 +35,7 @@ type Props = {
   admin: boolean;
   buyer?: boolean;
   daily?: DailyLink;
+  scheduleJump: number;
   offline: boolean;
   team: boolean;
   busy: boolean;
@@ -43,7 +44,7 @@ type Props = {
 
 // Mount once per signed-in account. The schedule remains mounted so opening
 // a recipe doesn't lose the selected month, scrollable grid or pending edits.
-export function Workspace({ account, supplies, today, onRead, controls, children, admin, buyer = false, daily, offline, team, busy, select }: Props) {
+export function Workspace({ account, supplies, today, onRead, controls, children, admin, buyer = false, daily, scheduleJump, offline, team, busy, select }: Props) {
   const [page, setPage] = useState(() => fromURL(buyer));
   const [drafts] = useState<OrderDrafts>(() => new Map());
   const [data, setData] = useState<RecipeBook>();
@@ -107,6 +108,9 @@ export function Workspace({ account, supplies, today, onRead, controls, children
   useLayoutEffect(() => {
     if (buyer && daily) navigate({ open: false, book, requests: "requests", daily }, true);
   }, [buyer, daily]);
+  useLayoutEffect(() => {
+    if (scheduleJump) navigate({ open: false, book }, open || !!requests);
+  }, [scheduleJump]);
   function change(next: IndexState, push = false) {
     const same = book.id === next.id && book.section === next.section && book.q === next.q;
     navigate({ open: true, book: next, canBack: push || (same && page.canBack), y: same ? window.scrollY : 0 }, push);
