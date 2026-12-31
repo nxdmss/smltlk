@@ -76,6 +76,34 @@ main.frame.library {
 }
 .library button {border-radius:0}
 .library button:focus-visible {outline:2px solid #006476;outline-offset:2px}
+/* Keep the mark on the content itself, including cropped or scrolled views. */
+.library :is(.cell-recipe,.recipe-body>section) {position:relative}
+.library :is(.cell-recipe,.recipe-body>section)::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:var(--recipe-mark) center space;
+  pointer-events:none;
+  opacity:.14;
+}
+.library[data-cover] > * {opacity:0;pointer-events:none}
+.library[data-cover]::before {
+  content:"Техкарты скрыты";
+  position:fixed;
+  inset:0;
+  display:grid;
+  place-items:center;
+  pointer-events:none;
+  color:var(--quiet);
+}
+.library[data-cover="capture"]::before {content:"Скриншоты запрещены"}
+@media print {
+  main.library:not([hidden]) > * {display:none}
+  main.library:not([hidden])::before {
+    position:static;
+    content:"Печать техкарт запрещена";
+  }
+}
 .library [data-group] {--caption:var(--ink)}
 .library [data-group="new"] {--band:#ff5597}
 .library [data-group="classic"] {--band:var(--red)}
@@ -155,8 +183,18 @@ main.frame.library {
 }
 .menu-sheet {margin-top:24px}
 .menu-sheet+.menu-sheet {margin-top:36px}
+.sheet-heading,.recipe-heading p {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:4px 12px;
+}
+.sheet-heading {margin-bottom:15px}
+.sheet-heading small,.recipe-heading small {font-size:.8rem;font-weight:500;letter-spacing:-.01em}
+.sheet-heading small {color:var(--quiet)}
+.recipe-heading small {color:inherit}
 .menu-sheet h2 {
-  margin-bottom:15px;
   font-size:1.75rem;
   line-height:1.08;
   letter-spacing:-.045em;
@@ -325,7 +363,8 @@ main.frame.library {
   main.frame.library {--cols:2;--sheet-gap:10px;padding-top:3px}
   .menu-sheet {margin-top:19px}
   .menu-sheet+.menu-sheet {margin-top:28px}
-  .menu-sheet h2 {font-size:1.48rem;margin-bottom:12px}
+  .sheet-heading {margin-bottom:12px}
+  .menu-sheet h2 {font-size:1.48rem}
   .sheet-toolbar {padding-top:7px}
   .sheet-groups {display:grid;grid-template-columns:repeat(4,1fr);gap:0}
   .sheet-groups button {font-size:.945rem;min-height:38px}

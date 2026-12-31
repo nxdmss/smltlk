@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { UsersRound } from "lucide-react";
 import { Requests } from "../requests/requests";
 import type { SupplyState } from "../requests/model";
 import { Brand } from "./ui";
 import { getRecipes } from "./api";
 import { Library, initialBook, type IndexState } from "../recipes/library";
+import { protectRecipes, recipeMark } from "../recipes/privacy";
 import type { RecipeBook } from "../recipes/catalog";
 
 type Page = { open: boolean; requests?: boolean; book: IndexState; y?: number; canBack?: boolean };
@@ -16,8 +17,9 @@ const fromURL = (): Page => ({
 
 type Props = {
   account: string;
+  viewer: string;
   supplies?: SupplyState;
-  today: string;
+  now: string;
   onRead: (id: number) => void;
   controls: ReactNode;
   children: ReactNode;
@@ -29,12 +31,23 @@ type Props = {
 
 // Mount once per signed-in account. The schedule remains mounted so opening
 // a recipe doesn't lose the selected month, scrollable grid or pending edits.
-export function Workspace({ account, supplies, today, onRead, controls, children, admin, team, busy, select }: Props) {
+export function Workspace({ account, viewer, supplies, now, onRead, controls, children, admin, team, busy, select }: Props) {
+  const today = now.slice(0, 10);
   const [page, setPage] = useState(fromURL);
   const [data, setData] = useState<RecipeBook>();
   const [failure, setFailure] = useState("");
   const [retry, setRetry] = useState(0);
   const { open, book, requests } = page;
+  const library = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (open && library.current) return protectRecipes(library.current);
+  }, [open]);
+  useLayoutEffect(() => {
+    const root = library.current;
+    if (!open || !root) return;
+    root.style.setProperty("--recipe-mark", recipeMark(viewer, now));
+    return () => { root.style.removeProperty("--recipe-mark"); };
+  }, [open, viewer, now]);
   // Browser history has only a pointer. Search terms and recipes stay in memory.
   const [historyPages] = useState(() => new Map<string, Page>());
   useEffect(() => {
@@ -129,7 +142,7 @@ export function Workspace({ account, supplies, today, onRead, controls, children
       </header>
       <main className="frame workspace" hidden={open || requests}>{children}</main>
       {requests && <Requests {...{ account, admin, supplies, today, onRead }} />}
-      <main className="frame library" hidden={!open}>
+      <main ref={library} className="frame library" hidden={!open}>
         {data ? (
           <Library account={account} data={data} active={open} state={book} change={change}
             back={() => page.canBack ? history.back() : list()} />

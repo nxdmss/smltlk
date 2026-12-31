@@ -141,9 +141,12 @@ export function Library({account, data, active, state, change, back}: Props) {
       <p>{searching ? "Проверьте название или попробуйте другой ингредиент." : "Откройте рецепт и нажмите «В избранное»."}</p>
       <button type="button" onClick={() => filter("all")}>Все техкарты</button>
     </div>}
-    {sections.map(({group,entries}) => <section key={group} className="menu-sheet" data-group={group}
+    {sections.map(({group,entries}, index) => <section key={group} className="menu-sheet" data-group={group}
       aria-labelledby={"group-" + group}>
-      <h2 id={"group-" + group}>{groups[group]}</h2>
+      <div className="sheet-heading">
+        <h2 id={"group-" + group}>{groups[group]}</h2>
+        {index === 0 && <small>Скриншоты запрещены</small>}
+      </div>
       <div className="recipe-grid">
         {entries.map(entry => <button className="menu-cell" key={entry.id + "-" + entry.variant}
           type="button" onClick={() => open(entry.id,entry.variant)}

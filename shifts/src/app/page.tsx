@@ -433,8 +433,9 @@ export default function App() {
       <Workspace
         key={view.admin ? "manager" : view.profile}
         account={view.admin ? "manager" : view.profile}
+        viewer={view.admin ? "Администратор" : self ? self.name + " · " + self.job : "Сотрудник"}
         admin={view.admin}
-        today={view.now.slice(0,10)}
+        now={view.now}
         supplies={view.supplies}
         onRead={onRead}
         team={team}
