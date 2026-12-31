@@ -124,6 +124,13 @@ select {
   letter-spacing: inherit;
   -webkit-tap-highlight-color: transparent;
 }
+button,
+nav,
+a.primary {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 button {
   border: none;
   background: none;
