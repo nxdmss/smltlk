@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DailyLinks, ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
 import { Bell, Delete, KeyRound, LogOut, Settings } from "lucide-react";
@@ -20,8 +20,9 @@ const msg = (e: unknown) =>
     ? e.message
     : "Не удалось подключиться. Проверьте соединение.";
 
-function PasswordGate({ busy, error, unlock, onInput, changed }: {
+function PasswordGate({ busy, error, unlock, onInput, changed, install }: {
   changed?: boolean;
+  install?: ReactNode;
   busy: boolean;
   error: string;
   unlock: (code: string, password: string) => void;
@@ -44,6 +45,7 @@ function PasswordGate({ busy, error, unlock, onInput, changed }: {
           <button type="submit" className="primary" disabled={busy}>{busy ? "Проверяем…" : "Войти"}</button>
           <small role="status" className={error ? "access-error" : ""}>{error || (changed
             ? "Пароль изменён. Войдите с новым паролем." : "Получите личный пароль у администратора.")}</small>
+          {install}
         </form>
       </div>
     </main>
@@ -487,8 +489,10 @@ export default function App() {
       </main>
     );
   if (!view || !focus) {
-    const Login = document.documentElement.dataset.access === "password" ? PasswordGate : Gate;
-    return <Login {...{ busy, error, unlock, changed: passwordChanged }} onInput={() => setError("")} />;
+    const gate = { busy, error, unlock, onInput: () => setError("") };
+    return document.documentElement.dataset.access === "password"
+      ? <PasswordGate {...gate} changed={passwordChanged} install={install} />
+      : <Gate {...gate} />;
   }
   const self = view.people.find((p) => p.id === view.profile);
   const offers = [...(view.transfers ?? []), ...(view.exchanges ?? [])];

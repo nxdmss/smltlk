@@ -917,6 +917,12 @@ nav button.active:after {
   color: var(--mute);
   font-size: .9rem;
 }
+.pwa-install a.primary {
+  text-decoration: none;
+}
+.access-form .pwa-install {
+  margin-top: 0;
+}
 dialog:has(.theme-setting) {
   border-radius: 0;
 }
