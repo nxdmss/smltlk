@@ -95,5 +95,5 @@ export function ordersFor(points: Point[], targets: Amounts[], suppliers: Suppli
 }
 
 export function chatLink(phone: string, message: string) {
-  return phone ? "https://wa.me/" + phoneNumber(phone) + "?text=" + encodeURIComponent(message) : "";
+  return "https://wa.me/" + phoneNumber(phone) + "?text=" + encodeURIComponent(message);
 }

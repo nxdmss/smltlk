@@ -36,7 +36,7 @@ export function Suppliers({ catalog, admin, reload }: { catalog: Catalog; admin:
       <div className="buy-directory">
         {directory.suppliers.map(s => <button key={s.id} onClick={() => select(s)}>
           <b>{s.name}</b><ChevronRight/>
-          <span>{s.phone ? "+" + s.phone : "Указать номер WhatsApp"}</span>
+          <span>{s.phone ? "+" + s.phone : "Выбор чата в WhatsApp"}</span>
           <p>{items.filter(p => s.products.includes(p.id)).map(p => p.name).join(" · ") || "Выберите товары"}</p>
         </button>)}
       </div>
@@ -77,7 +77,7 @@ function SupplierForm({ initial, directory, items, close, saved, refresh }: {
       {remove ? <p>Товары «{initial.name}» останутся в каталоге без поставщика.</p> : <>
         <label>Название<input value={entry.name} required maxLength={64}
           onChange={e => update({ ...entry, name: e.target.value })}/></label>
-        <label>WhatsApp<input value={entry.phone} type="tel" placeholder="+7 900 000 00 00" maxLength={32}
+        <label>Номер WhatsApp · необязательно<input value={entry.phone} type="tel" placeholder="Выбор чата при отправке" maxLength={32}
           onChange={e => update({ ...entry, phone: e.target.value })}/></label>
         <div className="buy-pick">
           <h3>Товары · {entry.products.length}</h3>

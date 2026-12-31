@@ -2,7 +2,7 @@ import type { Amounts, Catalog, ChangeProduct, HistoryPage, Receipt, Submission 
 import type { Correction, Daily, Directory, Supplier } from "../requests/purchasing";
 import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
-if (typeof location !== "undefined" && location.hash && !["#techcards", "#requests", "#schedule"].includes(location.hash))
+if (typeof location !== "undefined" && location.hash && !["#techcards", "#requests", "#schedule", "#history", "#settings"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object): Promise<T> {
   const response = await fetch("/api/" + action, {

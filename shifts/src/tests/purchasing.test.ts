@@ -18,9 +18,16 @@ test("The click-to-chat URL has one encoded message and a normalized number", ()
   assert.equal(link.pathname,"/12025550101");
   assert.deepEqual([...link.searchParams],[["text",message]]);
   assert.equal(phoneNumber("8 (900) 000-00-00"),"79000000000");
-  assert.equal(chatLink("",message),"");
   assert.throws(()=>phoneNumber("123"));
   assert.throws(()=>phoneNumber("12025550101?text=other"));
+});
+
+test("Without a supplier number WhatsApp lets the user pick a chat with the order already filled in", () => {
+  const message = "ST-4\n• Манго в шоколаде × 10 шт.\nЧай & кофе? #1";
+  const link = new URL(chatLink("",message));
+  assert.equal(link.origin,"https://wa.me");
+  assert.equal(link.pathname,"/");
+  assert.deepEqual([...link.searchParams],[["text",message]]);
 });
 
 test("Reassigning and removing a supplier never sends products to the previous supplier", () => {

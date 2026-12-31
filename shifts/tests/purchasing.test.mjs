@@ -48,7 +48,7 @@ async function setup(t) {
 }
 
 test("Purchasing has a separate revocable identity, only the published board, and independent notifications", async t => {
-  const { admin, buyer, staff, pwd, setBuyer, sign, db, read, call, submit, id } = await setup(t);
+  const { admin, buyer, staff, pwd, setBuyer, sign, db, read, call, submit, id, empty } = await setup(t);
   const view = read(buyer);
   assert.equal(view.buyer,true);
   assert.equal(view.admin,false);
@@ -68,6 +68,8 @@ test("Purchasing has a separate revocable identity, only the published board, an
   for (const op of ["directory","supplier","daily","plan","confirm-order","correct","read-day"])
     assert.throws(() => call(staff,op,{day}),status(403));
   assert.throws(() => db.perform(staff,"buyer-access",{}), status(403));
+  assert.throws(() => call(buyer,"submit",{...empty,shop:0,token:randomUUID(),needs:["Лайм"]}),status(403));
+  assert.equal(call(buyer,"list").entries.length,0);
   await assert.rejects(setBuyer("402"),/занят/);
   await assert.rejects(setBuyer("403","abc"),status(400));
   const first = submit(0,{kamila:{[id("Милка")]:0}});

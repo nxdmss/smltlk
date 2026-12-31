@@ -135,6 +135,7 @@ export function supplies(db, requireValue) {
       return { ...receipt(row), ...change, original: JSON.parse(first.previous) };
     }
     if (action === "submit") {
+      requireValue(!buyer, 403, "Заявки от точек могут создавать сотрудники и администратор.");
       requireValue(typeof token === "string" && /^[\da-f-]{36}$/i.test(token), 400, "Неверный номер заявки.");
       const prior = db.prepare("SELECT * FROM supply_reports WHERE uid=? AND token=?").get(uid, token);
       if (prior) return receipt(prior);
@@ -150,12 +151,11 @@ export function supplies(db, requireValue) {
       return catalog();
     }
     const contents = makeContents(items, body);
-    const author = canManage ? editor : caption(staffLabels(people).get(uid));
+    const author = manager ? editor : caption(staffLabels(people).get(uid));
     const { lastInsertRowid } = db.prepare(`
       INSERT INTO supply_reports(uid,token,shop,author,date,summary,contents) VALUES(?,?,?,?,?,?,?)
     `).run(uid, token, body.shop, author, moscowNow(),
       countsOf(contents), JSON.stringify(contents));
-    if (buyer) db.prepare("INSERT INTO buyer_reads VALUES(?)").run(lastInsertRowid);
     return receipt(report.get(lastInsertRowid));
   }
   function restore(copy) {

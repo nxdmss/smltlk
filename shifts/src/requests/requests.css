@@ -387,6 +387,19 @@ dialog:has(.rq-body) {
   .rq-zero {font-size:.815rem}
 }
 
+.buy-editors {margin:0 0 1em;width:min(100%,19em)}
+.rq-page > .buy-toolbar:first-child {margin-top:0}
+.buyer-head nav button,.buyer-head nav button.active {font-weight:650}
+@media(max-width:600px) {
+  .buyer-head .head {display:grid;grid-template-columns:auto 1fr;height:auto;row-gap:0}
+  .buyer-head .account {grid-area:1/2;gap:12px}
+  .buyer-head .head .account .user {display:flex}
+  .buyer-head .head nav {grid-column:1/-1;height:42px;gap:0;justify-content:space-between}
+  .buyer-head .head nav button {font-size:clamp(13px,3.9vw,16px)}
+  .buyer-head nav button.active:after {bottom:2px}
+  .buy-editors {width:100%}
+}
+
 /* Daily report. Keep all four shop columns visible, including on a phone. */
 .buy-toolbar,.buy-date,.buy-date .rq-calendar,.rq-receipt-info {
   display:flex;

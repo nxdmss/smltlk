@@ -118,7 +118,7 @@ export function Purchase({ data, back, saved, reload, settings, offline }: Props
         </aside>
       </div>
     </> : <>
-      <p className="rq-explain">Заказ сохранён. Проверьте текст и подтвердите отправку в каждом чате WhatsApp.</p>
+      {pending.some(o => o.supplier) && <p className="rq-explain">Проверьте заказ и подтвердите отправку в WhatsApp.</p>}
       <div className="buy-messages">
         {pending.map(o => <Chat key={o.supplier?.id ?? ""} order={o} {...{settings, disabled}}
           confirm={() => o.supplier && save(o.supplier.id)}/>)}
@@ -141,20 +141,21 @@ function Chat({ order, confirm, settings, disabled }: {
 }) {
   const [status, say] = useState("");
   const { supplier, message: text } = order;
-  const href = supplier?.phone ? chatLink(supplier.phone, text) : "";
+  const href = supplier && !disabled ? chatLink(supplier.phone, text) : undefined;
   async function copy() {
     try { await navigator.clipboard.writeText(text); say("Текст скопирован"); }
     catch { say("Выделите текст сообщения и скопируйте вручную."); }
   }
   return <section>
     <h3>{supplier?.name ?? "Без поставщика"}</h3>
-    <p>{!supplier ? "Назначьте поставщика для этих товаров." : supplier.phone ? "+" + supplier.phone : "Номер WhatsApp не указан."}</p>
+    {!supplier && <p>Назначьте поставщика для этих товаров.</p>}
     <pre>{text}</pre>
     {status && <small role="status">{status}</small>}
     <div className="rq-actions">
       {supplier && <button className="secondary" disabled={disabled} onClick={copy}>Скопировать</button>}
-      {href && !disabled ? <a className="primary" href={href} target="_blank" rel="noopener noreferrer">В WhatsApp</a> :
-        <button className="primary" disabled={disabled} onClick={settings}>{supplier ? "Указать номер" : "Поставщики"}</button>}
+      {!supplier ? <button className="primary" disabled={disabled} onClick={settings}>Поставщики</button>
+        : href ? <a className="primary" href={href} target="_blank" rel="noopener noreferrer">В WhatsApp</a>
+        : <button className="primary" disabled>В WhatsApp</button>}
     </div>
     {supplier && <button type="button" className="buy-mark" disabled={disabled} onClick={confirm}>Отметить отправленным</button>}
   </section>;
