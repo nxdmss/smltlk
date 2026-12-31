@@ -19,7 +19,7 @@ export function Recipe({card, variant, times, setVariant, setTimes, openBase}: P
   const portionNote = times > 1 && !prepped;
   return <article className="recipe" aria-label={card.name}>
     <header className="recipe-heading">
-      <p>{groups[card.group]}<small>Скриншоты запрещены</small></p>
+      <p>{groups[card.group]}</p>
       <h1>{card.name}</h1>
     </header>
     {card.variants.length > 1 && <div className="recipe-sizes" role="group" aria-label="Вариант">

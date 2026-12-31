@@ -1,17 +1,3 @@
-// Only use the label already shown to the signed-in person and the server's
-// Moscow clock. Never embed an account id, login code or session token.
-export function recipeMark(viewer: string, now: string) {
-  const label = Array.from(viewer.replace(/[^\p{L}\p{M}\p{N} ·.'’-]/gu, ""));
-  const text = label.length > 22 ? [...label.slice(0, 10), "…", ...label.slice(-11)] : label;
-  const stamp = now.slice(0, 10).split("-").reverse().join(".") + "  " + now.slice(11, 16);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="188" height="120">
-    <g transform="translate(94 60) rotate(-19)" text-anchor="middle" font-family="sans-serif" fill="#13171a">
-      <text y="-1" font-size="${text.length > 17 ? 12 : 14}" font-weight="bold">${text.join("")}</text>
-      <text y="15" font-size="12">${stamp}</text>
-    </g></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-}
-
 type Shortcut = Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey">;
 export function screenshotShortcut(e: Shortcut) {
   if (e.key === "PrintScreen" || e.code === "PrintScreen") return true;
