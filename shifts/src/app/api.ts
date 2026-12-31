@@ -110,13 +110,26 @@ export const transferChoices = (give: string, version: number) =>
 export const getRecipes = () => post<RecipeBook>("recipes", {});
 
 type PushState = { enabled: boolean; online: boolean };
+async function postPush<T>(body: object) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    return await post<T>("push", body, controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted)
+      throw Object.assign(new Error("Сервер Small Talk долго не отвечает. Повторите попытку."), { status: 408 });
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 export const pushApi = {
   status: (account: string, endpoint?: string) =>
-    post<PushState & { publicKey: string }>("push", { action: "status", account, endpoint }),
+    postPush<PushState & { publicKey: string }>({ action: "status", account, endpoint }),
   enable: (account: string, publicKey: string, subscription: PushSubscription) =>
-    post<PushState>("push", { action: "enable", account, publicKey, subscription: subscription.toJSON() }),
-  disable: (account: string) => post<PushState>("push", { action: "disable", account }),
-  test: (account: string, endpoint: string) => post<{ ok: boolean }>("push", { action: "test", account, endpoint }),
+    postPush<PushState>({ action: "enable", account, publicKey, subscription: subscription.toJSON() }),
+  disable: (account: string) => postPush<PushState>({ action: "disable", account }),
+  test: (account: string, endpoint: string) => postPush<{ ok: boolean }>({ action: "test", account, endpoint }),
 };
 
 // Keep individual staff codes out of the roster and background refreshes.

@@ -11,6 +11,22 @@ type Device = {
   online: boolean;
   enabled: boolean;
 };
+type PushAction = "enable" | "disable" | "test";
+const deviceTimeout = "Телефон не ответил на запрос уведомлений. Проверьте соединение и повторите попытку.";
+
+class PushTimeout extends Error {}
+
+async function waitForBrowser<T>(promise: Promise<T>, message = deviceTimeout): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([promise, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new PushTimeout(message)), 15000);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const preference = "st-device-push-v2:";
 function saved(account: string) {
   try {
@@ -24,7 +40,8 @@ function remember(account: string, value: "on" | "off" | "shown") {
   try { localStorage.setItem(preference + account, value); } catch {}
 }
 function supported() {
-  return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window &&
+    (!appleMobile() || isStandalone());
 }
 function decode(key: string) {
   return Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
@@ -36,18 +53,26 @@ function sameKey(subscription: PushSubscription, key: string) {
   const target = decode(key);
   return bytes.length === target.length && target.every((n, i) => bytes[i] === n);
 }
+function usable(subscription: PushSubscription, key: string) {
+  return (!subscription.expirationTime || subscription.expirationTime > Date.now()) && sameKey(subscription, key);
+}
 function errorText(error: unknown) {
   if (Notification.permission === "denied") return "";
-  return error instanceof Error && "status" in error ? error.message :
-    "Не удалось подключить уведомления. Проверьте интернет и повторите.";
+  if (error instanceof PushTimeout || (error instanceof Error && "status" in error)) return error.message;
+  if (error instanceof Error && error.name === "NotAllowedError" && Notification.permission === "default")
+    return "Нажмите «Включить» и подтвердите разрешение в окне телефона.";
+  return "Не удалось подключить уведомления. Проверьте интернет и повторите.";
 }
-async function subscribe(registration: ServiceWorkerRegistration, key: string) {
-  let sub = await registration.pushManager.getSubscription();
-  if (sub && (sub.expirationTime && sub.expirationTime <= Date.now() || !sameKey(sub, key))) {
-    await sub.unsubscribe();
-    sub = null;
+async function subscribe({ registration, publicKey, subscription }: Device, current: () => boolean) {
+  if (subscription && !usable(subscription, publicKey)) {
+    await waitForBrowser(subscription.unsubscribe());
+    if (!current()) throw new DOMException("Попытка подключения отменена.", "AbortError");
   }
-  return sub ?? registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decode(key) });
+  // The browser requests permission here. Start subscription in the click
+  // handler, before awaiting another browser operation, so iOS sees the tap.
+  return waitForBrowser(registration.pushManager.subscribe({
+    userVisibleOnly: true, applicationServerKey: decode(publicKey),
+  }));
 }
 
 export async function releasePush(offline: boolean) {
@@ -109,7 +134,7 @@ function PushWelcome({ account, dismiss, children }: {
 
 export function useDevicePush(account: string, open: boolean) {
   const [device, setDevice] = useState<Device>();
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<PushAction | "save">();
   const [info, setInfo] = useState("");
   const [error, setError] = useState("");
   const [welcome, setWelcome] = useState(false);
@@ -122,7 +147,7 @@ export function useDevicePush(account: string, open: boolean) {
     setInfo("");
     setError("");
     setWelcome(false);
-    setPending(false);
+    setPending(undefined);
     busy.current = false;
     return () => { current.current++; };
   }, [account]);
@@ -132,33 +157,35 @@ export function useDevicePush(account: string, open: boolean) {
       if (busy.current || document.hidden) return;
       const id = ++current.current;
       try {
-        const registration = await registerAppWorker();
-        if (!registration.active) await navigator.serviceWorker.ready;
-        let subscription = await registration.pushManager.getSubscription();
+        const workerHint = "Телефон не запустил уведомления. Закройте Small Talk и откройте с иконки ещё раз.";
+        const worker = await waitForBrowser(registerAppWorker(), workerHint);
+        const registration = worker.active ? worker : await waitForBrowser(navigator.serviceWorker.ready, workerHint);
+        const subscription = await waitForBrowser(registration.pushManager.getSubscription());
         const state = await pushApi.status(account, subscription?.endpoint);
         if (id !== current.current) return;
         const granted = Notification.permission === "granted";
         const optedIn = state.enabled || saved(account) === "on";
-        if (!granted || !subscription || !sameKey(subscription, state.publicKey) ||
-            (subscription.expirationTime && subscription.expirationTime <= Date.now())) state.enabled = false;
+        if (!granted || !subscription || !usable(subscription, state.publicKey)) state.enabled = false;
+        let next = { registration, subscription, ...state };
         // Never ask the OS in the background. Renew only an existing opt-in for
         // this profile, including when the browser rotated or lost the endpoint.
         if (granted && optedIn && !state.enabled) {
           try {
-            subscription = await subscribe(registration, state.publicKey);
+            const renewed = await subscribe(next, () => id === current.current);
             if (id !== current.current) return;
-            Object.assign(state, await pushApi.enable(account, state.publicKey, subscription));
+            const saved = await pushApi.enable(account, state.publicKey, renewed);
+            next = { ...next, ...saved, subscription: renewed };
           } catch (e) {
             if (id === current.current) {
-              setDevice({ registration, subscription, ...state });
-              setError(e instanceof Error && "status" in e ? e.message : "Нажмите «Включить», чтобы восстановить подписку.");
+              setDevice(next);
+              setError(errorText(e));
             }
             return;
           }
         }
         if (id === current.current) {
-          if (state.enabled) remember(account, "on");
-          setDevice({ registration, subscription, ...state });
+          if (next.enabled) remember(account, "on");
+          setDevice(next);
           setError("");
         }
       } catch (e) {
@@ -175,24 +202,18 @@ export function useDevicePush(account: string, open: boolean) {
     };
   }, [account, available, open, retry]);
 
-  async function act(action: "enable" | "disable" | "test") {
+  async function act(action: PushAction) {
     if (!device || busy.current) return;
     busy.current = true;
     const id = ++current.current;
-    setPending(true);
+    setPending(action);
     setError("");
     setInfo("");
     try {
       if (action === "enable") {
-        // iOS requires the permission prompt to follow the tap directly.
-        if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") {
-          setWelcome(false);
-          if (Notification.permission !== "denied") setInfo("Разрешите уведомления в окне браузера.");
-          return;
-        }
+        const sub = await subscribe(device, () => id === current.current);
         if (id !== current.current) return;
-        const sub = await subscribe(device.registration, device.publicKey);
-        if (id !== current.current) return;
+        setPending("save");
         const state = await pushApi.enable(account, device.publicKey, sub);
         if (id !== current.current) return;
         remember(account, "on");
@@ -203,22 +224,24 @@ export function useDevicePush(account: string, open: boolean) {
         if (id !== current.current) return;
         remember(account, "off");
         setDevice({ ...device, ...state, subscription: null });
-        await device.subscription?.unsubscribe().catch(() => {});
+        if (device.subscription) await waitForBrowser(device.subscription.unsubscribe()).catch(() => {});
       } else if (device.subscription) {
         await pushApi.test(account, device.subscription.endpoint);
         if (id === current.current) setInfo("Проверка отправлена только на это устройство.");
       }
     } catch (e) {
       if (id !== current.current) return;
+      if (Notification.permission === "denied") setWelcome(false);
       if (action === "test" && (e as { status?: number }).status === 409) {
-        await device.subscription?.unsubscribe().catch(() => {});
+        if (device.subscription) await waitForBrowser(device.subscription.unsubscribe()).catch(() => {});
+        if (id !== current.current) return;
         setDevice({ ...device, enabled: false, subscription: null });
         setRetry(n => n + 1);
       }
       setError(errorText(e));
     } finally {
       if (id === current.current) {
-        setPending(false);
+        setPending(undefined);
         busy.current = false;
       }
     }
@@ -235,16 +258,16 @@ export function useDevicePush(account: string, open: boolean) {
       : !device ? (error ? "" : "Проверяем устройство…")
         : !device.online ? "Сервер пока не отправляет пуши. Подписку можно сохранить заранее."
           : device.enabled ? "Все уведомления включены на этом устройстве." : "Получайте все уведомления, даже когда Small Talk закрыт.";
-  const enable = <button type="button" className="primary" disabled={pending} onClick={() => void act("enable")}>
-    {pending ? "Подключаем…" : "Включить"}
+  const enable = <button type="button" className="primary" disabled={!!pending} onClick={() => void act("enable")}>
+    {pending === "enable" ? "Ждём ответ телефона…" : pending === "save" ? "Сохраняем подписку…" : error ? "Повторить" : "Включить"}
   </button>;
   const settings = <section className="schedule-push" aria-label="Пуш-уведомления">
     <strong>Пуш-уведомления</strong>
     {hint && <p>{hint}</p>}
     {available && !denied && device && <div className="push-actions">
       {device.enabled ? <>
-        <button type="button" className="secondary" disabled={pending} onClick={() => void act("disable")}>Выключить</button>
-        <button type="button" className="primary" disabled={pending || !device.online} onClick={() => void act("test")}>Проверить</button>
+        <button type="button" className="secondary" disabled={!!pending} onClick={() => void act("disable")}>Выключить</button>
+        <button type="button" className="primary" disabled={!!pending || !device.online} onClick={() => void act("test")}>Проверить</button>
       </> : enable}
     </div>}
     {error && <p role="alert">{error}</p>}
