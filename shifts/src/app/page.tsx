@@ -284,12 +284,8 @@ export default function App() {
   useEffect(() => {
     if (!starting || !offline) return;
     const retry = () => void restore();
-    const timeout = setTimeout(retry, 5000);
     window.addEventListener("online", retry);
-    return () => {
-      clearTimeout(timeout);
-      window.removeEventListener("online", retry);
-    };
+    return () => window.removeEventListener("online", retry);
   }, [starting, offline, restore]);
   async function exitAccount() {
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);

@@ -25,6 +25,19 @@ async function post<T>(action: string, body: object, signal?: AbortSignal): Prom
     });
   return data as T;
 }
+async function postWithTimeout<T>(action: string, body: object) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    return await post<T>(action, body, controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted)
+      throw Object.assign(new Error("Сервер Small Talk долго не отвечает. Повторите попытку."), { status: 408 });
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 // The session itself is an HttpOnly cookie. This marker only synchronizes
 // tabs and prevents an offline logout from restoring the old profile.
 export const accountEvent = "st-shifts-account-v2";
@@ -38,7 +51,7 @@ export async function signOut() {
   await post("logout", {});
 }
 export async function signIn(pin: string, password?: string) {
-  const { view } = await post<{ view: View }>("login", { pin, password });
+  const { view } = await postWithTimeout<{ view: View }>("login", { pin, password });
   notify("in");
   return view;
 }
@@ -47,7 +60,7 @@ export async function resume(signal?: AbortSignal) {
     if (localStorage.getItem(accountEvent)?.startsWith("out:")) return null;
   } catch {}
   try {
-    return await post<View | null>("resume", {}, signal);
+    return await (signal ? post<View | null>("resume", {}, signal) : postWithTimeout<View | null>("resume", {}));
   } catch (error) {
     if ([401, 403].includes((error as { status: number }).status)) return null;
     throw error;
@@ -110,26 +123,13 @@ export const transferChoices = (give: string, version: number) =>
 export const getRecipes = () => post<RecipeBook>("recipes", {});
 
 type PushState = { enabled: boolean; online: boolean };
-async function postPush<T>(body: object) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-  try {
-    return await post<T>("push", body, controller.signal);
-  } catch (error) {
-    if (controller.signal.aborted)
-      throw Object.assign(new Error("Сервер Small Talk долго не отвечает. Повторите попытку."), { status: 408 });
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
 export const pushApi = {
   status: (account: string, endpoint?: string) =>
-    postPush<PushState & { publicKey: string }>({ action: "status", account, endpoint }),
+    postWithTimeout<PushState & { publicKey: string }>("push", { action: "status", account, endpoint }),
   enable: (account: string, publicKey: string, subscription: PushSubscription) =>
-    postPush<PushState>({ action: "enable", account, publicKey, subscription: subscription.toJSON() }),
-  disable: (account: string) => postPush<PushState>({ action: "disable", account }),
-  test: (account: string, endpoint: string) => postPush<{ ok: boolean }>({ action: "test", account, endpoint }),
+    postWithTimeout<PushState>("push", { action: "enable", account, publicKey, subscription: subscription.toJSON() }),
+  disable: (account: string) => postWithTimeout<PushState>("push", { action: "disable", account }),
+  test: (account: string, endpoint: string) => postWithTimeout<{ ok: boolean }>("push", { action: "test", account, endpoint }),
 };
 
 // Keep individual staff codes out of the roster and background refreshes.
@@ -155,11 +155,11 @@ export const suppliesApi = {
   confirm: ({ day, token }: Daily, id: string, undo: boolean) =>
     post<Daily>("supplies", { action: "confirm-order", day, token, id, undo }),
   correct: (correction: Correction) => post<Receipt>("supplies", { ...correction, action: "correct" }),
-  catalog: () => post<Catalog>("supplies", { action: "catalog" }),
+  catalog: () => postWithTimeout<Catalog>("supplies", { action: "catalog" }),
   edit: (version: number, change: ChangeProduct) =>
     post<Catalog>("supplies", { action: "edit", version, change }),
-  submit: (version: number, data: Submission) =>
-    post<Receipt>("supplies", { action: "submit", version, ...data }),
+  submit: (account: string, version: number, data: Submission) =>
+    postWithTimeout<Receipt>("supplies", { action: "submit", account, version, ...data }),
   list: (shop?: number, day?: string, before?: number) =>
     post<HistoryPage>("supplies", { action: "list", shop, day, before }),
   open: (id: number) => post<Receipt>("supplies", { action: "open", id }),

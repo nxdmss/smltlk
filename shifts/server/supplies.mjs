@@ -137,6 +137,7 @@ export function supplies(db, requireValue, notifyReport) {
     }
     if (action === "submit") {
       requireValue(!buyer, 403, "Заявки от точек могут создавать сотрудники и администратор.");
+      requireValue(body.account === undefined || body.account === uid, 403, "Профиль изменился. Откройте заявку заново.");
       requireValue(typeof token === "string" && /^[\da-f-]{36}$/i.test(token), 400, "Неверный номер заявки.");
       const prior = db.prepare("SELECT * FROM supply_reports WHERE uid=? AND token=?").get(uid, token);
       if (prior) return receipt(prior);

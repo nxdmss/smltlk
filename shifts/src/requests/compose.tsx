@@ -1,50 +1,39 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { amounts, numeric, Counter, Needs } from "./fields";
-import { fullDay, locationName } from "@/lib/schedule";
+import { fullDay, locationName, validDay } from "@/lib/schedule";
 import { suppliesApi } from "../app/api";
 import { Message, Modal } from "../app/ui";
 import { ProductGroups } from "./editor";
 import { dateText, message, ReportBody, RequestTabs } from "./report";
+import { migrateDraft, parseDraft, readDraft, saveDraft, watchDraft, type Attempt, type Draft, type Fields } from "./drafts";
 import {
   type Catalog, type Section, type Submission, type Receipt, type Contents,
   makeContents, names, orderUnit, poolFor, poolOf, sections, unitLabel,
 } from "./model";
 
-type Fields = Record<string, string>;
-type Draft = Record<Section, Fields> & {
-  needs: string[]; token: string; version: number; orderUnit: typeof orderUnit; previous?: Fields;
-};
 const fresh = (version: number): Draft => ({
   version, token: crypto.randomUUID(), orderUnit, order: {}, stock: {}, kamila: {}, needs: [""],
 });
 const titles = { order: "Сколько заказать", stock: "Остатки цеха", kamila: "Остатки на точке" };
-function load(key: string, catalog: Catalog) {
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (raw) {
-      const draft: Draft = JSON.parse(raw);
-      const updated = draft.version !== catalog.version;
-      for (const section of sections) {
-        const ids = new Set(catalog.items.filter(p => poolOf(p.group) === poolFor(section)).map(p => p.id));
-        draft[section] = Object.fromEntries(Object.entries(draft[section])
-          .filter(([id, value]) => ids.has(id) && typeof value === "string"));
+function load(source: string | null, catalog: Catalog) {
+  const draft = parseDraft(source) ?? fresh(catalog.version);
+  for (const section of sections) {
+    const ids = new Set(catalog.items.filter(p => poolOf(p.group) === poolFor(section)).map(p => p.id));
+    draft[section] = Object.fromEntries(Object.entries(draft[section] ?? {})
+      .filter(([id, value]) => ids.has(id) && typeof value === "string"));
+  }
+  // Retain legacy weights as a reminder only. A 3000 g draft must never order 3000 bottles.
+  if (draft.orderUnit !== orderUnit) {
+    draft.orderUnit = orderUnit;
+    draft.previous = {};
+    for (const p of catalog.items) {
+      if (p.unit !== orderUnit && numeric(draft.order[p.id] ?? "") > 0) {
+        draft.previous[p.id] = draft.order[p.id] + " " + unitLabel(p.unit);
+        delete draft.order[p.id];
       }
-      // Retain legacy weights as a reminder only. A 3000 g draft must never order 3000 bottles.
-      if (draft.orderUnit !== orderUnit) {
-        draft.orderUnit = orderUnit;
-        draft.previous = {};
-        for (const p of catalog.items) {
-          if (p.unit !== orderUnit && numeric(draft.order[p.id] ?? "") > 0) {
-            draft.previous[p.id] = draft.order[p.id] + " " + unitLabel(p.unit);
-            delete draft.order[p.id];
-          }
-        }
-      }
-      if (Array.isArray(draft.needs) && draft.needs.every(s => typeof s === "string"))
-        return { draft: { ...draft, version: catalog.version }, updated };
     }
-  } catch {}
-  return { draft: fresh(catalog.version), updated: false };
+  }
+  return draft;
 }
 
 function submission(draft: Draft, shop: number): Submission {
@@ -54,20 +43,24 @@ function submission(draft: Draft, shop: number): Submission {
   };
 }
 type Props = { catalog: Catalog; shop: number; today: string; account: string; reload: () => void };
-type Review = { data: Submission; contents: Contents };
+type Review = Attempt & { contents: Contents };
 
 export function Compose({ catalog, shop, today, account, reload }: Props) {
   const key = "st-rq.v1." + account + "." + shop;
-  const [initial] = useState(() => load(key, catalog));
-  const [updated, setUpdated] = useState(initial.updated);
-  const [draft, setDraft] = useState(initial.draft);
+  const watch = useCallback((notify: () => void) => watchDraft(key, notify), [key]);
+  const source = useSyncExternalStore(watch, () => readDraft(key));
+  const draft = useMemo(() => load(source, catalog), [source, catalog]);
+  const attempt = draft.attempt;
+  const updated = draft.version !== catalog.version;
   const [active, setActive] = useState<Section>("order");
   const [review, show] = useState<Review>();
+  const [confirming, setConfirming] = useState(false);
   const [sent, finish] = useState<Receipt>();
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
   const [undo, setUndo] = useState<Fields>();
   const panel = useRef<HTMLDivElement>(null);
+  const sending = useRef(false);
   const pool = poolFor(active);
   const products = catalog.items.filter(p => poolOf(p.group) === pool);
   const data = submission(draft, shop);
@@ -83,17 +76,15 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
     В черновике было {previous}. Чтобы добавить эти позиции в заказ, укажите количество в штуках.
   </p>;
 
-  useEffect(() => {
-    try {
-      if (total || previous || draft.needs.length > 1) sessionStorage.setItem(key, JSON.stringify(draft));
-      else sessionStorage.removeItem(key);
-    } catch {}
-  }, [key, draft, total, previous]);
+  useEffect(() => { migrateDraft(key); }, [key]);
 
   function update(partial: Partial<Draft>) {
+    if (attempt || readDraft(key) !== source) return;
     setUndo(undefined);
     fail("");
-    setDraft(old => ({ ...old, ...partial, token: crypto.randomUUID() }));
+    const next = { ...draft, ...partial, date: draft.date || today, token: crypto.randomUUID(), version: catalog.version };
+    const filled = sections.some(section => Object.values(next[section]).some(value => value !== ""));
+    saveDraft(key, filled || next.needs.some(text => text.trim()) || next.needs.length > 1 || previous ? next : null);
   }
   function changeTab(next: Section) {
     setActive(next);
@@ -112,23 +103,45 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
   function preview() {
     try {
       fail("");
-      show({ data, contents: makeContents(catalog.items, data) });
+      if (!attempt) show({ version: catalog.version, data, contents: makeContents(catalog.items, data) });
+      setConfirming(true);
     } catch (e) { fail(message(e)); }
   }
   async function send() {
-    if (!review || busy) return;
+    if (sending.current || readDraft(key) !== source) return;
+    const pending = attempt ?? (review && { version: review.version, data: review.data });
+    if (!pending || (!attempt && (pending.data.token !== draft.token || pending.version !== catalog.version))) {
+      setConfirming(false);
+      show(undefined);
+      return;
+    }
+    sending.current = true;
     setBusy(true);
     fail("");
+    if (!attempt) saveDraft(key, { ...draft, attempt: pending });
     try {
-      const report = await suppliesApi.submit(catalog.version, review.data);
+      const report = await suppliesApi.submit(account, pending.version, pending.data);
+      if (parseDraft(readDraft(key))?.token === pending.data.token) saveDraft(key, null);
       finish(report);
-      setUpdated(false);
-      setDraft(fresh(catalog.version));
       setUndo(undefined);
     } catch (e) {
-      fail(message(e));
-      if ((e as {status?: number}).status === 409) reload();
-    } finally { setBusy(false); }
+      const status = (e as { status?: number }).status;
+      const saved = parseDraft(readDraft(key));
+      // These responses follow the server's receipt lookup, so the draft can be edited again.
+      if (status === 400 || status === 409) {
+        if (saved?.token === pending.data.token) saveDraft(key, { ...saved, attempt: undefined });
+        show(undefined);
+        setConfirming(false);
+        fail(message(e));
+        if (status === 409) reload();
+      } else {
+        fail(status === 401 || status === 403 ? message(e) :
+          "Подтверждение не получено. Повторите отправку, чтобы узнать результат.");
+      }
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   }
   function close() {
     if (busy) return;
@@ -138,15 +151,19 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
     }
     finish(undefined);
     show(undefined);
+    setConfirming(false);
     fail("");
   }
 
   return <div className="rq-compose" ref={panel}>
     <RequestTabs active={active} choose={changeTab}/>
+    {attempt && !sent && <p className="rq-update" role="status">У заявки есть попытка отправки без подтверждения. Проверьте её перед правкой.</p>}
+    {!attempt && !sent && draft.date && validDay(draft.date) && draft.date !== today &&
+      <p className="rq-update" role="status">Черновик от {fullDay(draft.date)}. Сверьте остатки перед отправкой.</p>}
     {updated && !sent && <p className="rq-update" role="status">Список товаров изменился. Проверьте остатки и заказ ещё раз.</p>}
     {active === "order" && reminder}
     <div className="rq-work">
-      <div>
+      <fieldset className="rq-fields" disabled={!!attempt}>
         <div className="rq-subhead">
           <h2>{titles[active]}</h2>
           {active !== "order" && products.length > 0 && <button type="button" className="rq-zero" onClick={zeros}
@@ -158,20 +175,22 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
             update={value => update({ [active]: { ...draft[active], [p.id]: value } })} />
         }/> : <p className="rq-explain">Список пуст. Администратор может добавить товары.</p>}
         {active === "kamila" && <Needs values={draft.needs} edit={needs => update({ needs })}/>}
-      </div>
+      </fieldset>
       <aside className="rq-summary">
         <h2>{place}<small>{fullDay(today)}</small></h2>
         {sections.map(s => <div className="rq-total" key={s} data-kind={s}>
           <span>{names[s]}</span><b>{filled[s] || "–"}</b>
         </div>)}
-        {!review && <Message error={error}/>}
+        {!confirming && <Message error={error}/>}
         <div className="rq-submit">
           <span>{place}<small>{total ? "Позиций · " + total : "Нет позиций"}</small></span>
-          <button type="button" className="primary" disabled={!total} onClick={preview}>Проверить заявку</button>
+          <button type="button" className="primary" disabled={!total && !attempt} onClick={preview}>
+            {attempt ? "Проверить отправку" : "Проверить заявку"}
+          </button>
         </div>
       </aside>
     </div>
-    {review && <Modal title={sent ? "Отправлено" : "Заявка · " + place} onClose={close}>
+    {confirming && <Modal title={sent ? "Отправлено" : "Заявка · " + place} onClose={close}>
       <div className="rq-modal">
         {sent ? <div className="rq-sent" role="status">
           <h2>{locationName(sent.shop)}</h2><p>{dateText(sent.date)}</p>
@@ -180,12 +199,15 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
         </div> : <>
           <p className="rq-byline">{fullDay(today)}</p>
           {reminder}
-          <ReportBody contents={review.contents}/>
+          {review ? <ReportBody contents={review.contents}/> :
+            <p className="rq-update">Повторная отправка вернёт подтверждение, если заявка уже принята.</p>}
           <div className="rq-confirm">
             <Message error={error}/>
             <div className="rq-actions">
-              <button type="button" className="secondary" disabled={busy} onClick={close}>Изменить</button>
-              <button type="button" className="primary" disabled={busy} onClick={send}>{busy ? "Отправляем…" : "Отправить"}</button>
+              <button type="button" className="secondary" disabled={busy} onClick={close}>{attempt ? "Закрыть" : "Изменить"}</button>
+              <button type="button" className="primary" disabled={busy || (!attempt && !review)} onClick={send}>
+                {busy ? "Отправляем…" : attempt ? "Повторить отправку" : "Отправить"}
+              </button>
             </div>
           </div>
         </>}

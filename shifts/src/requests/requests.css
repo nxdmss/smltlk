@@ -82,6 +82,7 @@ main.rq-page {
   align-items:start;
   margin-top:.68em;
 }
+.rq-fields {min-width:0;margin:0;padding:0;border:0}
 .rq-subhead,.rq-summary h2,.rq-total,.rq-submit,.rq-edit,.rq-row,.rq-line,.rq-body h3,.rq-link,.rq-catalog-tools {
   justify-content:space-between;
   gap:10px;

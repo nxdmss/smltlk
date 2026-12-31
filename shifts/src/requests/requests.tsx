@@ -28,16 +28,20 @@ export function Requests({ account, admin, buyer, section, openSettings, supplie
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, fail] = useState("");
   const [retry, refresh] = useState(0);
+  const shopKey = "rq-shop-" + account;
   const [shop, setShop] = useState(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(shopKey); } catch {}
     try {
-      const n = Number(sessionStorage.getItem("rq-shop-" + account));
+      const n = Number(saved ?? sessionStorage.getItem(shopKey));
       if (Number.isInteger(n) && shops[n]) return n;
     } catch {}
     return 0;
   });
   const switchShop = (n: number) => {
     setShop(n);
-    try { sessionStorage.setItem("rq-shop-" + account, String(n)); } catch {}
+    try { localStorage.setItem(shopKey, String(n)); }
+    catch { try { sessionStorage.setItem(shopKey, String(n)); } catch {} }
   };
   const version = supplies?.version;
   const reload = () => refresh(x => x + 1);

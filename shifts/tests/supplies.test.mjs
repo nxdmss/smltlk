@@ -43,7 +43,7 @@ test("A single dated submission keeps three kinds of quantity separate and notif
   assert.equal(items.filter(x => ["bases","bottles","food"].includes(x.group)).length, 13);
   assert.equal(items.length, 31);
   assert.ok(items.every(p => !/панини/i.test(p.name)));
-  const body = draft();
+  const body = { ...draft(), account: "p0" };
   const sent = action("staff","submit",{ ...body, date:"2025-01-01", author:"Someone else" });
   assert.equal(sent.date, "2026-12-30T00:15");
   assert.match(sent.author, /^Первый/);
@@ -63,6 +63,7 @@ test("A single dated submission keeps three kinds of quantity separate and notif
   assert.throws(()=>action("other","open",{id:sent.id}),e=>e.status===404);
   assert.equal(action("staff","open",{id:sent.id}).seen,false);
   restart();
+  assert.throws(()=>action("other","submit",body),e=>e.status===403);
   assert.equal(action("staff","submit",body).id,sent.id);
   assert.equal(action("admin","list").entries.length,1);
   assert.deepEqual(action("admin","open",{id:sent.id}),{ ...sent,seen:true });
