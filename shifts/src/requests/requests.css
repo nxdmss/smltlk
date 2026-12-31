@@ -74,7 +74,7 @@ main.rq-page {
   letter-spacing:-.032em;
   background:var(--tint);
 }
-.rq-tabs button[aria-pressed=true] {background:var(--tone);color:var(--fill-ink,inherit);box-shadow:inset 0 -3px currentColor}
+.rq-tabs button[aria-pressed=true] {background:var(--tone);color:var(--fill-ink,inherit);box-shadow:inset 0 -3px var(--ink)}
 .rq-work {
   display:grid;
   grid-template-columns:minmax(0,1fr) min(23vw,22em);
