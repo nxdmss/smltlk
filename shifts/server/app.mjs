@@ -182,6 +182,10 @@ export function application(db, pushReady = () => false) {
         if (!local && !isPublic)
           throw new Refused(421, "Неверный адрес сайта.");
         if (req.method === "GET" || req.method === "HEAD") {
+          if (path === "/menu.json") {
+            res.setHeader("Cache-Control", "public, max-age=60");
+            return json(res, 200, db.guestMenu());
+          }
           const file = files.get(path);
           if (!file) throw new Refused(404, "Страница не найдена.");
           res.setHeader("content-type", file.mime);

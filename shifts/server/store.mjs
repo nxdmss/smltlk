@@ -483,6 +483,23 @@ export function store(
   function recipeCount() {
     return first("SELECT json_array_length(content, '$.cards') AS n FROM recipe_book WHERE id=1")?.n ?? 0;
   }
+  // This is the entire public surface of the recipe book. Build new objects,
+  // never forward a recipe, its ingredients, notes, preparation or references.
+  function guestMenu() {
+    const row = first("SELECT content FROM recipe_book WHERE id=1");
+    if (!row) return [];
+    const groups = new Set(["new", "classic", "cold", "sweet", "shake", "tea"]);
+    return JSON.parse(row.content).cards
+      .filter(c => groups.has(c.group) && typeof c.name === "string" &&
+        typeof c.id === "string" && /^[a-z0-9-]+$/.test(c.id))
+      .map(({ id, name, group, variants }) => ({
+        id, name, group,
+        sizes: [...new Set(variants.map(v => v.label)
+          .filter(label => typeof label === "string" &&
+            /^(?:[1-9]\d{1,3}\s*мл|маленький|средний|обычный|большой|одинарный|двойной)$/iu.test(label.trim()))
+          .map(label => label.trim()))],
+      }));
+  }
   function installRecipes({ secret, payload }) {
     // No general import or overwrite. Authenticate the release before decompressing.
     requireValue(
@@ -714,6 +731,7 @@ export function store(
     setPassword,
     perform,
     recipeCount,
+    guestMenu,
     installRecipes,
     backup,
     migrate,

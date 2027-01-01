@@ -168,6 +168,25 @@ test("Direct login at both origins, permissions, conflicts, multiple devices, pu
   assert.equal((await http("/health")).body.ok, true);
   assert.equal((await http("/health")).body.login, "pin");
   assert.equal((await http("/health")).body.recipes, 0);
+  assert.deepEqual((await http("/menu.json")).body, []);
+  const bookDb = new DatabaseSync(join(dir, "db", "smalltalk.sqlite"));
+  try {
+    const drink = {
+      id: "latte", group: "classic", name: "Латте",
+      variants: [{label:"350 мл", items:[{name:"internal", amount:180}]},
+        {label:"private", temp:"60 °C"}],
+      steps:["private"], tip:"private", note:"private", aliases:"private",
+    };
+    bookDb.prepare("INSERT INTO recipe_book VALUES(1,?)").run(JSON.stringify({
+      cards:[drink, {...drink, group:"prep"}, {...drink, group:"private"}],
+      reference:{classic:"private"},
+    }));
+    const menu = await http("/menu.json", null, {public:true});
+    assert.equal(menu.status, 200);
+    assert.deepEqual(menu.body, [{id:"latte", group:"classic", name:"Латте", sizes:["350 мл"]}]);
+    assert.equal((await http("/api/recipes", {})).status, 401);
+    bookDb.exec("DELETE FROM recipe_book");
+  } finally { bookDb.close(); }
   assert.equal((await http("/api/recipes", {})).status, 401);
   assert.equal((await http("/api/recipe-release", {secret:"x".repeat(43),payload:"bad"})).status, 403);
   const home = await http("/");
