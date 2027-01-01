@@ -389,7 +389,8 @@ nav button.active svg {
 nav button.active:after {
   content: "";
   position: absolute;
-  inset: auto 0 -1px;
+  /* Follow the centered label as the header and font resize independently. */
+  inset: calc(50% + .6em + 4px) 0 auto;
   height: 3px;
   background: var(--red);
 }
@@ -1769,9 +1770,6 @@ input[type="time"]::-webkit-date-and-time-value {
   nav button.active,
   nav button.active svg {
     color: var(--deeper);
-  }
-  nav button.active:after {
-    display: none;
   }
   main.frame {
     padding: 25px 0 calc(92px + env(safe-area-inset-bottom));

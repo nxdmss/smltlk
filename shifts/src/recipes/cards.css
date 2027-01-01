@@ -4,10 +4,8 @@
 .shifts-head nav{gap:28px;position:static;inset:auto;height:100%;padding:0;border:0}
 .shifts-head nav button{flex:none;flex-direction:row;height:100%}
 .shifts-head nav button.active{color:var(--ink)}
-.shifts-head nav button.active:after{display:block}
 .shifts-head nav button{font-size:1.085rem;letter-spacing:-.03em;font-weight:595;position:relative}
 .shifts-head nav .active{font-weight:720}
-.shifts-head nav .active:after{bottom:8px}
 .shifts-head .account{gap:16px}
 .shifts-head .who{display:block}
 .shifts-head .who b{font-size:1rem}
@@ -24,7 +22,6 @@
  .shifts-head nav{gap:20px}
  .shifts-head nav button{font-size:1rem;font-weight:575}
  .shifts-head nav button.active{font-weight:705}
- .shifts-head nav .active:after{bottom:4px}
  .shifts-head .account{gap:9px}
  .shifts-head .who b{font-size:.955rem}
  .shifts-head :is(.bell,.theme-button){width:36px;height:42px}

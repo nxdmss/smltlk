@@ -407,7 +407,6 @@ dialog:has(.rq-body) {
   .buyer-head .head .account .user {display:flex}
   .buyer-head .head nav {grid-column:1/-1;height:42px;gap:0;justify-content:space-between}
   .buyer-head .head nav button {font-size:clamp(13px,3.9vw,16px)}
-  .buyer-head nav button.active:after {bottom:2px}
   .buy-editors {width:100%}
 }
 
