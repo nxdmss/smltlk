@@ -343,6 +343,92 @@ dialog:has(.profile-form),
   color: var(--fill-ink, var(--ink));
   background: var(--orange-fill);
 }
+.profile-form .location-heading,
+.profile-form .location-more,
+.profile-location .location-rules label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.location-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.profile-form .location-more {
+  min-height: 34px;
+  margin: -6px 0 -6px auto;
+  gap: 4px;
+  color: var(--blue-text, #15596d);
+  font-size: .82rem;
+  font-weight: 580;
+}
+.location-more svg { width: 15px; }
+.location-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.profile-badge { position: relative; }
+.profile-badge select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+}
+.profile-badge:focus-within { outline: 2px solid var(--aqua); }
+.management-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--mute);
+  font-size: .85rem;
+  line-height: 1.4;
+}
+.management-note b, .crew-tile[data-badge="management"] .staff-status {
+  flex: none;
+  white-space: nowrap;
+  color: var(--aqua-ink);
+  background: var(--aqua);
+  padding: 3px 8px;
+  font-weight: 650;
+  justify-self: center;
+}
+.location-choices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.location-choices button {
+  min-height: 42px;
+  text-align: center;
+  font-size: .88rem;
+  font-weight: 600;
+  background: var(--soft);
+}
+.location-choices button[aria-pressed="true"] {
+  background: var(--aqua);
+  color: var(--aqua-ink);
+}
+.location-rules .location-choices button { font-size: .79rem; }
+.location-rules .location-choices button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--surface);
+}
+.location-rules p {
+  font-size: .8rem;
+  font-weight: 450;
+  color: var(--mute);
+  line-height: 1.4;
+  margin: 7px 0 0;
+}
+.location-rules label { min-height: 38px; cursor: pointer; }
+.profile-form .location-rules input[type=checkbox] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--ink);
+}
 @media (hover: hover) {
   .profile-link:hover .staff-name b {
     color: var(--deeper);

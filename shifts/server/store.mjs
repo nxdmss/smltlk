@@ -607,7 +607,9 @@ export function store(
         change.person = {
           name: p.name,
           skill: p.skill,
+          badge: p.badge,
           sheetColor: p.sheetColor,
+          planPreference: p.planPreference,
           id: p.id,
           code: "",
           email: "",

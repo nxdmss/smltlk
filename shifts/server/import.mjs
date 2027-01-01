@@ -1,7 +1,9 @@
 import { readFileSync, statSync } from "node:fs";
 import {
   validDay,
+  validBadge,
   validSkill,
+  cleanPlanPreference,
   validSheetColor,
   monday,
   hourError,
@@ -66,15 +68,19 @@ export function imported(json) {
         text(p.job, 36) &&
         p.job.trim() &&
         (p.skill === undefined || validSkill(p.skill)) &&
+        (p.badge === undefined || validBadge(p.badge, p.skill)) &&
         (p.sheetColor === undefined || validSheetColor(p.sheetColor)) &&
         (p.archived === true || p.archived == null),
     );
+    const planPreference = cleanPlanPreference(p.planPreference);
     ids.add(p.id);
     return {
       id: p.id,
       name: p.name,
       job: p.job,
       ...(p.skill ? { skill: p.skill } : {}),
+      ...(p.badge ? { badge: p.badge } : {}),
+      ...(planPreference ? { planPreference } : {}),
       ...(p.sheetColor ? { sheetColor: p.sheetColor.toUpperCase() } : {}),
       code: "",
       email: "",

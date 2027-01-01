@@ -493,7 +493,8 @@ dialog:has(.auto-plan) { width: min(940px, calc(100vw - 32px)); border-radius: 0
 .planner-team label, .planner-full { display: flex; align-items: center; gap: 9px; min-height: 42px; }
 .planner-team[open] > summary { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .planner-team label { font-weight: 500; border-top: 1px solid var(--line); }
-.planner-team small { margin-left: auto; color: var(--mute); font-size: .85em; }
+.planner-team small { display: block; color: var(--mute); font-size: .85em; }
+.planner-team label > small { margin-left: auto; }
 .planner-full { border-top: 1px solid var(--line); padding-top: 6px; }
 .auto-plan input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; flex: none; }
 .planner-result { min-width: 0; }

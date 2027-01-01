@@ -35,9 +35,9 @@ import {
   displayName,
 } from "./schedule";
 
-import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validSkill } from "./skills";
+import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validBadge, validSkill } from "./skills";
 import { effectiveRates, hourlyRate } from "./pay";
-import { addPlanDraft } from "./plan-draft";
+import { addPlanDraft, cleanPlanPreference } from "./plan-draft";
 import { sheetColors, validSheetColor } from "./sheet-color";
 import { Invalid, check, notify } from "./events";
 export { Invalid };
@@ -71,8 +71,10 @@ export function project(
   const labels = staffLabels(data.people);
   function profileView(p: Person) {
     const { name, status } = labels.get(p.id)!;
+    const { planPreference, ...profile } = p;
     return {
-      ...p, name, job: status, email: "", code: "",
+      ...profile, name, job: status, email: "", code: "",
+      ...(admin && planPreference ? { planPreference } : {}),
       ...(admin && name !== p.name ? { priorName: p.name } : {}),
     };
   }
@@ -168,7 +170,7 @@ function changeRates(d: Data, { month, entries }: Extract<Change, { type: "rates
 
 function staffChange(d: Data, form: Person, rate?: ProfileRate) {
   check(
-    typeof form.name === "string" && typeof form.email === "string",
+    form && typeof form.name === "string" && typeof form.email === "string",
     "Проверьте поля профиля.",
   );
   const previous = d.people.find((p) => p.id === form.id);
@@ -179,20 +181,34 @@ function staffChange(d: Data, form: Person, rate?: ProfileRate) {
     email = form.email.trim().toLowerCase() || previous?.email || "",
     skill = form.skill === undefined ? previous?.skill : form.skill;
   check(skill === undefined || validSkill(skill), "Выберите статус сотрудника.");
+  // Legacy forms omit badges. Demoting a barista also removes the senior label.
+  const inherited = previous?.badge === "senior" && skill !== "barista" ? undefined : previous?.badge;
+  const badge = form.badge === undefined ? inherited : form.badge;
+  check(badge === undefined || badge === "" || validBadge(badge, skill), "Проверьте отметку сотрудника.");
   check(name.length >= 2 && name.length <= 52 && !/\s/.test(name), "Укажите только имя.");
   check(
     !email || (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && email.length <= 180),
     "Проверьте почту сотрудника.",
   );
   check(!email || !d.people.some((p) => p.email === email && p.id !== form.id), "Эта почта уже занята.");
+  // The card displays only a first name. Editing the location must not erase a
+  // legacy full name or trainee suffix used to tell namesakes apart.
+  const sameLabels = previous && skill === previous.skill &&
+    name === displayName(previous.name).split(/\s+/)[0];
   const person: Person = {
     id: form.id || uid(),
-    name,
+    name: sameLabels ? previous.name : name,
     code: "",
     email,
     skill,
-    job: skill ? skillNames[skill] : "Без статуса",
+    job: sameLabels ? previous.job : skill ? skillNames[skill] : "Без статуса",
   };
+  if (badge) person.badge = badge;
+  // Older clients omit this field. Sending {} explicitly clears it.
+  const preference = cleanPlanPreference(
+    form.planPreference === undefined ? previous?.planPreference : form.planPreference,
+  );
+  if (preference) person.planPreference = preference;
   if (previous?.rates) person.rates = { ...previous.rates };
   if (color) person.sheetColor = color.toUpperCase();
   if (rate !== undefined) {

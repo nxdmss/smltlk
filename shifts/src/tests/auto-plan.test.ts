@@ -218,3 +218,110 @@ test("Existing halves count as one requested full day only at the same shop with
   assert.deepEqual(p.errors, []);
   assert.deepEqual(p.assignments, []);
 });
+
+test("A saved home shop overrides history, follows the person into the next month and respects time off", () => {
+  const d = roster();
+  const person = d.people[0];
+  person.planPreference = { shop: 3, priority: "only" };
+  d.live.push(shift("2027-01-01", person.id, 0), shift("2027-01-02", person.id, 0));
+  const result = preview(d, { text: "Анна вых 9" });
+  assert.equal(result.vacancies.length, 0);
+  const own = result.assignments.filter(s => s.who === person.id);
+  assert.ok(own.length >= 18 && own.every(s => s.shop === 3 && s.day !== "2027-01-09"));
+  assert.equal(result.change.requestText, undefined);
+  save(d, result);
+  const feb = preview(d, { month: "2027-02-01", from: "2027-02-01" });
+  const next = feb.assignments.filter(s => s.who === person.id);
+  assert.ok(next.length && next.every(s => s.shop === 3));
+  assert.deepEqual(d.live.map(s => s.shop), [0, 0]);
+});
+
+test("Locked shops never spill to another location, even when only full days are available", () => {
+  const d = roster(1);
+  d.people[0].planPreference = { shop: 1, priority: "only" };
+  for (const kind of ["первая", "вторая", "полная"]) {
+    const plan = preview(d, { from: last, text: "Анна " + kind + " 31 ST-4", allowFull: true });
+    assert.match(plan.errors[0], /только ST-2/);
+    assert.deepEqual(plan.assignments, []);
+  }
+  const plan = preview(d, { from: last, allowFull: true });
+  assert.deepEqual(plan.assignments.map(a => [a.shop, a.part]), [[1, 2]]);
+  save(d, plan);
+  for (const priority of ["only", "primary", "prefer"] as const) {
+    d.people[0].planPreference = { shop: 1, priority };
+    const copy = structuredClone(d);
+    copy.drafts = {};
+    copy.people.push(...testTeam().slice(1, 3));
+    copy.live = [1, 2].map(n => ({
+      ...shift(last, "p" + n, 0), shop: 1, mark: n === 1 ? "Э" : "К", end: "23:00",
+    }));
+    const next = preview(copy, { from: last, allowFull: true });
+    assert.equal(next.assignments.length, priority === "only" ? 0 : 1);
+    assert.ok(next.assignments.every(s => s.shop !== 1));
+  }
+});
+
+test("The primary team gets the first openings before a flexible visitor with the same preference", () => {
+  const d = roster(3);
+  d.people[2].skill = "cashier";
+  d.people[0].planPreference = { shop: 2, priority: "prefer" };
+  d.people[1].planPreference = d.people[2].planPreference = { shop: 2, priority: "primary" };
+  const text = d.people.map(p => p.name + " первая 31").join("\n");
+  const plan = preview(d, { from: last, text });
+  assert.deepEqual(plan.assignments.filter(a => a.shop === 2).map(a => a.who).sort(), ["p1", "p2"]);
+  assert.ok(plan.assignments.some(a => a.who === "p0" && a.shop !== 2));
+  save(d, plan);
+});
+
+test("On-request employees stay out of rotation except for explicitly selected shifts", () => {
+  const d = roster(3);
+  d.people[0].planPreference = { shop: 1, priority: "only", onRequest: true };
+  const quiet = preview(d, { allowFull: true, text: "Анна вых 9" });
+  assert.ok(!quiet.change.people.includes("p0"));
+  assert.equal(quiet.change.requestText, undefined);
+  const text = "Анна первая 9\nАнна полная 12 ST-2\nАнна вторая 27";
+  const plan = preview(d, { text, allowFull: true });
+  assert.equal(plan.change.requestText, text);
+  assert.deepEqual(plan.assignments.filter(a => a.who === "p0").map(a => [a.day, a.shop, a.part]),
+    [["2027-01-09", 1, 0], ["2027-01-12", 1, 2], ["2027-01-27", 1, 1]]);
+  save(d, plan);
+});
+
+test("Crowded primary locations may share staff without causing gaps later in the month", () => {
+  const d = roster();
+  for (const p of [...d.people.slice(0, 6), ...d.people.slice(11, 17)]) {
+    p.planPreference = { shop: 0, priority: "primary" };
+  }
+  const plan = preview(d, {});
+  assert.equal(plan.assignments.length, 448);
+  assert.deepEqual(plan.vacancies, []);
+  save(d, plan);
+});
+
+test("A senior title is cosmetic, management cannot be auto-filled even during a shortage", () => {
+  const d = roster(2);
+  const options = { from: last, allowFull: true };
+  const expected = preview(d, options);
+  d.people[0].badge = "senior";
+  assert.deepEqual(preview(d, options).assignments, expected.assignments);
+  d.people[0].badge = "management";
+  d.people[0].planPreference = { shop: 3, priority: "only", onRequest: true };
+  const forced = preview(d, { ...options, text: "Анна полная 31 ST-4" });
+  assert.match(forced.errors[0], /УК.*вручную/);
+  assert.deepEqual(forced.change.slots, []);
+  delete d.people[0].planPreference;
+  const alone = preview(d, options);
+  assert.deepEqual(alone.change.people, ["p1"]);
+  assert.equal(alone.vacancies.length, 14);
+  save(d, alone);
+});
+
+test("Existing manual management shifts count towards coverage and remain untouched", () => {
+  const d = roster();
+  d.people[0].badge = "management";
+  d.drafts[monday(last)] = [shift(last, "p0", 0)];
+  const p = preview(d, { from: last });
+  assert.equal(p.assignments.length, 15);
+  assert.ok(p.assignments.every(s => s.who !== "p0" && (s.part !== 0 || s.shop !== 0 || s.mark !== "Э")));
+  save(d, p);
+});

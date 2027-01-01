@@ -3,9 +3,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { propose, type Options, type Proposal } from "@/lib/auto-plan";
 import { datesInMonth } from "@/lib/month-grid";
 import { planNames } from "@/lib/plan-rules";
-import { skillNames } from "@/lib/skills";
 import {
-  type View, type Shift, add, duration, fullDay, hoursLabel, minutes, monday, monthTitle,
+  type View, type Shift, type Person, add, duration, fullDay, hoursLabel, minutes, monday, monthTitle,
   num, shops, startOfMonth, stepMonth,
 } from "@/lib/schedule";
 import { hoursFor, assignments } from "@/lib/weekly";
@@ -17,6 +16,17 @@ type Props = {
   close: () => void; saved: (day: string) => void;
 };
 const kindLabel = { off: "Выходной", first: "Первая", second: "Вторая", full: "Полная" };
+
+function preferenceLabel({ planPreference: pref }: Person) {
+  const place = pref?.shop !== undefined && shops[pref.shop].name;
+  const label = pref?.priority === "only" ? "Только " + place :
+    pref?.priority === "prefer" ? "Желательно " + place : place;
+  return [label, pref?.onRequest && "По датам"].filter(Boolean).join(" · ");
+}
+
+function eligible(person: Person) {
+  return !!person.skill && person.badge !== "management";
+}
 
 export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
   const today = view.now.slice(0, 10);
@@ -34,7 +44,7 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
   const dates = datesInMonth(month).filter(d => d >= today);
   const people = view.people.filter(p => !p.archived);
   const names = useMemo(() => planNames(view.people), [view.people]);
-  const active = people.filter(p => p.skill && !excluded.includes(p.id));
+  const active = people.filter(p => eligible(p) && !excluded.includes(p.id));
   const example = names.get(active[0]?.id) || "Анна";
   const update = (patch: Partial<Options>) => {
     setError("");
@@ -93,11 +103,14 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
           </details>
           <details className="planner-team">
             <summary>Состав · {active.length} из {people.length}</summary>
+            <p>Точки и правила берутся из карточек в «Команде». Для выхода по датам укажите смену в «Пожеланиях».</p>
             {people.map(p => (
               <label key={p.id}>
-                <input type="checkbox" disabled={!p.skill} checked={!!p.skill && !excluded.includes(p.id)}
+                <input type="checkbox" disabled={!eligible(p)} checked={eligible(p) && !excluded.includes(p.id)}
                   onChange={e => update({ excluded: e.target.checked ? excluded.filter(id => id !== p.id) : [...excluded, p.id] })} />
-                {names.get(p.id)} <small>{p.skill ? skillNames[p.skill] : "Без статуса"}</small>
+                <span>{names.get(p.id)}{p.badge === "management" ? <small>Только вручную</small>
+                  : p.planPreference && <small>{preferenceLabel(p)}</small>}</span>
+                <small>{p.job}</small>
               </label>
             ))}
           </details>
@@ -159,6 +172,8 @@ function Preview({ view, result, names, from, day, setDay }: {
   }, [rows]);
   const show = (date: string) => { setLoad(false); setDay(date); };
   const full = added.filter(s => s.part === 2).length;
+  const home = new Map(view.people.map(p => [p.id, p.planPreference?.shop]));
+  const away = added.filter(s => home.get(s.who) !== undefined && home.get(s.who) !== s.shop);
   return (
     <>
       <div className="planner-numbers" role="status">
@@ -167,6 +182,16 @@ function Preview({ view, result, names, from, day, setDay }: {
         <span>Свободно<strong>{vacancies.length}</strong></span>
       </div>
       {!added.length && !vacancies.length && <p>В выбранном периоде нет свободных мест для расчёта.</p>}
+      {!!away.length && (
+        <details className="planner-vacant">
+          <summary>Смены на других точках · {away.length}</summary>
+          <div>{away.map(s => (
+            <button type="button" key={s.who + s.day} onClick={() => show(s.day)}>
+              {names.get(s.who)} · {fullDay(s.day)} · {shops[s.shop].name} вместо {shops[home.get(s.who)!].name}
+            </button>
+          ))}</div>
+        </details>
+      )}
       {rules.length > 0 && <div className="planner-rules">{rules.map(r => (
         <button type="button" key={r.who + r.day} onClick={() => show(r.day)}>
           {names.get(r.who)} · {fullDay(r.day)} · {kindLabel[r.kind]}{r.shop !== undefined && " · " + shops[r.shop].name}

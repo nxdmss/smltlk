@@ -2,11 +2,18 @@ import { coffeeShops } from "./shops";
 
 export type Skill = "cashier" | "barista";
 export type StaffLabel = { name: string; status: string };
+export type PlanPreference = {
+  shop?: number;
+  priority?: "only" | "primary" | "prefer";
+  onRequest?: true;
+};
 export type Person = {
   id: string;
   name: string;
   job: string;
   skill?: Skill;
+  badge?: "senior" | "management" | ""; // Empty string clears the badge on an explicit edit.
+  planPreference?: PlanPreference; // Admin only. Used for automatic drafts, never for manual edits.
   sheetColor?: string; // Optional monthly table override, stored on the person.
   priorName?: string; // Admin view only, to identify old names with a trainee suffix.
   archived?: true;
@@ -90,7 +97,7 @@ export type ProfileRate = { month: string; amount: number } | { month: string; e
 // Slots use a day of month, shop, period (morning, evening, full), station and staff index.
 export type PlanSlot = [number, number, 0 | 1 | 2, "Э" | "К", number];
 export type Change =
-  | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[] }
+  | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[]; requestText?: string }
   | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }
   | { type: "delete"; week: string; id: string }

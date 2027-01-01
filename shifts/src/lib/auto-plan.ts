@@ -93,17 +93,34 @@ function fits(rule: PlanRule, slot: Slot) {
     (rule.shop === undefined || rule.shop === slot.shop);
 }
 
+// A pinned location is an eligibility constraint. A primary location takes
+// precedence over the *preferred* rest phase, never over actual rest limits.
+// The lighter preference breaks close ties without displacing primary staff.
+function locationCost(person: Person, shop: number, preserveCycle: boolean) {
+  const pref = person.planPreference;
+  if (pref?.shop === undefined || pref.shop === shop) return 0;
+  if (pref.priority === "only") return Infinity;
+  return pref.priority === "primary" ? (preserveCycle ? 600 : 3500) : 90;
+}
+
 // Seed four rest-day groups, distributing the two qualifications separately.
 // A specific day off is a hard exclusion even if it breaks the repeating cycle.
 function setPhases(team: Member[], dates: string[], offset: number) {
   const total = [0, 0, 0, 0], espresso = [0, 0, 0, 0];
-  const order = team.slice(offset).concat(team.slice(0, offset));
-  order.sort((a, b) => b.requests.size - a.requests.size || Number(b.person.skill === "barista") - Number(a.person.skill === "barista"));
+  const byShop = shops.map(() => [0, 0, 0, 0]);
+  const home = ({ person: { planPreference: pref } }: Member) =>
+    pref?.priority === "only" || pref?.priority === "primary" ? pref.shop : undefined;
+  const order = team.slice(offset).concat(team.slice(0, offset)).filter(m => !m.person.planPreference?.onRequest);
+  order.sort((a, b) => b.requests.size - a.requests.size ||
+    Number(home(b) !== undefined) - Number(home(a) !== undefined) ||
+    Number(b.person.skill === "barista") - Number(a.person.skill === "barista"));
   for (const m of order) {
     const skilled = m.person.skill === "barista";
+    const shop = home(m);
     let best = Infinity;
     for (let k = 0; k < 4; k++) {
       let cost = 8 * total[k] + (skilled ? 5 * espresso[k] : 0);
+      if (shop !== undefined) cost += 7 * byShop[shop][k];
       for (let i = k; i < dates.length; i += 4) {
         const rule = m.requests.get(dates[i]);
         if (rule) cost += rule.kind === "off" ? -30 : 30;
@@ -116,10 +133,12 @@ function setPhases(team: Member[], dates: string[], offset: number) {
     }
     total[m.phase]++;
     if (skilled) espresso[m.phase]++;
+    if (shop !== undefined) byShop[shop][m.phase]++;
   }
 }
 
-function trial(base: Member[], dates: string[], open: Slot[][], data: Data, allowFull: boolean, offset: number) {
+function trial(base: Member[], dates: string[], open: Slot[][], data: Data, allowFull: boolean,
+  offset: number, preserveCycle: boolean) {
   const team = base.map(m => ({ ...m, work: new Map(m.work) }));
   setPhases(team, dates, offset);
   const assignments: Assignment[] = [], vacancies: Slot[] = [];
@@ -130,7 +149,7 @@ function trial(base: Member[], dates: string[], open: Slot[][], data: Data, allo
     const candidates = team.flatMap(member => {
       const { work, requests } = member;
       const rule = requests.get(day);
-      if (work.has(day) || rule?.kind === "off") return [];
+      if (work.has(day) || rule?.kind === "off" || (member.person.planPreference?.onRequest && !rule)) return [];
       function occupied(d: string) {
         const future = requests.get(d);
         return work.has(d) || (future && future.kind !== "off");
@@ -160,10 +179,11 @@ function trial(base: Member[], dates: string[], open: Slot[][], data: Data, allo
       const { member: m, rule } = c;
       if ((s.part !== 1 && !c.first) || (s.part !== 0 && !c.second) ||
         !canStaff(m.person, s.mark) || (rule && !fits(rule, s))) return Infinity;
-      // Prefer 3/1, then balance monthly hours, closings and weekends. Familiar
-      // shops break close ties. A cashier cannot take an espresso position.
+      // The profile takes precedence over past assignments. Keep history as a
+      // tie-breaker, e.g. when a regular's primary location is already full.
       const familiar = m.history[s.shop] / Math.max(1, ...m.history);
-      return (rule ? -1000000 : 0) + (index % 4 === m.phase ? 2000 : 0)
+      return locationCost(m.person, s.shop, preserveCycle)
+        + (rule ? -1000000 : 0) + (index % 4 === m.phase ? 2000 : 0)
         + Math.round(m.minutes / 10) + (s.part === 1 ? m.evenings * 5 : 0)
         + (weekend ? m.weekends * 16 : 0) + Math.round((1 - familiar) * 32)
         + (s.mark === "К" && m.person.skill === "barista" ? 14 : 0);
@@ -174,9 +194,13 @@ function trial(base: Member[], dates: string[], open: Slot[][], data: Data, allo
       const full = slots.filter(s => s.part === 0 && paired(s)).map(fullSlot);
       // An unrestricted full day should not take the only shop available
       // to someone who explicitly requested a first or second shift there.
-      const reserved = candidates.filter(c => c.rule?.shop !== undefined && c.rule.kind !== "full");
+      const reserved = candidates.filter(c => c.rule && c.rule.kind !== "full");
       const picks = match(full.map(s => fullRequests.map(c => {
-        const demand = reserved.filter(r => r.rule!.shop === s.shop && canStaff(r.member.person, s.mark));
+        const demand = reserved.filter(r => {
+          const pref = r.member.person.planPreference;
+          const shop = r.rule!.shop ?? (pref?.priority === "only" ? pref.shop : undefined);
+          return shop === s.shop && canStaff(r.member.person, s.mark);
+        });
         return cost(c, s) + demand.length * 10000;
       })), full.map(() => 100000));
       picks.forEach((j, i) => {
@@ -214,10 +238,12 @@ function trial(base: Member[], dates: string[], open: Slot[][], data: Data, allo
       assignments.push({ ...slot, who: m.person.id });
       if (index % 4 === m.phase) penalty += 10;
       if (slot.part === 2) penalty += 1000;
+      const pref = m.person.planPreference;
+      if (pref?.shop !== undefined && pref.shop !== slot.shop) penalty += pref.priority === "primary" ? 60 : 4;
       if (m.history[slot.shop] < Math.max(...m.history)) penalty++;
     }
   }
-  const loads = team.map(m => m.minutes);
+  const loads = team.filter(m => !m.person.planPreference?.onRequest).map(m => m.minutes);
   if (loads.length) penalty += Math.round((Math.max(...loads) - Math.min(...loads)) / 10);
   return { assignments, vacancies, score: vacancies.length * 100000 + penalty };
 }
@@ -235,7 +261,7 @@ export function propose(data: Data, now: string, options: Options): Proposal {
   const dates = datesInMonth(month).filter(d => d >= from);
   const team = new Map<string, Member>();
   for (const p of data.people) {
-    if (!p.archived && p.skill && !excluded.includes(p.id)) {
+    if (!p.archived && p.badge !== "management" && p.skill && !excluded.includes(p.id)) {
       team.set(p.id, { person: p, history: shops.map(() => 0), minutes: 0, evenings: 0, weekends: 0,
         phase: 0, work: new Map(), requests: new Map() });
     }
@@ -271,13 +297,18 @@ export function propose(data: Data, now: string, options: Options): Proposal {
     const m = team.get(rule.who);
     const label = names.get(rule.who) + " · " + fullDay(rule.day);
     if (rule.day < from) errors.push(label + " вне расчёта. Измените начальную дату.");
-    else if (!m) errors.push(label + ". Проверьте состав и статус сотрудника.");
+    else if (!m && data.people.some(p => p.id === rule.who && p.badge === "management")) {
+      errors.push(label + ". Сотрудники УК не участвуют в расчёте. Назначьте смену вручную.");
+    } else if (!m) errors.push(label + ". Проверьте состав и статус сотрудника.");
     else if (m.work.has(rule.day)) {
       const saved = duties(byDay.get(rule.day) ?? [], data).filter(s => s.who === rule.who);
       const same = saved.length === 1 && (rule.shop === undefined || rule.shop === saved[0].shop) &&
         (rule.kind !== "full" || saved[0].full);
       if (rule.kind === "off" || requested[rule.kind] !== m.work.get(rule.day) || !same)
         errors.push(label + ". Уже есть другая смена. Измените её вручную или исправьте правило.");
+    } else if (rule.shop !== undefined && m.person.planPreference?.priority === "only" &&
+      rule.shop !== m.person.planPreference.shop) {
+      errors.push(label + ". В профиле разрешена только " + shops[m.person.planPreference.shop!].name + ". Исправьте пожелание или точку в профиле.");
     } else {
       m.requests.set(rule.day, rule);
       if (rule.kind !== "off") required.push(rule);
@@ -301,8 +332,8 @@ export function propose(data: Data, now: string, options: Options): Proposal {
     return vacant;
   });
   const members = [...team.values()];
-  function run(offset: number) {
-    const result = trial(members, dates, open, data, allowFull, offset);
+  function run(offset: number, preserveCycle = false) {
+    const result = trial(members, dates, open, data, allowFull, offset, preserveCycle);
     const missing = required.filter(r => !result.assignments.some(a => a.who === r.who && a.day === r.day && fits(r, a)));
     return { ...result, missing, score: result.score + missing.length * 100000000 };
   }
@@ -311,12 +342,22 @@ export function propose(data: Data, now: string, options: Options): Proposal {
     const next = run(Math.floor(i * members.length / 4));
     if (next.score < best.score) best = next;
   }
+  // Several employees can share a primary shop. Moving their days off together
+  // may leave a later day short, so compare a second pass that favours 3/1.
+  if ((best.vacancies.length || best.missing.length) &&
+      members.some(m => m.person.planPreference?.priority === "primary")) {
+    for (let i = 0; i < Math.min(4, members.length); i++) {
+      const next = run(Math.floor(i * members.length / 4), true);
+      if (next.score < best.score) best = next;
+    }
+  }
   const { assignments, vacancies, missing } = best;
   for (const rule of missing) {
     errors.push(names.get(rule.who) + " · " + fullDay(rule.day) + ". Не удалось выполнить правило. Проверьте отдых, допуск и свободные места.");
   }
   if (errors.length) return empty;
   change.people = [...new Set(assignments.map(s => s.who))];
+  if (change.people.some(id => team.get(id)?.person.planPreference?.onRequest)) change.requestText = text;
   change.slots = assignments.map(s => [num(s.day), s.shop, s.part, s.mark, change.people.indexOf(s.who)]);
   return { change, assignments, vacancies, existing, errors, rules };
 }

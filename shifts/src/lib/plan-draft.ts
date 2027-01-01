@@ -1,14 +1,46 @@
 import { check } from "./events";
 import {
-  type Change, type Data, type Shift, add, byDate, fullDay, isMorning,
+  type Change, type Data, type PlanPreference, type Shift, add, byDate, fullDay, isMorning,
   monday, planned, shops, started, startOfMonth, validDay,
 } from "./schedule";
-import { canStaff } from "./skills";
+import { canStaff, staffLabels } from "./skills";
+import { parseRules } from "./plan-rules";
 import { hoursFor, periodSlots } from "./weekly";
 
 type Plan = Extract<Change, { type: "planDraft" }>;
 
-export function addPlanDraft(data: Data, { month, people, slots }: Plan, now: string, uid: () => string) {
+// Shared by profile edits and roster import. Only store the allowed settings.
+export function cleanPlanPreference(value: unknown): PlanPreference | undefined {
+  if (value === undefined) return;
+  check(
+    value && typeof value === "object" && !Array.isArray(value) &&
+      Object.keys(value).every(key => ["shop", "priority", "onRequest"].includes(key)),
+    "Проверьте настройки автографика.",
+  );
+  const { shop, priority, onRequest } = value as PlanPreference;
+  check(
+    (shop === undefined && priority === undefined) ||
+      (shop !== undefined && Number.isInteger(shop) && shop >= 0 && shop < shops.length &&
+        (priority === "only" || priority === "primary" || priority === "prefer")),
+    "Выберите точку и приоритет вместе.",
+  );
+  check(onRequest === undefined || onRequest === true, "Проверьте режим работы по заявке.");
+  if (shop === undefined && !onRequest) return;
+  return { ...(shop !== undefined ? { shop, priority } : {}), ...(onRequest ? { onRequest } : {}) };
+}
+
+function requestRules(data: Data, month: string, text?: string) {
+  check(text === undefined || (typeof text === "string" && text.length <= 3000), "Проверьте текст пожеланий.");
+  if (!text) return [];
+  // Parse the same display names, namesake numbers and legacy names as in the admin view.
+  const labels = staffLabels(data.people);
+  const people = data.people.map(p => ({ ...p, name: labels.get(p.id)!.name, priorName: p.name }));
+  const { rules, errors } = parseRules(text, people, month);
+  check(!errors.length, "Проверьте пожелания и пересчитайте график.");
+  return rules;
+}
+
+export function addPlanDraft(data: Data, { month, people, slots, requestText }: Plan, now: string, uid: () => string) {
   check(validDay(month) && month === startOfMonth(month), "Выберите месяц.");
   check(
     Array.isArray(slots) && slots.length > 0 && slots.length <= 31 * shops.length * 4,
@@ -20,6 +52,8 @@ export function addPlanDraft(data: Data, { month, people, slots }: Plan, now: st
       new Set(people).size === people.length && people.every((id) => typeof id === "string" && staff.has(id)),
     "Проверьте список сотрудников.",
   );
+
+  const requests = requestRules(data, month, requestText);
 
   // Copy on first use, including adjacent weeks needed only for rest checks.
   // Never push into a stored draft or sort it before the entire batch has passed.
@@ -49,7 +83,20 @@ export function addPlanDraft(data: Data, { month, people, slots }: Plan, now: st
     check(mark === "Э" || mark === "К", "Выберите позицию.");
     check(Number.isInteger(index) && index >= 0 && index < people.length, "Выберите сотрудника.");
     const who = people[index];
-    check(canStaff(staff.get(who), mark), "Нет допуска к этой позиции.");
+    const person = staff.get(who)!;
+    check(person.badge !== "management", "Сотрудников УК можно назначать только вручную.");
+    check(canStaff(person, mark), "Нет допуска к этой позиции.");
+    const label = person.name + " · " + fullDay(day) + ". ";
+    const pref = person.planPreference;
+    check(pref?.priority !== "only" || pref.shop === shop, label + "Для автографика выбрана другая точка.");
+    if (pref?.onRequest) {
+      const kind = ["first", "second", "full"][period];
+      check(
+        requests.some(r => r.who === who && r.day === day && r.kind === kind &&
+          (r.shop === undefined || r.shop === shop)),
+        label + "Укажите эту смену в пожеланиях.",
+      );
+    }
 
     const week = monday(day);
     const rows = rowsFor(week);
@@ -66,7 +113,6 @@ export function addPlanDraft(data: Data, { month, people, slots }: Plan, now: st
       check(empty.some((s) => s.mark === mark), "Позиция уже занята. Пересчитайте график.");
     }
 
-    const label = staff.get(who)!.name + " · " + fullDay(day) + ". ";
     check(!dutiesOn(day, who).length, label + "На этот день уже есть смена.");
     let run = 1;
     for (const direction of [-1, 1]) {

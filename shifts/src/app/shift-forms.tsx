@@ -7,6 +7,7 @@ import {
   type Change,
   type View,
   type Person,
+  type PlanPreference,
   shops,
   dow,
   fullDay,
@@ -30,7 +31,7 @@ import {
   minutes,
   duration,
 } from "@/lib/schedule";
-import { canStaff, assignmentError, sameAssignment, skillNames } from "@/lib/skills";
+import { canStaff, assignmentError, sameAssignment, skillNames, staffStatus } from "@/lib/skills";
 import { type DraftRate, payrollPreview, rateDates } from "@/lib/pay";
 import { getStaffCode, issuePassword } from "./api";
 import { PasswordDialog } from "./password-dialog";
@@ -337,6 +338,59 @@ export function Edit({
     </>
   );
 }
+const priorities = {
+  prefer: ["Желательно", "Из нескольких подходящих смен расчёт предпочтёт эту точку."],
+  primary: ["Основная", "В первую очередь здесь. При нехватке людей возможна подмена на другой точке."],
+  only: ["Только здесь", "Расчёт не поставит сотрудника на другую точку даже при нехватке людей."],
+};
+
+function ProfileLocation({ value = {}, onChange }: {
+  value?: PlanPreference;
+  onChange: (value: PlanPreference) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { shop, priority, onRequest } = value;
+  const summary = [priority && priorities[priority][0], onRequest && "По датам"].filter(Boolean).join(" · ");
+  return (
+    <div className="field profile-location">
+      <div className="location-heading">
+        <span>Точка для расчёта</span>
+        <button type="button" className="location-more" aria-expanded={expanded}
+          aria-label="Правила назначения смен" onClick={() => setExpanded(!expanded)}>
+          {summary || "Правила"} <ChevronDown />
+        </button>
+      </div>
+      <div className="location-choices" role="group" aria-label="Точка для расчёта">
+        <button type="button" aria-pressed={shop === undefined}
+          onClick={() => onChange(onRequest ? { onRequest } : {})}>Любая</button>
+        {shops.map((place, index) => (
+          <button type="button" key={place.id} aria-pressed={shop === index}
+            onClick={() => onChange({ ...value, shop: index, priority: priority ?? "primary" })}>
+            {place.name}
+          </button>
+        ))}
+      </div>
+      {expanded && <div className="location-rules">
+        {priority && <>
+          <div className="location-choices" role="group" aria-label="Приоритет точки">
+            {(["prefer", "primary", "only"] as const).map(key => (
+              <button type="button" key={key} aria-pressed={priority === key}
+                onClick={() => onChange({ ...value, priority: key })}>{priorities[key][0]}</button>
+            ))}
+          </div>
+          <p>{priorities[priority][1]}</p>
+        </>}
+        <label>
+          <input type="checkbox" checked={!!onRequest}
+            onChange={e => onChange({ ...value, onRequest: e.target.checked || undefined })} />
+          Только по указанным датам
+        </label>
+        {onRequest && <p>Вне цикла 3/1. Для выхода укажите имя, смену и дату в «Пожеланиях».</p>}
+      </div>}
+    </div>
+  );
+}
+
 export function Profile({ p, automatic, month, save, busy, error, setDirty }: FormProps & {
   p: Person;
   automatic: string;
@@ -393,7 +447,11 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
   const placeholder = codeError ? "Нет связи"
     : savedCode === undefined ? "Загрузка…"
     : p.hasPin ? "Задан ранее" : "Три цифры";
-  const changed = person.name.trim() !== p.name || person.skill !== p.skill ||
+  const preferenceChanged = person.planPreference?.shop !== p.planPreference?.shop ||
+    person.planPreference?.priority !== p.planPreference?.priority ||
+    person.planPreference?.onRequest !== p.planPreference?.onRequest;
+  const badgeChanged = (person.badge ?? "") !== (p.badge ?? "");
+  const changed = preferenceChanged || badgeChanged || person.name.trim() !== p.name || person.skill !== p.skill ||
     (person.sheetColor || "") !== (p.sheetColor || "") || codeChanged || !!entries.length || !!errors.length;
   useEffect(() => setDirty(changed), [changed, setDirty]);
   return (
@@ -427,19 +485,31 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
           automatic={automatic}
           value={person.sheetColor}
           name={person.name}
-          status={person.skill === p.skill ? p.job : person.skill ? skillNames[person.skill] : "Без статуса"}
+          status={person.skill === p.skill && !badgeChanged ? p.job : staffStatus(person)}
           onChange={(sheetColor) => set({ ...person, sheetColor })}
         />
       </div>
       <div className="field">
-        Статус
+        <div className="location-heading">
+          <span>Статус</span>
+          <label className="location-more profile-badge">
+            {person.badge === "management" ? "УК · Управление" : person.badge === "senior" ? "Старший бариста" : "Без отметки"}
+            <ChevronDown />
+            <select aria-label="Отметка в профиле" value={person.badge ?? ""} disabled={busy}
+              onChange={e => set({ ...person, badge: e.target.value as Person["badge"] })}>
+              <option value="">Без отметки</option>
+              {person.skill === "barista" && <option value="senior">Старший бариста</option>}
+              <option value="management">УК · Управление</option>
+            </select>
+          </label>
+        </div>
         <div className="skill-switch" role="group" aria-label="Статус">
           {(["cashier", "barista"] as const).map((skill) => (
             <button
               type="button"
               key={skill}
               aria-pressed={person.skill === skill}
-              onClick={() => set({ ...person, skill })}
+              onClick={() => set({ ...person, skill, badge: skill === "cashier" && person.badge === "senior" ? "" : person.badge })}
             >
               <b>{skillNames[skill]}</b>
               <span>{skill === "cashier" ? "Только касса" : "Касса и эспрессо"}</span>
@@ -447,6 +517,11 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
           ))}
         </div>
       </div>
+      {person.badge === "management" ? (
+        <div className="management-note"><b>УК</b> Только ручные назначения. Авторасчёт пропускает сотрудника.</div>
+      ) : (
+        <ProfileLocation value={person.planPreference} onChange={planPreference => set({ ...person, planPreference })} />
+      )}
       <div className="profile-rate">
         {periods.map(({ key, saved, text, from, last, issue, changed }) => (
           <label key={key}>

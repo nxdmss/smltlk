@@ -98,6 +98,7 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
               className="crew-tile"
               key={person.id}
               data-skill={person.skill}
+              data-badge={person.badge}
               aria-label={"Профиль · " + person.name + " · " + person.job}
               aria-haspopup="dialog"
               disabled={busy}
