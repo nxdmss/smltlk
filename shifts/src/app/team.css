@@ -382,7 +382,7 @@ dialog:has(.profile-form),
   font-size: .85rem;
   line-height: 1.4;
 }
-.management-note b, .crew-tile[data-badge="management"] .staff-status {
+.management-note b {
   flex: none;
   white-space: nowrap;
   color: var(--aqua-ink);
@@ -518,9 +518,9 @@ dialog:has(.profile-form),
 .crew-tile[data-skill="cashier"] .staff-status {
   color: var(--blue-text, #105869);
 }
-.crew-tile[data-badge="management"] { background: var(--soft); }
-.crew-tile[data-badge="management"] .staff-status { color: var(--aqua-ink); }
+.crew-tile[data-badge="management"] { background: #215dcc; color: #fff; }
 .crew-tile[data-badge="senior"] { background: var(--orange-fill); color: var(--fill-ink, #0b0c0d); }
+.crew-tile[data-badge="management"] .staff-status,
 .crew-tile[data-badge="senior"] .staff-status { color: inherit; }
 .team-empty {
   padding: 32px 0;
