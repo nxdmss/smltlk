@@ -12,6 +12,8 @@ const form = document.getElementById("buy-access");
 if (form) {
   const button = form.querySelector("button");
   const message = form.querySelector("[role=alert]");
+  button.disabled = false;
+  document.getElementById("buy-retry")?.remove();
   form.addEventListener("input", () => { message.hidden = true; });
   form.addEventListener("submit", async event => {
     event.preventDefault();

@@ -12,8 +12,11 @@
   <link rel="icon" href="/buy/icon-192.png">
   <link rel="apple-touch-icon" href="/buy/icon-192.png">
   <link rel="manifest" href="/buy/manifest.webmanifest">
-  <link rel="stylesheet" href="/app.css?v=60">
   <script defer src="/buy/boot.js"></script>
+  <!-- app styles -->
+  <style>
+    #buy-retry { padding: 12px; background: var(--red); color: var(--ink); font-weight: 700; text-decoration: none; text-align: center }
+  </style>
 </head>
 <body>
   <main class="pin-screen">
@@ -31,7 +34,9 @@
           autocomplete="username" required placeholder="3 цифры"></label>
         <label>Пароль<input name="password" type="password" autocomplete="current-password"
           autocapitalize="none" spellcheck="false" required></label>
-        <button type="submit" class="primary">Войти</button>
+        <button type="submit" class="primary" disabled>Войти</button>
+        <a id="buy-retry" data-retry href="">Повторить загрузку</a>
+        <!-- retry -->
         <small>Введите код и пароль администратора графика.</small>
         <small class="access-error" role="alert" hidden></small>
         <noscript>Включите JavaScript для входа в Buy.</noscript>

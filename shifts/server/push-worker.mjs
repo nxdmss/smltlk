@@ -1,12 +1,4 @@
-self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
-self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
-
-// Let older Android browsers install the app. Always fetch pages from the server.
-self.addEventListener("fetch", event => {
-  const { request } = event;
-  if (request.mode === "navigate" && request.method === "GET" && new URL(request.url).origin === self.location.origin)
-    event.respondWith(fetch(request, { cache: "no-store" }));
-});
+installNavigation("/", "Small Talk");
 
 const titles = {
   swap: "Вам предлагают обмен сменами",

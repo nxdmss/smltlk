@@ -1,0 +1,30 @@
+<style>
+  #root:not(:empty) + #opening { display: none }
+  #opening {
+    position: fixed; inset: 0; display: grid; place-content: center;
+    background: #fff; color: #0b0c0d; text-align: center;
+    font: 600 17px/1.35 system-ui, sans-serif; letter-spacing: -.03em;
+  }
+  #opening svg { margin: 0 auto 18px; fill: #fa4713 }
+  #opening a {
+    animation: show-retry 6s step-end;
+    margin-top: 20px; padding: 13px 30px; background: #fa4713;
+    color: #0b0c0d; text-decoration: none;
+  }
+  @keyframes show-retry { from { visibility: hidden } to { visibility: visible } }
+  @media (prefers-color-scheme: dark) {
+    #opening { background: #101113; color: #e9eaec }
+    #opening svg { fill: #ff8456 }
+    #opening a { background: #ff7845 }
+  }
+</style>
+<div id="root"></div><div id="opening">
+  <svg width="48" height="35" viewBox="0 0 100 72" aria-hidden="true">
+    <path d="M0 0H44V17.5C44 47.5 29.5 67 0 72V52.6C15.4 51.7 24.4 41.8 25.3 24H0V0Z"/>
+    <path d="M53 0H97V17.5C97 47.5 82.5 67 53 72V52.6C68.4 51.7 77.4 41.8 78.3 24H53V0Z"/>
+  </svg>
+  <span role="status">Открываем Small Talk…</span>
+  <a data-retry href="">Повторить</a>
+</div>
+<!-- retry -->
+<noscript><style>#opening { display: none }</style></noscript>

@@ -14,6 +14,8 @@ import {
 import { Invalid } from "./domain.mjs";
 import { relayReady } from "./web-push.mjs";
 import { serveBuy } from "./buy.mjs";
+import { reloadHash, workerSource } from "./navigation.mjs";
+import { encoded, pageHtml, sendEncoded } from "./pages.mjs";
 
 const cookieName = (secure, buy) => {
   const app = buy ? "buy" : "shifts";
@@ -79,8 +81,13 @@ files.set("/manifest.webmanifest", {
 });
 files.set("/push-worker.js", {
   mime: "text/javascript; charset=utf-8",
-  bytes: readFileSync(new URL("./push-worker.mjs", import.meta.url)),
+  bytes: workerSource("push-worker.mjs"),
 });
+for (const path of ["/app.js", "/app.css"]) {
+  const file = files.get(path);
+  file.encoded = encoded(file.bytes);
+  file.etag = 'W/"' + digest(file.bytes) + '"';
+}
 const json = (response, status, obj) => {
   response.setHeader("content-type", "application/json; charset=utf-8");
   response.writeHead(status);
@@ -145,8 +152,9 @@ export function application(db, pushReady = () => false) {
   const secure = db.secure();
   if ((secure || process.env.ST_REQUIRE_SECURE === "1") && !db.ready())
     throw Error("Сначала настройте защищённый вход через консоль.");
-  const home = secure ? Buffer.from(files.get("/").bytes.toString()
-    .replace('<html lang="ru">', '<html lang="ru" data-access="password">')) : files.get("/").bytes;
+  const html = pageHtml(files.get("/").bytes.toString());
+  const home = encoded(Buffer.from(secure
+    ? html.replace('<html lang="ru">', '<html lang="ru" data-access="password">') : html));
   const guard = loginGuard();
   const passwordGuard = loginGuard();
   return http.createServer(
@@ -159,7 +167,7 @@ export function application(db, pushReady = () => false) {
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
       res.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'",
+        `default-src 'self'; frame-ancestors 'none'; script-src 'self' 'sha256-${reloadHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'`,
       );
       res.setHeader(
         "Permissions-Policy",
@@ -197,13 +205,19 @@ export function application(db, pushReady = () => false) {
           const file = files.get(path);
           if (!file) throw new Refused(404, "Страница не найдена.");
           res.setHeader("content-type", file.mime);
-          if (path !== "/")
-            res.setHeader(
-              "cache-control",
-              "public, max-age=0, must-revalidate",
-            );
+          if (path === "/") return sendEncoded(req, res, home);
+          res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+          if (file.encoded) {
+            res.setHeader("ETag", file.etag);
+            if (req.headers["if-none-match"] === file.etag) {
+              res.setHeader("Vary", "Accept-Encoding");
+              res.writeHead(304);
+              return res.end();
+            }
+            return sendEncoded(req, res, file.encoded);
+          }
           res.writeHead(200);
-          res.end(req.method === "HEAD" ? undefined : path === "/" ? home : file.bytes);
+          res.end(req.method === "HEAD" ? undefined : file.bytes);
           return;
         }
         const op = /^\/api\/(login|buy-login|buy-logout|resume|view|options|change|logout|push|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|academy|recipe-release)$/.exec(path)?.[1];

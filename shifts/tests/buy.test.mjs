@@ -5,6 +5,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { application } from "../server/app.mjs";
 import { loadSchedule } from "../server/import.mjs";
 import { DOMAIN, PUBLIC, store } from "../server/store.mjs";
@@ -23,17 +24,19 @@ test("Buy has its own install scope and a private, independently revocable manag
     rmSync(dir, { recursive: true, force: true });
   });
   await once(server, "listening");
-  async function http(path, body, cookie = "", { origin = PUBLIC, method = body ? "POST" : "GET" } = {}) {
+  async function http(path, body, cookie = "", { origin = PUBLIC, method = body ? "POST" : "GET", headers } = {}) {
     const req = request({
       host: "127.0.0.1", port: server.address().port, path, method,
-      headers: { host: DOMAIN, "x-forwarded-proto": "https", origin, cookie, "content-type": "application/json" },
+      headers: { host: DOMAIN, "x-forwarded-proto": "https", origin, cookie, "content-type": "application/json", ...headers },
     });
     const response = once(req, "response");
     req.end(JSON.stringify(body));
     const [res] = await response;
-    let text = "";
-    for await (const chunk of res.setEncoding("utf8")) text += chunk;
-    return { status: res.statusCode, headers: res.headers, text };
+    const chunks = [];
+    for await (const chunk of res) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    const decoded = res.headers["content-encoding"] === "gzip" && bytes.length ? gunzipSync(bytes) : bytes;
+    return { status: res.statusCode, headers: res.headers, text: decoded.toString(), size: bytes.length };
   }
   const cookie = res => res.headers["set-cookie"][0].split(";")[0];
   for (const path of ["/buy", "/Buy"]) {
@@ -54,6 +57,22 @@ test("Buy has its own install scope and a private, independently revocable manag
   assert.match((await http("/buy/sw.js")).headers["content-type"], /javascript/);
   assert.equal(JSON.parse((await http("/manifest.webmanifest")).text).start_url, "/");
   assert.equal((await http("/buy/index.html")).status, 404);
+  const compressed = { headers: { "accept-encoding": "br, gzip, deflate" } };
+  for (const path of ["/", "/buy/"]) {
+    const response = await http(path, undefined, "", compressed);
+    assert.equal(response.headers["content-encoding"], "gzip");
+    assert.doesNotMatch(response.text, /<link rel="stylesheet"/);
+    assert.ok(response.text.includes(path === "/" ? 'id="opening"' : 'id="buy-retry"'));
+    assert.match(response.text, /Повторить/);
+  }
+  const script = await http("/app.js", undefined, "", compressed);
+  const plain = await http("/app.js", undefined, "", { headers: { "accept-encoding": "gzip;q=0" } });
+  assert.equal(plain.headers["content-encoding"], undefined);
+  assert.equal(script.text, plain.text);
+  assert.ok(script.size < plain.size);
+  const unchanged = await http("/app.js", undefined, "", { headers: { "if-none-match": script.headers.etag } });
+  assert.equal(unchanged.status, 304);
+  assert.equal(unchanged.size, 0);
 
   async function page(cookie, unlocked) {
     const head = await http("/buy/", undefined, cookie, { method: "HEAD" });
@@ -82,6 +101,16 @@ test("Buy has its own install scope and a private, independently revocable manag
   const buy = cookie(signed);
   const both = shifts + "; " + buy;
   await page(both, true);
+  const menu = await http("/buy/", undefined, buy, compressed);
+  assert.match(menu.text, /id="opening"/);
+  assert.doesNotMatch(menu.text, /data:image\/(?:webp|jpeg);base64,/);
+  const art = menu.text.match(/\/buy\/media\/[a-f0-9]+\.webp/)?.[0];
+  assert.ok(art);
+  const image = await http(art, undefined, buy);
+  assert.equal(image.headers["content-type"], "image/webp");
+  assert.match(image.headers["cache-control"], /no-store/);
+  assert.match(image.text.slice(0, 4), /RIFF/);
+  assert.equal((await http(art, undefined, shifts)).status, 403);
   // Session separation must hold on the server as well as in the browser.
   await page(shifts.replace("__Host-st-shifts=", "__Host-st-buy="), false);
   assert.equal((await http("/api/view", {}, buy.replace("__Host-st-buy=", "__Host-st-shifts="))).status, 401);
@@ -89,6 +118,7 @@ test("Buy has its own install scope and a private, independently revocable manag
   assert.equal(logout.status, 200);
   assert.match(logout.headers["set-cookie"][0], /^__Host-st-buy=.*Max-Age=0/);
   await page(both, false);
+  assert.equal((await http(art, undefined, both)).status, 403);
   assert.equal(JSON.parse((await http("/api/view", {}, both)).text).admin, true);
 
   const next = cookie(await http(login, manager));
