@@ -7,7 +7,7 @@ const page = readFileSync('dist/index.html', 'utf8');
 const script = page.match(/<script src="(\/_expo\/static\/js\/web\/[^"]+\.js)" defer><\/script>/);
 assert.ok(script, 'Run npm run web:export first');
 let bundle = readFileSync(join('dist', script[1]), 'utf8');
-const formats = { jpg: 'image/jpeg', ttf: 'font/ttf' };
+const formats = { jpg: 'image/jpeg', webp: 'image/webp', ttf: 'font/ttf' };
 for (const file of readdirSync('dist/assets', { recursive: true })) {
   const mime = formats[file.split('.').at(-1)];
   if (!mime) continue;
@@ -16,6 +16,7 @@ for (const file of readdirSync('dist/assets', { recursive: true })) {
   assert.ok(bundle.includes(url), 'Missing asset in export: ' + file);
   bundle = bundle.replaceAll(url, 'data:' + mime + ';base64,' + bytes.toString('base64'));
 }
+assert.ok(!bundle.includes('/assets/menu/'), 'Menu images must be embedded in the offline export');
 let html = page.replace(/<link [^>]+>/g, '')
   .replace(script[0], () => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>');
 if (process.argv.includes('--buy')) {

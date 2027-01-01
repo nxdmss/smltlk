@@ -1,7 +1,6 @@
 import { byId, extras, type Extra, type Product } from './data/menu.ts';
 import { coffeeShops } from './data/locations.ts';
 import type { CartItem, CartSummary, Shopping } from './types';
-import { rubles } from './utils.ts';
 
 export const keyFor = (item: CartItem) => JSON.stringify([item.productId, item.size, item.extras]);
 export function line(product: Product, size = 0, selected: Extra[] = [], quantity = 1): CartItem {
@@ -34,11 +33,6 @@ export function change(items: CartItem[], target: CartItem, delta: number) {
   if (!existing) return delta > 0 ? [...items, { ...target, quantity: delta }] : items;
   return items.map(item => item === existing ? { ...item, quantity: item.quantity + delta } : item)
     .filter(item => item.quantity > 0);
-}
-export function displayPrice(p: Product) {
-  const first = p.sizes[0].price;
-  if (first === null) return 'Цена в кофейне';
-  return (p.sizes.some(s => s.price !== first) ? 'от ' : '') + rubles(first);
 }
 
 // Persist only selections. Recalculate prices and reject stale IDs/options on every restore.

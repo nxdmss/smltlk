@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { byId, type Product } from '../data/menu';
-import { displayPrice } from '../basket';
 import { colors, fonts } from '../theme';
 import Icon from './Icon';
 
@@ -24,7 +23,6 @@ export default function Feature({ width, onOpen }: { width: number; onOpen: (p: 
         style={s.content} onPress={() => onOpen(item)}>
         <Text style={s.copy}>Выбор бариста</Text>
         <Text style={[s.title, { fontSize: titleSize, letterSpacing: -titleSize * 0.05 }]}>{item.name}</Text>
-        <Text style={s.price}>{displayPrice(item)}</Text>
       </Pressable>
       <View style={s.buttons}>
         <Pressable accessibilityRole="button" accessibilityLabel="Предыдущий напиток" onPress={() => go(-1)} style={s.switch}>
@@ -43,7 +41,6 @@ const s = StyleSheet.create({
   content: { flex: 1, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: 17, paddingVertical: 12, gap: 4 },
   title: { fontFamily: fonts.black, color: colors.ink },
   copy: { fontFamily: fonts.medium, fontSize: 15, letterSpacing: -0.5, color: colors.ink },
-  price: { color: colors.ink, fontSize: 16, fontFamily: fonts.bold, letterSpacing: -0.4 },
   buttons: { position: 'absolute', left: '35%', bottom: 0, flexDirection: 'row' },
   switch: { width: 40, height: 44, justifyContent: 'center', alignItems: 'center' },
 });

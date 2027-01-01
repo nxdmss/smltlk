@@ -1,26 +1,24 @@
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { displayPrice } from '../basket';
 import { Action } from '../components/Action';
 import BrandMark from '../components/BrandMark';
 import CategoryTabs from '../components/CategoryTabs';
 import Feature from '../components/Feature';
 import Icon from '../components/Icon';
-import ProductVisual, { Favorite } from '../components/ProductVisual';
+import ProductVisual from '../components/ProductVisual';
 import { coffeeShops, type CoffeeShop } from '../data/locations';
 import { menu, type MenuCategory, type Product } from '../data/menu';
 import { fonts, layout, themed, useColors } from '../theme';
 import type { CartSummary } from '../types';
-import { rubles } from '../utils';
 
 type Props = {
   location: CoffeeShop; onLocations: () => void; onSettings: () => void;
   onOpen: (p: Product) => void; onCart: () => void;
-  summary: CartSummary; favorites: string[]; toggle: (id: string) => void;
+  summary: CartSummary; favorites: string[];
 };
 
-export default function MenuScreen({ location, onLocations, onSettings, onOpen, onCart, summary, favorites, toggle }: Props) {
+export default function MenuScreen({ location, onLocations, onSettings, onOpen, onCart, summary, favorites }: Props) {
   const s = useStyles();
   const colors = useColors();
   const { top, bottom } = useSafeAreaInsets();
@@ -30,8 +28,8 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
   const narrow = width < 375;
   const pad = desktop ? 32 : narrow ? 11 : 14;
   const contentWidth = width - pad * 2;
-  const columns = width >= 1100 ? 5 : width >= 820 ? 4 : width >= 610 ? 3 : 2;
-  const gap = desktop ? 18 : 10;
+  const columns = width >= 1120 ? 6 : width >= 915 ? 5 : width >= 630 ? 4 : width >= 375 ? 3 : 2;
+  const gap = desktop ? 15 : 8;
   const cardWidth = (contentWidth - gap * (columns - 1)) / columns;
   const [category, setCategory] = useState<MenuCategory>('all');
   const [onlySaved, setOnlySaved] = useState(false);
@@ -51,7 +49,6 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
     toTop();
   };
   const quantity = summary.quantity;
-  const total = quantity && summary.total !== null ? rubles(summary.total) : undefined;
   const nav = [
     { text: 'Меню', active: !onlySaved, press: () => reset() },
     { text: 'Избранное', active: onlySaved, press: () => reset(!onlySaved) },
@@ -82,7 +79,7 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
         <Pressable accessibilityRole="button" accessibilityLabel="Открыть корзину" onPress={onCart}
           style={[s.bag, narrow && s.smallIcon]}>
           <Icon name="bag" size={desktop ? 24 : 22} />
-          {desktop && <Text style={s.cartText}>{total ?? 'Корзина'}</Text>}
+          {desktop && <Text style={s.cartText}>Корзина{quantity > 0 ? ' · ' + quantity : ''}</Text>}
           {quantity > 0 && !desktop && <Text style={s.cartCount}>{quantity}</Text>}
         </Pressable>
       </View>
@@ -126,24 +123,19 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
             <Icon name={list ? 'grid' : 'list'} size={desktop ? 23 : 21} />
           </Pressable>
         </View>
-        <View style={[!list && s.grid, { paddingHorizontal: pad, columnGap: gap, rowGap: list ? 0 : desktop ? 24 : 14 }]}>
+        <View style={[!list && s.grid, {
+          paddingHorizontal: pad, paddingTop: list ? 0 : desktop ? 12 : 8,
+          columnGap: gap, rowGap: list ? 0 : desktop ? 28 : 20,
+        }]}>
           {products.slice(0, visible).map(p => (
-            <View key={p.id} style={list ? s.listRow : { width: cardWidth }}>
-              <Pressable accessibilityRole="button" accessibilityLabel={p.name + ', ' + displayPrice(p)}
-                style={({pressed}) => [s.product, list && s.listProduct, pressed && {opacity:0.72}]} onPress={() => onOpen(p)}>
-                <View style={list ? s.thumbnail : undefined}><ProductVisual id={p.id} /></View>
-                <View style={[s.details, list && s.listDetails]}>
-                  <Text style={[s.name, desktop && s.nameWide]}>{p.name}</Text>
-                  <Text style={[s.price, desktop && {fontSize: 17}, p.sizes[0].price === null && s.unpriced]}>{displayPrice(p)}</Text>
-                </View>
-                <View style={list ? s.listPlus : s.plus}>
-                  <Icon name="plus" size={desktop ? 25 : 23} />
-                </View>
-              </Pressable>
-              <View style={list ? s.listSave : s.save}>
-                <Favorite name={p.name} saved={favorites.includes(p.id)} toggle={() => toggle(p.id)} onPhoto={!list} />
+            <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.name}
+              style={({pressed}) => [list ? s.listRow : { width: cardWidth, alignItems: 'center' },
+                pressed && { opacity: 0.7 }]} onPress={() => onOpen(p)}>
+              <View style={list ? s.thumbnail : { width: Math.min(cardWidth * 0.95, desktop ? 166 : 148) }}>
+                <ProductVisual id={p.id} />
               </View>
-            </View>
+              <Text style={[s.name, desktop && s.nameWide, list && s.listName]}>{p.name}</Text>
+            </Pressable>
           ))}
         </View>
         {banner && !desktop && visible >= products.length && (
@@ -155,14 +147,14 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
           <View style={s.empty}>
             <Icon name="heart" color={colors.red} size={34} />
             <Text style={s.emptyHeading}>Здесь будут любимые напитки</Text>
-            <Text style={s.hint}>Нажимайте на сердечко рядом с напитком.</Text>
+            <Text style={s.hint}>Откройте напиток и нажмите на сердечко.</Text>
             <Pressable accessibilityRole="button" onPress={() => reset()} style={s.return}>
               <Text style={s.returnText}>Всё меню</Text>
             </Pressable>
           </View>
         )}
       </ScrollView>
-      {!!quantity && !desktop && <Action label="Корзина" count={quantity} value={total} onPress={onCart} />}
+      {!!quantity && !desktop && <Action label="Корзина" count={quantity} onPress={onCart} />}
     </View>
   );
 }
@@ -193,20 +185,13 @@ const useStyles = themed(colors => StyleSheet.create({
   titleWide: { fontSize: 32, letterSpacing: -1.6, marginRight: 26 },
   viewMode: { height: 44, width: 34, justifyContent: 'center', alignItems: 'flex-end', marginLeft: 'auto' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  product: { flex: 1 },
-  details: { flex: 1, paddingTop: 8, gap: 4 },
-  name: { color: colors.text, fontSize: 16, lineHeight: 20, fontFamily: fonts.bold, letterSpacing: -0.5 },
-  nameWide: { fontSize: 19, lineHeight: 23, letterSpacing: -0.7 },
-  save: { position: 'absolute', top: 0, right: 0 },
-  price: { marginTop: 'auto', fontFamily: fonts.medium, fontSize: 15, lineHeight: 25, letterSpacing: -0.45, color: colors.secondary, paddingRight: 28 },
-  unpriced: { fontSize: 13, lineHeight: 20, letterSpacing: -0.35 },
-  plus: { position: 'absolute', right: 0, bottom: 0, height: 25, justifyContent: 'center' },
-  listRow: { borderBottomWidth: 1, borderColor: colors.line, paddingVertical: 10 },
-  listProduct: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  listDetails: { paddingTop: 0, gap: 2, marginRight: 36 },
-  listPlus: { width: 28, alignItems: 'flex-end' },
-  listSave: { position: 'absolute', right: 30, top: '50%', marginTop: -22 },
-  thumbnail: { width: 62 },
+  name: { color: colors.text, textAlign: 'center', marginTop: 6, maxWidth: '100%',
+    fontSize: 14, lineHeight: 17, fontFamily: fonts.semibold, letterSpacing: -0.35 },
+  nameWide: { fontSize: 17, lineHeight: 20, letterSpacing: -0.55, marginTop: 8 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 9,
+    borderBottomWidth: 1, borderColor: colors.line },
+  listName: { flex: 1, textAlign: 'left', fontSize: 16, lineHeight: 20, marginTop: 0 },
+  thumbnail: { width: 58 },
   empty: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 46, gap: 10 },
   emptyHeading: { color: colors.text, fontFamily: fonts.bold, fontSize: 21, letterSpacing: -0.7, textAlign: 'center' },
   hint: { fontFamily: fonts.regular, fontSize: 15, color: colors.muted, textAlign: 'center' },

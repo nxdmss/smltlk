@@ -11,10 +11,13 @@ test('Every drink has a category, a distinct local photo and at least one valid 
   for (const p of menu) {
     assert.ok(categories.some(category => category.id === p.category));
     assert.ok(p.sizes.length > 0 && p.sizes.every(s => s.price === null || Number.isInteger(s.price) && s.price > 0));
-    const photo = 'assets/menu/' + p.id + '.jpg';
+    const photo = 'assets/menu/' + p.id + '.webp';
     assert.ok(sources.includes(`'${p.id}': require('../../${photo}')`));
     const bytes = readFileSync(photo);
-    assert.equal(bytes.readUInt16BE(), 0xffd8);
+    assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8X');
+    assert.ok(bytes[20] & 0x10, p.id + ' should have transparency');
+    assert.match(p.id, /^[a-z0-9-]+$/, 'The drink ID must work in #drink/ links');
     photos.add(bytes.toString('base64'));
   }
   assert.equal(photos.size, menu.length);
