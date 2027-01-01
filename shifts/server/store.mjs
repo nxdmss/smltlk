@@ -1,4 +1,5 @@
 import { supplies } from "./supplies.mjs";
+import { academy } from "./academy.mjs";
 import { pushDevices } from "./push.mjs";
 import { gunzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
@@ -144,6 +145,7 @@ export function store(
   `);
   const push = pushDevices(db, base, PUBLIC, requireValue);
   const orders = supplies(db, requireValue, push.report);
+  const training = academy(db, requireValue, orders.catalog);
   const run = (s, ...params) => db.prepare(s).run(...params);
   const first = (s, ...params) => db.prepare(s).get(...params);
   // Zero means "until revoked". Carry over only still-valid sessions from
@@ -564,6 +566,7 @@ export function store(
       const d = JSON.parse(row.content);
       requireValue(manager || countByOwner(d, uid), 403, invalid);
       if (path === "supplies") return orders.handle(uid, d.people, body);
+      if (path === "academy") return training.handle(uid, body);
       if (path === "staff-code" || path === "issue-password") {
         requireValue(manager, 403, "Только для администратора.");
         requireValue(
@@ -732,6 +735,7 @@ export function store(
           run("INSERT INTO accounts VALUES (?,?,?)", a.uid, a.salt, a.verifier);
         for (const c of codes)
           run("INSERT INTO staff_codes(uid,sealed) VALUES(?,?)", c.uid, c.sealed);
+        training.restore(copy);
       });
     } finally {
       copy.close();

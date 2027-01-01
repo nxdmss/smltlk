@@ -71,6 +71,7 @@ main.frame.library {
 }
 .library button:focus-visible {outline:2px solid var(--blue-text, #006476);outline-offset:2px}
 .library[data-cover] > * {opacity:0;pointer-events:none}
+.library[data-cover] dialog, main.library[hidden] dialog {visibility:hidden}
 .library[data-cover]::before {
   content:"Техкарты скрыты";
   position:fixed;
@@ -81,7 +82,7 @@ main.frame.library {
   color:var(--quiet);
 }
 @media print {
-  main.library:not([hidden]) > * {display:none}
+  main.library:not([hidden]) > *, main.library dialog {display:none}
   main.library:not([hidden])::before {
     position:static;
     content:"Печать техкарт запрещена";
@@ -418,4 +419,204 @@ main.frame.library {
   .recipe-body {font-size:1.04em}
   .recipe-sub h2 {font-size:1.32em}
   .dose.sum-row {font-size:1.12em}
+}
+
+/* Training and the display guide share the recipe sheet's navigation and palette. */
+.book-nav, .learn-switch, .book-nav button, .learn-switch button, .learn-start,
+.level-head, .level-head span, .learn-node, .learn-practice h3, .exam-head,
+.answer-list button, .check-actions, .food-time {display:flex;align-items:center}
+.book-nav {gap:.24em;margin:0 0 .45em}
+.book-nav button {
+  min-height:2.75em;justify-content:center;gap:.45em;min-width:9em;padding:0 1.15em;
+  font-weight:600;letter-spacing:-.025em;background:var(--soft);color:var(--quiet)
+}
+.book-nav button[aria-pressed=true] {background:var(--ink);color:var(--surface)}
+.book-nav svg {width:1.28em;height:1.28em}
+.learn-switch {gap:1.55em;margin-bottom:1em}
+.learn-switch button {
+  position:relative;min-height:2.7em;gap:.45em;font-weight:595;
+  letter-spacing:-.02em;color:var(--quiet)
+}
+.learn-switch button[aria-pressed=true] {font-weight:710;color:var(--ink)}
+.learn-switch button[aria-pressed=true]::after {
+  content:"";position:absolute;inset:auto 0 .3em;height:3px;background:var(--red)
+}
+.learn-switch svg {width:1.12em;height:1.12em}
+.learn-cover {
+  position:relative;display:flex;align-items:center;justify-content:space-between;
+  overflow:hidden;background:var(--band);color:var(--caption);isolation:isolate
+}
+.learn-summary {padding:1.6em 2em}
+.learn-summary p {font-size:1.03em;font-weight:570;letter-spacing:-.025em}
+.learn-summary h1 {margin:.13em 0 .41em;font-size:clamp(2.3em,4vw,3.8em);line-height:1.03;text-wrap:balance}
+.learn-start {
+  background:#101113;color:#fff;gap:1.5em;padding:.84em 1.2em;min-height:44px;
+  font-size:1em;font-weight:610;letter-spacing:-.025em;justify-content:space-between
+}
+.learn-start svg {height:1.2em;width:1.2em}
+.learn-cover .course-art {
+  position:absolute;z-index:-1;right:5%;top:4%;width:40%;height:92%;stroke-width:3.6
+}
+.learn-route {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(1.75em,4vw,4em);
+  margin:1.65em 0 0
+}
+.level-head, .exam-head {justify-content:space-between;gap:.5em}
+.level-head h2 {font-size:1.62em}
+.level-head span, .exam-head span {gap:.3em;color:var(--quiet);font-size:.92em;letter-spacing:-.025em}
+.level-head span svg {height:1.1em;width:1.1em}
+.level-track {display:flex;gap:.22em;margin:.78em 0 .9em}
+.level-track i {height:.32em;flex:1;background:var(--line)}
+.level-track i[data-done=true] {background:var(--band)}
+.learn-stops {list-style:none;padding:0;margin:0}
+.learn-stops li {position:relative}
+.learn-stops li+li:before {
+  content:"";position:absolute;top:-.55em;height:1.1em;left:1.5em;width:2px;
+  transform:translateX(-1px);background:var(--outline);z-index:0
+}
+.learn-node {position:relative;gap:.9em;width:100%;min-height:3.9em;letter-spacing:-.02em;padding:.45em .9em .45em .45em}
+.learn-node span {
+  width:2.1em;height:2.1em;flex:none;display:grid;place-items:center;
+  font-weight:640;font-variant-numeric:tabular-nums;background:var(--soft)
+}
+.learn-node b {flex:1;font-size:1.06em;font-weight:595}
+.learn-node > svg {width:1.1em;height:1.1em}
+.learn-node:disabled {opacity:1;color:var(--quiet)}
+.learn-node:disabled b {font-weight:500}
+.learn-node[data-done=true] span {background:var(--band);color:var(--caption)}
+.learn-node[aria-current] {background:var(--band);color:var(--caption)}
+.learn-node[aria-current] b {font-weight:705}
+.learn-node[aria-current] span {background:#101113;color:#fff}
+.learn-node[aria-current] > svg {width:1.4em;height:1.4em}
+.learn-page {max-width:44em;margin:auto;overflow-wrap:anywhere}
+.learn-page.with-check {max-width:70em}
+.learn-body {margin-top:1.25em;display:grid;gap:1.5em;align-items:start}
+.learn-manual > p {font-size:1.125em;letter-spacing:-.02em;line-height:1.42}
+.learn-manual ol {list-style:none;margin:1.25em 0 0;padding:0}
+.learn-manual li {display:flex;align-items:flex-start;gap:.85em;border-top:1px solid var(--line);padding:1.05em 0}
+.learn-manual li > span {
+  display:grid;place-items:center;flex:none;width:1.75em;height:1.75em;
+  background:var(--band);color:var(--caption);font-weight:680;line-height:1
+}
+.learn-manual h3,.exam-review h3 {font-size:1.16em}
+.learn-manual h3+p,.check-result p,.exam-review p {margin-top:.38em;line-height:1.47;letter-spacing:-.01em}
+.learn-practice {background:var(--cold-tint,#ddf5f8);padding:1.15em}
+[data-group="cold"] .learn-practice {background:var(--peach)}
+.learn-practice h3 {gap:.5em}
+.learn-check {outline:none;background:var(--paper);padding:1.3em;scroll-margin:1em}
+.learn-check h2 {font-size:1.32em;line-height:1.2}
+.learn-check [role=alert],.food-editor [role=alert] {margin:.8em 0;color:var(--deeper)}
+.check-caption {font-weight:620;color:var(--quiet);margin-bottom:.55em}
+.answer-list {display:grid;gap:.45em;margin:1.15em 0}
+.answer-list button {
+  min-height:3.4em;gap:.85em;padding:.75em 1em;background:var(--surface);
+  border:1px solid var(--paper-line);font-weight:480;line-height:1.33
+}
+.answer-list button span {font-weight:725}
+.answer-list button[aria-pressed=true] {background:var(--band);color:var(--caption);border-color:transparent}
+.check-actions {gap:.5em}
+.check-action {flex:1}
+.learn-check :is(.primary,.secondary) {font-size:.97em;min-height:2.95em;padding:0 .95em;white-space:normal}
+.check-result {border-left:4px solid var(--orange-fill);padding-left:1em;margin-bottom:1.25em}
+.check-result[data-passed=true] {border-left-color:var(--aqua)}
+.exam-review {margin-top:1.5em}
+.exam-review h3 {margin-bottom:.6em}
+.exam-review details {padding:.8em 0;border-top:1px solid var(--outline)}
+.exam-review summary {cursor:pointer;line-height:1.35;letter-spacing:-.02em;font-weight:590}
+.exam-review summary svg {display:inline;vertical-align:middle;margin:0 .5em .1em 0}
+.exam-review summary svg:first-of-type {color:var(--blue-text,#086778)}
+.exam-review summary svg.lucide-x {color:var(--deeper)}
+.exam-review p:first-of-type {color:var(--quiet)}
+@media (min-width:920px) {
+  .with-check .learn-body {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(2em,4vw,4em)}
+  .with-check .learn-check {position:sticky;top:1em}
+}
+.food-toolbar {grid-template-columns:minmax(200px,1fr) max-content}
+.food-time {justify-content:space-between;gap:.4em;font-size:.92em;color:var(--quiet)}
+.food-time svg {width:1.2em;height:1.2em}
+.food-cell b {font-size:1.28em;font-weight:705;letter-spacing:-.035em;overflow-wrap:anywhere;white-space:pre-line}
+.food-cell .cell-recipe {gap:.17em}
+.food-page h2 {font-size:1.22em;margin-bottom:.3em}
+.food-page p+h2 {margin-top:1.2em}
+.food-page .recipe-body {align-items:start;overflow-wrap:anywhere;white-space:pre-line}
+.food-shelf {padding:1.25em;background:var(--paper)}
+.food-shelf strong {font-size:1.6em;letter-spacing:-.04em;line-height:1.16}
+.food-editor,.food-editor label {display:grid;gap:.85em}
+.food-editor label {gap:.35em;font-weight:605}
+.food-editor .sheet-note {margin:0}
+.food-editor textarea {
+  background:var(--paper);border:1px solid var(--outline);color:var(--ink);
+  font:400 1rem/1.35 Golos,Arial,sans-serif;resize:vertical;padding:.6em;width:100%
+}
+@media (hover:hover) {
+  .book-nav button[aria-pressed=false]:hover,.learn-switch button:hover {color:var(--deeper)}
+  .learn-node[data-done=true]:hover {background:var(--paper)}
+  .learn-node[aria-current]:hover,.learn-start:hover {background:#282a2d;color:white}
+  .answer-list button:enabled:hover {border-color:var(--ink)}
+}
+@media(max-width:965px) {
+  .food-toolbar {grid-template-columns:1fr}
+  .learn-summary {padding:1.5em}
+}
+@media(max-width:740px) {
+  .book-nav {display:grid;grid-template-columns:.95fr 1.28fr 1.1fr;gap:3px;margin-bottom:4px}
+  .book-nav button {padding:0;gap:.3em;font-size:clamp(.8rem,3.82vw,1rem);min-width:0;min-height:2.82em}
+  .learn-route {grid-template-columns:1fr;margin-top:1.32em}
+  .learn-switch {justify-content:space-between;gap:.6em;font-size:.97rem;margin-bottom:.6em}
+  .learn-cover .course-art {right:2%;width:38%}
+  .learn-summary {padding:1.1em}
+  .learn-summary p {font-size:.92em}
+  .learn-summary h1 {font-size:clamp(1.75em,6.6vw,2.4em);margin:.23em 0 .53em}
+  .learn-start {font-size:.94rem;gap:.75em;padding:.68em .9em}
+  .level-head h2 {font-size:1.42rem}
+  .learn-check {padding:1em}
+  .learn-manual > p {font-size:1.06em}
+  .learn-node {min-height:3.62em}
+  .learn-page .recipe-tools button {font-size:.9em}
+}
+@media(max-width:694px) {
+  .food-toolbar .sheet-groups {grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:534px) {
+  .learn-summary {max-width:64%}
+  .learn-cover .course-art {width:43%;top:2%;right:1%}
+  .learn-summary h1 {font-size:1.88em}
+  .exam-head {font-size:.9em}
+}
+@media(max-width:379px) {
+  .learn-summary {padding:.9em .8em;max-width:68%}
+  .learn-summary p,.learn-start,.learn-switch,.level-head span {font-size:.845em}
+  .learn-start {padding-inline:.7em}
+  .learn-summary h1 {font-size:1.65em}
+  .learn-cover .course-art {width:39%}
+  .learn-check {padding:.8em}
+  .learn-check :is(.primary,.secondary) {font-size:.9em}
+  .learn-page .recipe-tools button {font-size:.83em}
+  .learn-route h2 {font-size:1.3rem}
+  .book-nav svg {display:none}
+}
+
+.practice-box {border:1px solid var(--outline);padding:1em;margin-bottom:1em}
+.practice-box p {margin-top:.45em}
+.drill-keys {display:flex;gap:.3em;margin-top:1em}
+.drill-keys button {
+  flex:1;min-width:0;min-height:3em;letter-spacing:-.02em;background:var(--ink);color:var(--surface);
+  text-align:center;font-size:.96em;font-weight:650;padding:.55em 0
+}
+.drill-keys button:active:enabled,.drill-keys button:disabled:has(span) {
+  background:var(--band);color:var(--caption);opacity:1
+}
+.drill-keys button span {display:block;font-size:.86em;font-weight:490}
+.practice-status,.practice-status button,.trial-shot,.practice-status b {display:flex;align-items:center;gap:.5em}
+.practice-status {justify-content:space-between;margin-top:.75em;font-size:.95em}
+.practice-status button {min-height:40px;font-weight:580;flex:none}
+.practice-status span {font-size:.9em;color:var(--quiet)}
+.practice-status svg {height:1.05em;width:1.05em}
+.trial-shot {gap:1em;margin-top:1em;background:var(--paper);padding:.9em}
+.trial-shot b {font-size:1.72em;letter-spacing:-.04em;white-space:nowrap}
+.trial-shot span {font-size:.94em}
+@media (max-width:440px) {
+  .drill-keys button {font-size:.87rem;min-height:44px}
+  .practice-box {padding:.75em}
+  .practice-status {flex-wrap:wrap}
 }

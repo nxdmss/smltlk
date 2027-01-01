@@ -3,6 +3,7 @@ import { Bookmark, ChevronLeft, Search, X } from "lucide-react";
 import { groups, type Group, type RecipeBook, type Card } from "./catalog";
 import { indexCards } from "./measures";
 import { sheetEntries, arrange } from "./sheet";
+import type { FoodGroup } from "./academy";
 import { Recipe } from "./recipe";
 
 const groupKeys = Object.keys(groups) as Group[];
@@ -18,11 +19,14 @@ function getSaved(prefKey: string, byId: Map<string, Card>): string[] {
   return [];
 }
 
+export type Area = "techcards" | "training" | "knowledge" | "food";
 export type IndexState = {
+  area: Area;
+  foodGroup?: FoodGroup;
   section: Section; q: string; id?: string; parent?: string; times: number; variant: number;
 };
-export function initialBook(): IndexState {
-  return { section:"all", q:"", times:1, variant:0 };
+export function initialBook(area: Area = "techcards"): IndexState {
+  return { area, section:"all", q:"", times:1, variant:0 };
 }
 type Props = {
   account: string; data: RecipeBook; active: boolean; state: IndexState;
@@ -161,4 +165,13 @@ export function Library({account, data, active, state, change, back}: Props) {
       {reference[group] && !searching && !favorites && <p className="sheet-note">{reference[group]}</p>}
     </section>)}
   </>;
+}
+
+export function Lookup({state,change,placeholder}: Pick<Props, "state" | "change"> & {placeholder:string}) {
+  return <div className="sheet-search">
+    <Search aria-hidden="true"/>
+    <input type="search" autoComplete="off" autoCorrect="off" spellCheck="false" aria-label={placeholder}
+      placeholder={placeholder} value={state.q} onChange={e => change({...state, q:e.target.value})}/>
+    {state.q && <button aria-label="Очистить поиск" onClick={() => change({...state,q:""})}><X/></button>}
+  </div>;
 }

@@ -4,10 +4,9 @@ import { Requests, type RequestPage } from "../requests/requests";
 import { DraftContext, type OrderDrafts } from "../requests/purchase";
 import type { SupplyState } from "../requests/model";
 import { Brand } from "./ui";
-import { getRecipes } from "./api";
-import { Library, initialBook, type IndexState } from "../recipes/library";
+import { Handbook } from "../recipes/handbook";
+import { initialBook, type IndexState } from "../recipes/library";
 import { protectRecipes } from "../recipes/privacy";
-import type { RecipeBook } from "../recipes/catalog";
 
 type DailyLink = { day: string; key: string };
 type Page = { open: boolean; requests?: RequestPage; daily?: DailyLink; book: IndexState; y?: number; canBack?: boolean };
@@ -19,11 +18,12 @@ function requestPage(buyer: boolean): RequestPage | undefined {
   if (location.hash === "#settings") return "settings";
   return "requests";
 }
-const fromURL = (buyer: boolean): Page => ({
-  open: !buyer && location.hash === "#techcards",
-  requests: requestPage(buyer),
-  book: initialBook(),
-});
+function fromURL(buyer: boolean): Page {
+  const section = location.hash.slice(1);
+  const area = section === "techcards" || section === "training" || section === "knowledge" || section === "food"
+    ? section : undefined;
+  return { open: !buyer && !!area, requests: requestPage(buyer), book: initialBook(area) };
+}
 
 type Props = {
   account: string;
@@ -47,9 +47,6 @@ type Props = {
 export function Workspace({ account, supplies, today, onRead, controls, children, admin, buyer = false, daily, scheduleJump, offline, team, busy, select }: Props) {
   const [page, setPage] = useState(() => fromURL(buyer));
   const [drafts] = useState<OrderDrafts>(() => new Map());
-  const [data, setData] = useState<RecipeBook>();
-  const [failure, setFailure] = useState("");
-  const [retry, setRetry] = useState(0);
   const { open, book, requests } = page;
   const library = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -70,33 +67,16 @@ export function Workspace({ account, supplies, today, onRead, controls, children
       document.title = "Смены · Small Talk";
     };
   }, [historyPages, buyer]);
-  useEffect(() => {
-    if (!open || data) return;
-    let current = true;
-    setFailure("");
-    getRecipes().then(
-      result => { if (current) setData(result); },
-      error => {
-        if (current) setFailure(error instanceof TypeError
-          ? "Проверьте соединение и попробуйте ещё раз."
-          : error.message || "Не удалось открыть техкарты.");
-      },
-    );
-    return () => { current = false; };
-  }, [open, data, retry]);
   useLayoutEffect(() => {
-    const name = open && data?.cards.find(c => c.id === book.id)?.name;
-    document.title = requests ? (buyer ? buyerTitles[requests] : "Заявки") + " · Small Talk" : open
-      ? (name ? name + " · " : "") + "Техкарты · Small Talk"
-      : "Смены · Small Talk";
+    if (!open) document.title = requests ? (buyer ? buyerTitles[requests] : "Заявки") + " · Small Talk" : "Смены · Small Talk";
     window.scrollTo(0, page.y ?? 0);
-  }, [page, data]);
+  }, [page]);
 
   function record(next: Page, push: boolean) {
     const old = history.state?.section;
     const id = !push && historyPages.has(old) ? old : crypto.randomUUID();
     historyPages.set(id, next);
-    const url = location.pathname + location.search + (next.open ? "#techcards" : next.requests ? "#" + next.requests : buyer ? "#schedule" : "");
+    const url = location.pathname + location.search + (next.open ? "#" + next.book.area : next.requests ? "#" + next.requests : buyer ? "#schedule" : "");
     if (push) history.pushState({ section: id }, "", url);
     else history.replaceState({ section: id }, "", url);
   }
@@ -112,11 +92,11 @@ export function Workspace({ account, supplies, today, onRead, controls, children
     if (scheduleJump) navigate({ open: false, book }, open || !!requests);
   }, [scheduleJump]);
   function change(next: IndexState, push = false) {
-    const same = book.id === next.id && book.section === next.section && book.q === next.q;
-    navigate({ open: true, book: next, canBack: push || (same && page.canBack), y: same ? window.scrollY : 0 }, push);
+    const same = book.area === next.area && book.foodGroup === next.foodGroup && book.id === next.id && book.section === next.section && book.q === next.q;
+    navigate({ open: true, book: next, canBack: push || (!!next.id && !!page.canBack), y: same ? window.scrollY : 0 }, push);
   }
   function list() {
-    change({ ...initialBook(), section: book.section, q: book.q });
+    change({ ...book, id: undefined, parent: undefined });
   }
   function showBook() {
     if (!open) navigate({ open: true, book }, true);
@@ -171,15 +151,9 @@ export function Workspace({ account, supplies, today, onRead, controls, children
           {...{ account, admin, buyer, supplies, today, onRead, offline }} />
       </DraftContext.Provider>}
       <main ref={library} className="frame library" hidden={!open}>
-        {data ? (
-          <Library account={account} data={data} active={open} state={book} change={change}
-            back={() => page.canBack ? history.back() : list()} />
-        ) : open && (
-          <div className="book-status" role="status">
-            {failure || "Загружаем техкарты…"}
-            {failure && <button className="secondary" onClick={() => setRetry(n => n + 1)}>Повторить</button>}
-          </div>
-        )}
+        <Handbook account={account} admin={admin} active={open} state={book} change={change}
+          version={supplies?.version} scrollY={page.y}
+          back={() => page.canBack ? history.back() : list()} />
       </main>
     </>
   );

@@ -1,0 +1,50 @@
+export type FoodGroup = "food" | "desserts" | "cookies" | "fruit" | "bottles";
+export type FoodCard = {
+  id: string;
+  name: string;
+  group: FoodGroup;
+  version: number;
+  description: string;
+  ingredients: string;
+  shelf: string;
+};
+export type FoodBook = { cards: FoodCard[] };
+export type FoodEdit = Pick<FoodCard, "id" | "version" | "description" | "ingredients" | "shelf">;
+
+export type Question = { prompt: string; options: string[] };
+export type Lesson = {
+  id: string;
+  title: string;
+  intro: string;
+  steps: { title: string; text: string }[];
+  practice: string;
+  check: Question;
+};
+export type Course = { id: string; title: string; lessons: Lesson[]; exam: Question[] };
+export type Progress = { completed: string[]; passed: string[] };
+export type Academy = { courses: Course[]; progress: Progress };
+export type Assessment = {
+  progress: Progress;
+  result: { passed: boolean; score: number; feedback: { ok: boolean; why: string }[] };
+};
+export type TrainingSubmission = { action: "lesson"; id: string; answer: number }
+  | { action: "exam"; id: string; answers: number[] };
+
+export function courseMap({courses, progress}: Academy) {
+  return courses.map((course, index) => {
+    const passed = progress.passed.includes(course.id);
+    const unlocked = !index || progress.passed.includes(courses[index - 1].id);
+    const stages = course.lessons.map(lesson => ({
+      id:lesson.id, title:lesson.title, done:progress.completed.includes(lesson.id), lesson,
+    }));
+    const nodes = [...stages, {id:"exam-" + course.id, title:"Экзамен", done:passed, lesson:undefined}];
+    return { course, index, nodes, passed, current:unlocked ? nodes.find(node => !node.done) : undefined };
+  });
+}
+
+// Keep searches local, including when a phone is offline after opening the library.
+const normalize = (s: string) => s.toLowerCase().replaceAll("ё", "е").replace(/[^a-zа-я0-9]+/g, " ").trim();
+export function matches(query: string, ...parts: string[]) {
+  const full = normalize(parts.join(" "));
+  return normalize(query).split(" ").every(part => full.includes(part));
+}

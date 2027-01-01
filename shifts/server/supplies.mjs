@@ -172,5 +172,5 @@ export function supplies(db, requireValue, notifyReport) {
       insert.run(r.id, r.uid, r.token, r.shop, r.author, r.date, r.seen, r.summary, r.contents);
     purchase.restore(copy);
   }
-  return { handle, state, restore };
+  return { handle, state, restore, catalog };
 }

@@ -1,0 +1,166 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { application } from "../server/app.mjs";
+import { courses } from "../server/course.mjs";
+import { loadSchedule } from "../server/import.mjs";
+import { LOCAL, store } from "../server/store.mjs";
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "st-academy-"));
+  const open = () => store(join(root, "store"), join(root, "backups"));
+  let db = open();
+  t.after(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
+  db.init(loadSchedule(), "701", "702");
+  const sign = pin => ({ session: db.login({ pin }, LOCAL).session, origin: LOCAL });
+  let manager = sign("701"), staff = sign("702");
+  return {
+    get db() { return db; },
+    get staff() { return staff; },
+    employee: (action, data) => db.perform(staff, "academy", { account: "p0", action, ...data }),
+    admin: (action, data) => db.perform(manager, "academy", { account: "manager", action, ...data }),
+    supplies: (action, data) => db.perform(manager, "supplies", { action, ...data }),
+    restart() { db.close(); db = open(); },
+    backup: () => join(root, "backups", db.backup()),
+    restore(file) { db.restore(file); manager = sign("701"); staff = sign("702"); },
+  };
+}
+const [cash, barista] = courses;
+const correctLesson = lesson => ({ id: lesson.id, answer: lesson.check.correct });
+const wrong = q => (q.correct + 1) % q.options.length;
+const attempt = (course, mistakes = 0) => ({
+  id: course.id, answers: course.exam.map((q, i) => i < mistakes ? wrong(q) : q.correct),
+});
+
+test("Only staff can open the course and shelf guide. Neither the answer key nor explanations are sent upfront", async t => {
+  const { db, staff } = fixture(t);
+  const app = application(db);
+  await new Promise(resolve => app.listen(0, "127.0.0.1", resolve));
+  t.after(() => app.close());
+  function post(action, session = "") {
+    return new Promise((resolve, reject) => {
+      request({
+        host: "127.0.0.1", port: app.address().port, path: "/api/academy", method: "POST",
+        headers: { Host: new URL(LOCAL).host, Origin: LOCAL, "Content-Type": "application/json",
+          Cookie: "st-shifts-local=" + session },
+      }, async response => {
+        let body = "";
+        for await (const chunk of response) body += chunk;
+        resolve({ status: response.statusCode, headers: response.headers, body });
+      }).on("error", reject).end(JSON.stringify({ account: "p0", action }));
+    });
+  }
+  for (const action of ["load", "food"]) {
+    assert.equal((await post(action)).status, 401);
+    const response = await post(action, staff.session);
+    assert.equal(response.status, 200);
+    assert.match(response.headers["cache-control"], /no-store/);
+    assert.doesNotMatch(response.body, /"(correct|why)"\s*:/);
+    const data = JSON.parse(response.body);
+    if (action === "load") {
+      assert.deepEqual(data.courses.map(c => c.id), ["cash", "barista"]);
+      assert.deepEqual(data.courses[0].lessons[0].check.options, cash.lessons[0].check.options);
+    } else assert.ok(data.cards.length);
+  }
+  const sign = async (pin, password) => ({
+    session: (await db.passwordLogin({ pin, password }, LOCAL)).session, origin: LOCAL,
+  });
+  const owner = await sign("701", db.protect());
+  const password = "training-fixture";
+  await db.setPassword(owner, "buyer-password", { pin: "703", password });
+  const buyer = await sign("703", password);
+  for (const action of ["load", "food"])
+    assert.throws(() => db.perform(buyer, "academy", { action, account: "buyer" }), { status: 403 });
+});
+
+test("Progress is ordered, private and durable. Passing five of six opens the next level. Retries never take credit away", t => {
+  const f = fixture(t), run = f.employee;
+  const version = f.db.read().version;
+  const empty = { completed: [], passed: [] };
+  assert.deepEqual(run("load").progress, empty);
+  assert.throws(() => run("load", { account: "manager" }), { status: 409 });
+  assert.throws(() => run("lesson", correctLesson(cash.lessons[1])), { status: 409 });
+  assert.throws(() => run("exam", attempt(cash)), { status: 409 });
+  assert.throws(() => run("lesson", { id: "unknown", answer: 0 }), { status: 400 });
+  const first = cash.lessons[0];
+  for (const answer of [null, 0.1, -1, "1", first.check.options.length])
+    assert.throws(() => run("lesson", { id: first.id, answer }), { status: 400 });
+  const failed = run("lesson", { id: first.id, answer: wrong(first.check), passed: true });
+  assert.deepEqual(failed.progress, empty);
+  assert.deepEqual(failed.result, { passed: false, score: 0, feedback: [{ ok: false, why: first.check.why }] });
+  for (const course of courses) {
+    assert.equal(course.exam.length, 6);
+    for (const lesson of course.lessons) {
+      const saved = run("lesson", correctLesson(lesson));
+      assert.equal(saved.result.passed, true);
+      assert.deepEqual(run("lesson", correctLesson(lesson)), saved);
+    }
+    assert.throws(() => run("exam", { id: course.id, answers: [1] }), { status: 400 });
+    const result = run("exam", attempt(course, 2)).result;
+    assert.equal(result.passed, false);
+    assert.equal(result.score, 4);
+    assert.deepEqual(result.feedback.map(item => item.ok), [false, false, true, true, true, true]);
+    if (course === cash) assert.throws(() => run("lesson", correctLesson(barista.lessons[0])), { status: 409 });
+    const passed = run("exam", attempt(course, 1));
+    assert.equal(passed.result.score, 5);
+    assert.equal(passed.result.passed, true);
+    assert.deepEqual(run("exam", attempt(course, 1)), passed);
+    assert.deepEqual(run("exam", attempt(course, 6)).progress, passed.progress);
+  }
+  f.restart();
+  assert.deepEqual(run("load").progress, {
+    completed: courses.flatMap(c => c.lessons.map(l => l.id)), passed: ["cash", "barista"],
+  });
+  assert.deepEqual(f.admin("load").progress, empty);
+  assert.equal(f.db.read().version, version);
+});
+
+test("Only the manager can correct food cards, with version checks and no edits carried over to a renamed product", t => {
+  const f = fixture(t);
+  const version = f.db.read().version;
+  const item = { name: "Пирог с яблоками", group: "desserts", unit: "шт" };
+  const catalog = f.supplies("edit", { version: f.supplies("catalog").version, change: { id: "", item } });
+  const card = f.employee("food").cards.find(c => c.name === item.name);
+  assert.equal(card.version, 0);
+  const edit = { id: card.id, version: 0, description: "Пробная позиция", ingredients: "Яблоки", shelf: "По маркировке" };
+  assert.throws(() => f.employee("edit-food", edit), { status: 403 });
+  for (const patch of [{ ingredients: 5 }, { shelf: "x".repeat(181) }, { description: "\u0000" }])
+    assert.throws(() => f.admin("edit-food", { ...edit, ...patch }), { status: 400 });
+  const result = f.admin("edit-food", edit);
+  assert.deepEqual(result.cards.find(c => c.id === card.id), { ...card, ...edit, version: 1 });
+  assert.throws(() => f.admin("edit-food", { ...edit, shelf: "" }), { status: 409 });
+  f.restart();
+  assert.deepEqual(f.employee("food"), result);
+  const id = catalog.items.find(i => i.name === item.name).id;
+  const name = "Пирог с грушами";
+  f.supplies("edit", { version: catalog.version, change: { id, item: { ...item, name } } });
+  const fresh = f.employee("food").cards.find(c => c.name === name);
+  assert.notEqual(fresh.id, card.id);
+  assert.equal(fresh.version, 0);
+  assert.notEqual(fresh.ingredients, edit.ingredients);
+  assert.throws(() => f.admin("edit-food", { ...edit, version: 1 }), { status: 409 });
+  assert.equal(f.db.read().version, version);
+});
+
+test("Backup restores food edits and personal progress, including upgrade from a pre-training database", t => {
+  const f = fixture(t);
+  const before = f.backup();
+  const legacy = new DatabaseSync(before);
+  try { legacy.exec("DROP TABLE academy_progress; DROP TABLE academy_food;"); } finally { legacy.close(); }
+  const card = f.admin("food").cards[0];
+  const edits = f.admin("edit-food", { ...card, description: "Уточнённая карточка" });
+  const { progress } = f.employee("lesson", correctLesson(cash.lessons[0]));
+  const file = f.backup();
+  f.admin("edit-food", { ...card, version: 1, description: "Ещё правка" });
+  f.employee("lesson", correctLesson(cash.lessons[1]));
+  f.restore(file);
+  assert.deepEqual(f.admin("food"), edits);
+  assert.deepEqual(f.employee("load").progress, progress);
+  f.restore(before);
+  assert.deepEqual(f.employee("load").progress, { completed: [], passed: [] });
+  assert.ok(f.employee("food").cards.length);
+});

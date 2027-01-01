@@ -206,7 +206,7 @@ export function application(db, pushReady = () => false) {
           res.end(req.method === "HEAD" ? undefined : path === "/" ? home : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|buy-login|buy-logout|resume|view|options|change|logout|push|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|recipe-release)$/.exec(path)?.[1];
+        const op = /^\/api\/(login|buy-login|buy-logout|resume|view|options|change|logout|push|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|academy|recipe-release)$/.exec(path)?.[1];
         if (req.method !== "POST" || !op || (secure && op === "recipe-release") ||
           (!secure && (op.endsWith("-password") || op.startsWith("buy-"))))
           throw new Refused(404, "Нет такого запроса.");
