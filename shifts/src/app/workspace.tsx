@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Requests, type RequestPage } from "../requests/requests";
 import { DraftContext, type OrderDrafts } from "../requests/purchase";
 import type { SupplyState } from "../requests/model";
@@ -69,20 +69,30 @@ export function Workspace({ account, role, name, job, suggestedShop, supplies, t
   }, [open, book.area, account]);
   // Browser history has only a pointer. Search terms and recipes stay in memory.
   const [historyPages] = useState(() => new Map<string, Page>());
+  const handleBack = useEffectEvent(() => {
+    // A native dialog keeps the entire document inert even if its parent is hidden.
+    // Back must dismiss the top panel before switching the underlying section.
+    const dialogs = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+    const top = document.activeElement?.closest("dialog[open]") ?? dialogs[dialogs.length - 1];
+    if (top) {
+      record({ ...page, y: window.scrollY }, true);
+      top.dispatchEvent(new Event("cancel", { cancelable: true }));
+      return;
+    }
+    const current = historyPages.get(history.state?.section) ?? fromURL(role, account);
+    setPage(old => current.section === "book" ? current : { ...current, book: old.book });
+  });
   useEffect(() => {
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
-    function pop() {
-      const current = historyPages.get(history.state?.section) ?? fromURL(role, account);
-      setPage(old => current.section === "book" ? current : { ...current, book: old.book });
-    }
+    const pop = () => handleBack();
     window.addEventListener("popstate", pop);
     return () => {
       history.scrollRestoration = previous;
       window.removeEventListener("popstate", pop);
       document.title = "Смены · Small Talk";
     };
-  }, [historyPages, role, account]);
+  }, []);
   useLayoutEffect(() => {
     if (!open) document.title = (buyer && section === "requests" ? "Отчёты" : titles[section]) + " · Small Talk";
     if (section !== "schedule") trigger(undefined);
