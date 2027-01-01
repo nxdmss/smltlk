@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { ChevronDown, Plus, Search, X } from "lucide-react";
 import { startOfMonth, type View } from "@/lib/schedule";
 import { type Duty } from "@/lib/full-shifts";
-import { teamMonth, visibleTeam } from "@/lib/team";
+import { groupTeam, teamMonth, visibleTeam } from "@/lib/team";
 import { MonthBar, type DateProps } from "./board";
 import { Payroll } from "./payroll";
 import type { Mutate } from "./page";
@@ -31,7 +31,7 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
   const active = members.find(({ person }) => person.id === selected);
   const pending = members.filter(({ person }) => !person.skill);
   const filtered = pendingOnly && !!pending.length;
-  const people = visibleTeam(filtered ? pending : members, query, { key: "name", descending: false });
+  const people = visibleTeam(filtered ? pending : members, query, { key: "name", descending: false }, !payroll);
   return (
     <div className="crew">
       <div className={"crew-toolbar" + (payroll ? "" : " directory-toolbar")}>
@@ -84,28 +84,16 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
       {pending.length > 0 && (
         <button className="pending-staff" type="button" aria-pressed={filtered}
           onClick={() => { setPending(!filtered); setQuery(""); }}>
-          Без статуса · {pending.length}
+          Без допуска · {pending.length}
           {filtered && <X aria-hidden="true" />}
         </button>
       )}
       {payroll ? (
         <Payroll key={month} {...{ view, month, people, members }} onPerson={(p) => select(p.id)} />
       ) : (
-        <section className="crew-grid" aria-label="Сотрудники">
-          {people.map(({ person }) => (
-            <button
-              type="button"
-              className="crew-tile"
-              key={person.id}
-              data-skill={person.skill}
-              data-badge={person.badge}
-              aria-label={"Профиль · " + person.name + " · " + person.job}
-              aria-haspopup="dialog"
-              disabled={busy}
-              onClick={() => select(person.id)}
-            >
-              <StaffName name={person.name} status={person.job} />
-            </button>
+        <section className="crew-directory" aria-label="Сотрудники">
+          {groupTeam(people).map(group => (
+            <CrewGroup key={group.key + "/" + filtered + "/" + query} group={group} busy={busy} select={select} />
           ))}
         </section>
       )}
@@ -123,5 +111,35 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
         />
       )}
     </div>
+  );
+}
+
+function CrewGroup({ group, busy, select }: {
+  group: ReturnType<typeof groupTeam>[number];
+  busy: boolean;
+  select: (id: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const grid = "crew-" + group.key;
+  return (
+    <section className="crew-group" data-group={group.key} aria-label={group.title}>
+      <h2>
+        <button type="button" aria-expanded={expanded} aria-controls={grid} onClick={() => setExpanded(!expanded)}>
+          {group.title}
+          <span>{group.members.length}</span>
+          <ChevronDown aria-hidden="true" />
+        </button>
+      </h2>
+      <div id={grid} className="crew-grid" hidden={!expanded}>
+        {group.members.map(({ person }) => (
+          <button type="button" className="crew-tile" key={person.id}
+            data-skill={person.skill} data-badge={person.badge}
+            aria-label={"Профиль · " + person.name + " · " + person.job}
+            aria-haspopup="dialog" disabled={busy} onClick={() => select(person.id)}>
+            <StaffName name={person.name} status={person.job} />
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
