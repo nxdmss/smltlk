@@ -22,6 +22,7 @@ import {
   validDay,
   within,
   planned,
+  reassigned,
   overlap,
   conflictMessage,
   changes,
@@ -37,7 +38,7 @@ import {
 
 import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validBadge, validSkill } from "./skills";
 import { effectiveRates, hourlyRate } from "./pay";
-import { addPlanDraft, cleanPlanPreference } from "./plan-draft";
+import { applyPlan, cleanPlanPreference } from "./plan-draft";
 import { sheetColors, validSheetColor } from "./sheet-color";
 import { Invalid, check, notify } from "./events";
 export { Invalid };
@@ -350,8 +351,8 @@ export function applyChange(
   } else {
     publishedDay = changeSchedule(d, c, profile, owner, now);
   }
-  // A plan preview only adds draft rows. Leave published exchanges and inboxes untouched.
-  if (c.type !== "planDraft") removeInvalidSwaps(d, now);
+  // Planner operations must not affect published exchanges or inboxes.
+  if (c.type !== "planDraft" && c.type !== "clearPlan" && c.type !== "planPriority") removeInvalidSwaps(d, now);
   return publishedDay;
 }
 
@@ -368,7 +369,18 @@ function changeSchedule(
     return;
   }
   check(owner, "Изменять график может только администратор.");
-  if (c.type === "planDraft") return addPlanDraft(d, c, now, uid);
+  if (c.type === "planPriority") {
+    const person = d.people.find(p => p.id === c.who);
+    check(
+      person && !person.archived && validSkill(person.skill) && person.badge !== "management",
+      "Сотрудник недоступен для автографика.",
+    );
+    const current = person.planPreference;
+    check(current?.shop !== undefined && current.shop === c.shop, "Проверьте точку в карточке сотрудника.");
+    person.planPreference = cleanPlanPreference({ ...current, priority: c.priority });
+    return;
+  }
+  if (c.type === "planDraft" || c.type === "clearPlan") return applyPlan(d, c, now, uid);
   if (c.type === "publishMonth") return publishMonth(d, c.month, now);
   if (c.type === "weeks") {
     check(
@@ -459,7 +471,7 @@ function changeSchedule(
       replacements(d, slots, w).some(({ p }) => p.id === c.who),
       "Сотрудник занят или нет допуска к этой позиции.",
     );
-    rows = rows.map((s) => (c.ids.includes(s.id) ? { ...s, who: c.who, note: "" } : s));
+    rows = rows.map((s) => (c.ids.includes(s.id) ? reassigned(s, c.who) : s));
   } else if (c.type === "pattern") {
     check(Number.isInteger(c.shop) && shops[c.shop], "Выберите точку.");
     const error = patternError(c.hours);
@@ -471,6 +483,7 @@ function changeSchedule(
       adjusted.filter((s, i) => s !== rows[i]),
     );
     if (conflict) throw new Invalid(conflictMessage(conflict));
+    for (const [i, s] of adjusted.entries()) if (s !== rows[i]) delete s.autoPlanned;
     rows = adjusted;
     const pattern = { ...d.draftPatterns?.[w], [c.shop]: pair };
     if (samePattern(hoursFor(d, w, c.shop, true), pair)) delete pattern[c.shop];
@@ -485,6 +498,7 @@ function changeSchedule(
       const copy = { ...s, day: add(s.day, 7), id: uid() };
       delete copy.actual;
       delete copy.absent;
+      delete copy.autoPlanned;
       return copy;
     });
     checkAssignments(d, rows, [], now);

@@ -46,7 +46,8 @@ test("A plan adds only draft rows, preserves manual changes, uses server times a
   assert.deepEqual(d.drafts[week][0], before.drafts[week][0]);
   assert.deepEqual(d.drafts[next][1], before.live[2]);
   const additions = [d.drafts[week][1], d.drafts[week][2], d.drafts[next][0]];
-  assert.deepEqual(additions.map(({ id, ...s }) => s), [
+  assert.ok(additions.every(s => s.autoPlanned === true));
+  assert.deepEqual(additions.map(({ id, autoPlanned, ...s }) => s), [
     { day: month, shop: 0, who: "p0", mark: "Э", start: "08:00", end: "22:00", note: "" },
     { day: month, shop: 0, who: "p1", mark: "К", start: "14:00", end: "22:00", note: "" },
     { day: next, shop: 1, who: "p1", mark: "К", start: "07:30", end: "15:00", note: "" },

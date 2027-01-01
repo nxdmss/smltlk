@@ -30,6 +30,7 @@ export type Shift = Hours & {
   day: string;
   note: string;
   mark?: string;
+  autoPlanned?: true;
   actual?: Hours; // Explicit override only. Completed shifts default to their published hours.
   absent?: true;
 };
@@ -45,6 +46,7 @@ export type PendingSwap = {
   seen: boolean;
 };
 export type Data = {
+  planSettings?: Record<string, PlanSettings & { rules: import("./plan-rules").PlanRule[] }>;
   swaps?: PendingSwap[];
   patterns?: Record<string, WeekPattern>;
   draftPatterns?: Record<string, WeekPattern>;
@@ -96,8 +98,12 @@ export type RateUpdate = { id: string; from?: string; previous: number | null; a
 export type ProfileRate = { month: string; amount: number } | { month: string; entries: RateUpdate[] };
 // Slots use a day of month, shop, period (morning, evening, full), station and staff index.
 export type PlanSlot = [number, number, 0 | 1 | 2, "Э" | "К", number];
+export type PlanReset = { from: string; scope: "auto" | "all"; count: number };
+export type PlanSettings = { from: string; allowFull: boolean; excluded: string[] };
 export type Change =
-  | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[]; requestText?: string }
+  | { type: "planPriority"; who: string; shop: number; priority: NonNullable<PlanPreference["priority"]> }
+  | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[]; requestText?: string; reset?: PlanReset; settings?: PlanSettings }
+  | { type: "clearPlan"; month: string; reset: PlanReset }
   | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }
   | { type: "delete"; week: string; id: string }
@@ -217,6 +223,11 @@ export function workedMinutes(s: Shift, now: string) {
 }
 export function hasCorrection(s: Shift) {
   return !!s.absent || !!(s.actual && (s.actual.start !== s.start || s.actual.end !== s.end));
+}
+// Replacements and accepted transfers must survive the next automatic recalculation.
+export function reassigned(s: Shift, who: string): Shift {
+  const { autoPlanned, ...row } = s;
+  return { ...row, who, note: "" };
 }
 export const started = (s: Shift, now: string) => s.day + "T" + s.start <= now;
 export function isMorning(s: Hours, pair?: Hours[]) {

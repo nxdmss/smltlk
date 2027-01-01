@@ -12,6 +12,7 @@ import {
   hoursLabel,
   locationName,
   monday,
+  reassigned,
   started,
 } from "./schedule";
 import { canStaff, caption, staffLabels } from "./skills";
@@ -297,7 +298,7 @@ export function answerSwap(data: Data, profile: string, c: Extract<Change, { typ
     if (b) for (const part of partsOf(b)) owners.set(part.id, a.who);
     const reassign = (s: Shift) => {
       const who = owners.get(s.id);
-      return who ? { ...s, who, note: "" } : s;
+      return who ? reassigned(s, who) : s;
     };
     data.live = data.live.map(reassign);
     const weeks = new Set([monday(a.day)]);

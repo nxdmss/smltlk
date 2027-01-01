@@ -157,3 +157,49 @@ test("Changing planner settings preserves published shifts and does not restrict
   assert.equal(d.live[0].shop, 3);
   assert.deepEqual(d.notices, []);
 });
+
+test("The planner can change just one eligible person's saved priority by ID, preserving days and exchanges", () => {
+  const d = roster();
+  const week = monday(day);
+  d.people[0].name = d.people[1].name;
+  d.people[0].badge = "senior";
+  d.people[1].skill = "cashier";
+  d.people[0].planPreference = { shop: 0, priority: "prefer", onRequest: true };
+  d.people[1].planPreference = { shop: 3, priority: "primary" };
+  d.live = [{ id: "s1", day, who: "p0", shop: 2, mark: "Э", note: "Вручную", ...presetHours(2)[0] }];
+  d.published = [week];
+  d.drafts[week] = [{ ...d.live[0], note: "Черновик" }];
+  d.swaps = [{ id: "s", from: "p0", to: "p1", give: "s1", take: null, signature: "", seen: false }];
+  const expected = structuredClone(d);
+  for (const [index, shop, priority] of [[0, 0, "only"], [1, 3, "prefer"], [0, 0, "primary"]] as const) {
+    const who = d.people[index].id;
+    const c: Change = { type: "planPriority", who, shop, priority };
+    assert.equal(applyChange(d, c, "", true, now), undefined);
+    expected.people[index].planPreference!.priority = priority;
+    assert.deepEqual(d, expected);
+  }
+});
+
+test("The priority action rejects non-admin, ineligible employees, mismatched shops and malformed priorities", () => {
+  const d = roster();
+  const c: Change = { type: "planPriority", who: "p0", shop: 0, priority: "only" };
+  reject(d, c);
+  d.people[0].planPreference = { onRequest: true };
+  reject(d, c);
+  d.people[0].planPreference = { shop: 0, priority: "primary" };
+  reject(d, c, false);
+  reject(d, { ...c, who: "missing" });
+  reject(d, { ...c, shop: 1 });
+  for (const patch of [{ shop: "0" }, { shop: undefined }, { priority: "" }, { priority: "other" },
+    { priority: null }, { priority: undefined }]) {
+    reject(d, { ...c, ...patch } as Change);
+  }
+  d.people[0].archived = true;
+  reject(d, c);
+  delete d.people[0].archived;
+  d.people[0].badge = "management";
+  reject(d, c);
+  delete d.people[0].badge;
+  delete d.people[0].skill;
+  reject(d, c);
+});

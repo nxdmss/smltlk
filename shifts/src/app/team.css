@@ -363,7 +363,6 @@ dialog:has(.profile-form),
   font-weight: 580;
 }
 .location-more svg { width: 15px; }
-.location-more[aria-expanded="true"] svg { transform: rotate(180deg); }
 .profile-badge { position: relative; }
 .profile-badge select {
   position: absolute;
@@ -409,7 +408,10 @@ dialog:has(.profile-form),
   background: var(--aqua);
   color: var(--aqua-ink);
 }
-.location-rules .location-choices button { font-size: .79rem; }
+.location-rules .location-choices button {
+  font-size: clamp(.74rem, 3.5vw, .84rem);
+  letter-spacing: -.025em;
+}
 .location-rules .location-choices button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--surface);

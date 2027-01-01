@@ -38,6 +38,7 @@ import { PasswordDialog } from "./password-dialog";
 import { hoursFor, sameHours } from "@/lib/weekly";
 import { Message, Row, Phase } from "./ui";
 import { SheetColor } from "./sheet-color";
+import { ShopPriority } from "./shop-priority";
 
 export type Save = (c: Change, message: string) => Promise<void>;
 export function Select({
@@ -338,28 +339,14 @@ export function Edit({
     </>
   );
 }
-const priorities = {
-  prefer: ["Желательно", "Из нескольких подходящих смен расчёт предпочтёт эту точку."],
-  primary: ["Основная", "В первую очередь здесь. При нехватке людей возможна подмена на другой точке."],
-  only: ["Только здесь", "Расчёт не поставит сотрудника на другую точку даже при нехватке людей."],
-};
-
 function ProfileLocation({ value = {}, onChange }: {
   value?: PlanPreference;
   onChange: (value: PlanPreference) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const { shop, priority, onRequest } = value;
-  const summary = [priority && priorities[priority][0], onRequest && "По датам"].filter(Boolean).join(" · ");
   return (
     <div className="field profile-location">
-      <div className="location-heading">
-        <span>Точка для расчёта</span>
-        <button type="button" className="location-more" aria-expanded={expanded}
-          aria-label="Правила назначения смен" onClick={() => setExpanded(!expanded)}>
-          {summary || "Правила"} <ChevronDown />
-        </button>
-      </div>
+      <span>Точка для расчёта</span>
       <div className="location-choices" role="group" aria-label="Точка для расчёта">
         <button type="button" aria-pressed={shop === undefined}
           onClick={() => onChange(onRequest ? { onRequest } : {})}>Любая</button>
@@ -370,23 +357,17 @@ function ProfileLocation({ value = {}, onChange }: {
           </button>
         ))}
       </div>
-      {expanded && <div className="location-rules">
-        {priority && <>
-          <div className="location-choices" role="group" aria-label="Приоритет точки">
-            {(["prefer", "primary", "only"] as const).map(key => (
-              <button type="button" key={key} aria-pressed={priority === key}
-                onClick={() => onChange({ ...value, priority: key })}>{priorities[key][0]}</button>
-            ))}
-          </div>
-          <p>{priorities[priority][1]}</p>
-        </>}
+      {shop !== undefined && priority && (
+        <ShopPriority shop={shop} priority={priority} onChange={choice => onChange({ ...value, priority: choice })} />
+      )}
+      <div className="location-rules">
         <label>
           <input type="checkbox" checked={!!onRequest}
             onChange={e => onChange({ ...value, onRequest: e.target.checked || undefined })} />
           Только по указанным датам
         </label>
         {onRequest && <p>Вне цикла 3/1. Для выхода укажите имя, смену и дату в «Пожеланиях».</p>}
-      </div>}
+      </div>
     </div>
   );
 }

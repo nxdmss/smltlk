@@ -38,7 +38,7 @@ function save(d: Data, p: Proposal, time = now) {
   for (const { day, start, end, shop, who, mark } of p.assignments) {
     const rows = d.drafts[monday(day)].filter(s => s.day === day && s.who === who);
     assert.equal(rows.length, 1);
-    assert.deepEqual(rows[0], { id: rows[0].id, note: "", day, start, end, shop, who, mark });
+    assert.deepEqual(rows[0], { id: rows[0].id, note: "", day, start, end, shop, who, mark, autoPlanned: true });
   }
 }
 
@@ -295,6 +295,47 @@ test("Crowded primary locations may share staff without causing gaps later in th
   const plan = preview(d, {});
   assert.equal(plan.assignments.length, 448);
   assert.deepEqual(plan.vacancies, []);
+  save(d, plan);
+});
+
+test("February: protect home shops and share unavoidable trips without losing coverage", () => {
+  const people = testTeam().slice(0, 21);
+  const preferred = new Set([2, 3, 4, 5, 6, 7, 8, 11, 14, 18, 19, 20]);
+  for (const [i, p] of people.entries()) {
+    if (i >= 18) p.skill = "cashier";
+    const shop = i < 8 ? 0 : i < 13 ? 1 : i < 17 ? 2 : 3;
+    p.planPreference = { shop, priority: i < 2 ? "only" : preferred.has(i) ? "prefer" : "primary" };
+  }
+  const d: Data = { people, live: [], published: [], notices: [], drafts: {} };
+  const feb = "2027-02-01";
+  const plan = preview(d, { month: feb, from: feb, allowFull: true });
+  assert.deepEqual(plan.vacancies, []);
+  assert.equal(plan.assignments.filter(s => s.part === 2).length, 7);
+  const trips = people.map((p, i) => {
+    const own = plan.assignments.filter(s => s.who === p.id);
+    if (p.skill === "cashier") assert.ok(own.every(s => s.mark === "К"));
+    const away = own.filter(s => s.shop !== p.planPreference!.shop);
+    if (!preferred.has(i)) assert.equal(away.length, 0);
+    return away.length;
+  });
+  assert.ok(trips.reduce((sum, n) => sum + n, 0) <= 64);
+  const shared = trips.slice(2, 8);
+  assert.ok(Math.max(...shared) - Math.min(...shared) <= 1);
+  save(d, plan);
+});
+
+test("Saved trips count in the same month, explicit shop requests still win", () => {
+  const d = roster(3);
+  d.people[2].skill = "cashier";
+  for (const p of d.people) p.planPreference = { shop: 0, priority: "primary" };
+  d.live = days("2027-01-20", 2).map(day => ({ ...shift(day, "p0", 0), shop: 1 }));
+  d.published = [monday(d.live[0].day)];
+  const text = d.people.map(p => p.name + " первая 29-31").join("\n") +
+    "\n" + d.people[0].name + " первая 31 ST-2";
+  const plan = preview(d, { from: "2027-01-29", text });
+  const away = plan.assignments.filter(s => s.shop !== 0);
+  assert.deepEqual(away.map(s => s.who), ["p1", "p1", "p0"]);
+  assert.ok(away.some(s => s.who === "p0" && s.day === last && s.shop === 1));
   save(d, plan);
 });
 
