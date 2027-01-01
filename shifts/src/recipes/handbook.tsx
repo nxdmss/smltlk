@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
-import { BookOpen, GraduationCap, Map } from "lucide-react";
 import { academyApi, getRecipes } from "../app/api";
 import { initialBook, Library, type IndexState } from "./library";
 import type { RecipeBook } from "./catalog";
@@ -19,6 +18,7 @@ const titles = { techcards:"Напитки", food:"Еда и десерты", tr
 export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
   const { account, state, change, back } = nav;
   const { area, id } = state;
+  const groups = useRef<HTMLDivElement>(null);
   const section = area === "knowledge" ? "training" : area;
   const [book, setBook] = useState<RecipeBook>();
   const [school, setSchool] = useState<Academy>();
@@ -75,18 +75,27 @@ export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
     return () => document.removeEventListener("keydown",press);
   });
 
+  // Restore a scrolled category on return from a card without moving the whole page.
+  useLayoutEffect(() => {
+    if (!active || id || !ready) return;
+    const button = groups.current?.querySelector<HTMLButtonElement>(".sheet-groups [aria-pressed=true]");
+    const row = button?.parentElement;
+    if (!button || !row || row.scrollWidth <= row.clientWidth) return;
+    const bounds = row.getBoundingClientRect();
+    const item = button.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      row.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+    }
+  }, [active, ready, area, id, state.section, state.foodGroup]);
+
   if (!active && !ready) return null;
-  return <>
-    {!id && <div className="book-nav" role="group" aria-label="Техкарты и обучение">
-      {(["techcards","food","training"] as const).map(key =>
-        <button key={key} aria-pressed={section === key}
+  return <div ref={groups}>
+    {!id && <div className="book-nav" role="group" aria-label="База знаний">
+      {(["techcards","food","training","knowledge"] as const).map(key =>
+        <button key={key} aria-pressed={area === key} aria-label={titles[key]}
           onClick={() => change(initialBook(key))}>
-          {key === "training" && <GraduationCap aria-hidden="true"/>}{titles[key]}
+          {key === "food" ? "Еда" : key === "knowledge" ? "Библиотека" : titles[key]}
         </button>)}
-    </div>}
-    {!id && section === "training" && <div className="learn-switch" role="group" aria-label="Вид обучения">
-      <button aria-pressed={area === "training"} onClick={() => change(initialBook("training"))}><Map/>Карта</button>
-      <button aria-pressed={area === "knowledge"} onClick={() => change(initialBook("knowledge"))}><BookOpen/>Библиотека знаний</button>
     </div>}
     {error ? <div className="book-status" role="alert">
       {error}<button className="secondary" onClick={() => setRetry(n => n + 1)}>Повторить</button>
@@ -94,5 +103,5 @@ export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
       section === "techcards" && book ? <Library {...nav} data={book} active={active}/> :
       section === "food" && food ? <Foods {...nav} key={id} admin={admin} data={food} update={value => { mutation.current.food++; setFood(value); }} reload={() => setRetry(n => n+1)}/> :
       school && <Training {...nav} data={school} update={progress => { mutation.current.training++; setSchool(prev => prev && {...prev,progress}); }}/>}
-  </>;
+  </div>;
 }

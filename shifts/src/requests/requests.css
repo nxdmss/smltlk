@@ -21,9 +21,25 @@ main.rq-page {
   display:flex;
   align-items:center;
 }
-.rq-top {gap:1em;margin-bottom:1em}
-.rq-day {color:var(--mute);font-size:.96em;font-weight:510;letter-spacing:-.03em}
-.rq-modes {margin-left:auto;gap:4px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+.rq-top {gap:.7em;margin-bottom:.75em}
+.rq-top h1:not(:has(+ .rq-shop)),.rq-top .rq-shop {margin-right:auto}
+.rq-top .rq-icon {display:grid;place-items:center;min-width:44px;min-height:44px}
+.rq-top .rq-icon svg {width:1.35em;height:1.35em}
+.rq-top .rq-back {margin-right:-8px}
+.rq-shop {position:relative;display:flex;align-items:center}
+.rq-page .rq-shop select {
+  appearance:none;
+  -webkit-appearance:none;
+  cursor:pointer;
+  min-height:44px;
+  padding:0 1.65em 0 .45em;
+  background:transparent;
+  font-size:1.12em;
+  font-weight:690;
+  letter-spacing:-.035em;
+}
+.rq-shop svg {pointer-events:none;position:absolute;right:.4em;width:1em;height:1em}
+.rq-modes {gap:4px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
 .rq-modes button,.rq-points button {
   justify-content:center;
   text-align:center;
@@ -106,13 +122,13 @@ main.rq-page {
 .rq-row>span,.rq-edit>span {font-size:.98em;font-weight:545;line-height:1.21;letter-spacing:-.025em;overflow-wrap:anywhere}
 .rq-counter {flex:none;gap:3px}
 .rq-counter button,.rq-counter label {
-  background:var(--soft);
+  background:var(--rq-button,var(--soft));
   height:var(--rq-step);
   justify-content:center;
 }
 .rq-counter button,.rq-needs>div button {width:var(--rq-step);display:grid;place-items:center}
-.rq-counter button:disabled {background:var(--paper);color:var(--quiet-text, #909494);opacity:1}
-.rq-counter label {position:relative;width:var(--rq-field);background:var(--paper)}
+.rq-counter button:disabled {background:var(--rq-button,var(--paper));color:var(--quiet-text, #909494);opacity:1}
+.rq-counter label {position:relative;width:var(--rq-field);background:var(--rq-button,var(--paper))}
 .rq-counter label input {
   width:100%;
   height:100%;
@@ -127,8 +143,10 @@ main.rq-page {
 .rq-counter label[data-long=true] {width:calc(var(--rq-field) + 1.1em)}
 .rq-counter input::placeholder {color:var(--quiet-text, #84878b);opacity:1;font-weight:450}
 .rq-counter small {position:absolute;right:.43em;font-size:.76em;pointer-events:none}
-.rq-row[data-set=true] .rq-counter label {box-shadow:inset 0 -2px var(--ink)}
-.rq-row[data-set=true] .rq-counter button:last-child {color:var(--surface);background:var(--ink)}
+:is(.buy-target,.rq-correction) .rq-row[data-set=true] .rq-counter label {box-shadow:inset 0 -2px var(--ink)}
+:is(.buy-target,.rq-correction) .rq-row[data-set=true] .rq-counter button:last-child {color:var(--surface);background:var(--ink)}
+.rq-compose {--rq-button:transparent}
+.rq-compose .rq-row[data-set=true] .rq-counter label,.rq-compose .rq-counter label:focus-within {background:var(--paper)}
 .rq-needs {margin:1.5em 0 0}
 .rq-needs h3 {font-size:1.22em;margin-bottom:.5em}
 .rq-needs>div {background:var(--paper);margin-bottom:5px}
@@ -282,6 +300,7 @@ dialog:has(.rq-body) {
 }
 @media(hover:hover) {
   .rq-row .rq-counter button:enabled:hover,.rq-modes button:hover,.rq-submit button:enabled:hover {background:var(--ink);color:var(--surface)}
+  .rq-top .rq-icon:hover {background:var(--soft)}
   .rq-tabs button:hover {background:var(--tone);color:var(--fill-ink,inherit)}
   .rq-entry:hover,.rq-edit:hover,.rq-link:hover {background:var(--paper)}
   .rq-points button:hover,.rq-add:hover,.rq-zero:hover {color:var(--ink)}
@@ -299,6 +318,7 @@ dialog:has(.rq-body) {
     border-top:1px solid var(--outline);
   }
   .rq-summary h2,.rq-total {display:none}
+  .rq-summary:not(:has(.rq-submit,.error)) {display:none}
   .rq-summary .rq-submit {margin-top:0}
   .rq-summary .rq-submit span {display:block;font-weight:700;letter-spacing:-.03em}
   .rq-summary small {font-size:.84em;font-weight:455}
@@ -313,12 +333,10 @@ dialog:has(.rq-body) {
   .rq-modes button {font-size:.885rem;padding:0 .82em}
   .rq-top {gap:10px}
   .rq-page h1 {font-size:1.73em}
-  .rq-day {font-size:.88em}
 }
 @media (max-width:710px) {
-  .rq-page .rq-top {flex-wrap:wrap;margin-bottom:10px}
-  .rq-top .rq-day {margin-left:auto}
-  .rq-modes {width:100%;margin-left:0}
+  .rq-page .rq-top {margin-bottom:4px}
+  .rq-modes {width:100%}
   .rq-modes button {padding:0 6px}
   .rq-points {width:100%;gap:0;justify-content:space-between}
   .rq-points button {flex:1;min-height:40px}
@@ -355,36 +373,15 @@ dialog:has(.rq-body) {
   .rq-work .rq-counter {gap:2px}
 }
 @media (max-width:520px) {
-  .shifts-head .head {gap:clamp(8px,2.4vw,12px);width:calc(100% - 28px)}
-  .shifts-head nav {gap:clamp(9px,2.7vw,14px)}
-  .shifts-head nav button {font-size:clamp(13px,3.86vw,16px)}
-  .shifts-head .brand svg {width:clamp(24px,7vw,32px)}
-  .shifts-head .account {gap:3px}
-  .shifts-head .user .who b {font-size:.85rem;white-space:nowrap;overflow:hidden}
-  .shifts-head :is(.bell,.theme-button),.shifts-head .logout {width:32px}
   main.rq-page {width:calc(100% - 28px);padding-top:6px}
-  .rq-top .rq-day {font-size:.875rem}
   .rq-modes button {font-size:.865rem;letter-spacing:-.025em}
   .rq-top h1 {font-size:1.66rem}
 }
 @media (max-width:405px) {
   .rq-modes button {font-size:.84rem}
 }
-@media (max-width:449px) {
-  .shifts-head:where(:not(.buyer-head)) .head {gap:7px}
-  .shifts-head:where(:not(.buyer-head)) nav {gap:8px}
-  .shifts-head:where(:not(.buyer-head)) nav button {font-size:clamp(12px,3.47vw,15px)}
-  .shifts-head:where(:not(.buyer-head)) .account {gap:0}
-  .shifts-head:where(:not(.buyer-head)) .account button {width:29px}
-}
 @media (max-width:374px) {
   main.rq-page {width:calc(100% - 22px);--rq-field:5.05em}
-  .shifts-head .account .user {display:none}
-  .shifts-head .head {width:calc(100% - 20px)}
-  .shifts-head .account {gap:0}
-  .shifts-head nav {gap:8px}
-  .shifts-head :is(.bell,.theme-button),.shifts-head .logout {width:29px}
-  .shifts-head nav button svg {width:18px}
   .rq-tabs,.rq-counts {gap:4px}
   .rq-modes button {font-size:.8rem}
   .rq-row>span {font-size:.88rem}
@@ -396,16 +393,7 @@ dialog:has(.rq-body) {
 
 .buy-editors {margin:0 0 1em;width:min(100%,19em)}
 .rq-page > .buy-toolbar:first-child {margin-top:0}
-.buyer-head nav button,.buyer-head nav button.active {font-weight:650}
-@media (min-width:601px) and (max-width:650px) {
-  .buyer-head .head,.buyer-head .head nav {gap:12px}
-}
 @media(max-width:600px) {
-  .buyer-head .head {display:grid;grid-template-columns:auto 1fr;height:auto;row-gap:0}
-  .buyer-head .account {grid-area:1/2;gap:12px}
-  .buyer-head .head .account .user {display:flex}
-  .buyer-head .head nav {grid-column:1/-1;height:42px;gap:0;justify-content:space-between}
-  .buyer-head .head nav button {font-size:clamp(13px,3.9vw,16px)}
   .buy-editors {width:100%}
 }
 
@@ -519,8 +507,8 @@ dialog:has(.rq-correction) {width:min(96vw,610px)}
   .rq-manage button {padding:0 .9em}
 }
 @media(max-width:1020px) {
-  .rq-top:has(.rq-manage) {flex-wrap:wrap}
-  .rq-top .rq-manage {width:100%;margin-left:0}
+  .rq-top {flex-wrap:wrap}
+  .rq-top .rq-manage {width:100%;order:1}
   .rq-manage button {padding-inline:4px}
   .buy-layout {grid-template-columns:100%;gap:0}
   .buy-layout aside {top:auto;bottom:0;background:var(--surface);display:flex;align-items:center;justify-content:space-between;padding:.6em 0 max(.6em,env(safe-area-inset-bottom));border-top:1px solid var(--outline)}
@@ -575,11 +563,6 @@ dialog:has(.rq-correction) {width:min(96vw,610px)}
   .buy-date .rq-calendar {min-height:38px}
   .rq-correction .rq-row>span {font-size:.9rem}
   .sheet:has(.rq-correction) {padding-inline:12px}
-}
-@media(max-width:540px) {
-  .rq-manage {grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-flow:row;gap:3px}
-  .rq-manage button {grid-column:span 2;min-height:37px;font-size:.875rem}
-  .rq-manage button:nth-child(n+4) {grid-column:span 3}
 }
 @media(max-width:380px) {
   .buy-date .rq-calendar {font-size:.98rem}

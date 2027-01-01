@@ -2,13 +2,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DailyLinks, ReportDialog, ReportLink } from "../requests/report";
 import { Workspace } from "./workspace";
-import { Bell, Delete, KeyRound, LogOut, Settings } from "lucide-react";
+import { Bell, Delete } from "lucide-react";
+import { navigationRole, suggestedPoint } from "./navigation";
 import { ThemeDialog, useTheme } from "./theme";
 import { usePwaInstall } from "./pwa";
 import { PasswordDialog } from "./password-dialog";
 import { prettyDay, validDay, type View, type Change } from "@/lib/schedule";
 import { releasePush, useDevicePush } from "./schedule-push";
-import { Brand, Modal, Portrait } from "./ui";
+import { Brand, Modal } from "./ui";
 import { Personal, SharedSchedule } from "./personal";
 import { signIn, request, signOut, resume, accountEvent, suppliesApi } from "./api";
 import { ExchangeCard } from "./exchanges";
@@ -185,7 +186,6 @@ export default function App() {
   const [error, setError] = useState(""),
     [toast, setToast] = useState(""),
     [offline, setOffline] = useState(false);
-  const [team, setTeam] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordChanged, setPasswordChanged] = useState(false);
   const [report, setReport] = useState<number>();
@@ -224,7 +224,6 @@ export default function App() {
     setDaily(undefined);
     setScheduleJump(0);
     setInboxJump(false);
-    setTeam(false);
     setError(message);
     setOffline(false);
     setFocus("");
@@ -383,7 +382,6 @@ export default function App() {
     setNotices(false);
     setInboxJump(false);
     setReport(undefined);
-    setTeam(false);
     setDaily(undefined);
     if (day && validDay(day)) setFocus(day);
     setScheduleJump(n => n + 1);
@@ -491,6 +489,7 @@ export default function App() {
       : <Gate {...gate} />;
   }
   const self = view.people.find((p) => p.id === view.profile);
+  const role = navigationRole(view.admin, !!view.buyer, self);
   const offers = [...(view.transfers ?? []), ...(view.exchanges ?? [])];
   const reports = view.supplies?.unread ?? [];
   const unread = reports.length > 0 ||
@@ -498,78 +497,48 @@ export default function App() {
   return (
     <>
       <Workspace
-        key={view.admin ? "manager" : view.profile}
+        key={role + "/" + view.profile}
         account={view.admin ? "manager" : view.profile}
-        admin={view.admin}
-        buyer={view.buyer}
+        role={role}
+        name={self?.name ?? (view.buyer ? "Камилла" : "Администратор")}
+        job={self?.job ?? (view.buyer ? "Закупки" : undefined)}
+        suggestedShop={self ? suggestedPoint(view.live, view.now) : undefined}
         daily={daily}
         scheduleJump={scheduleJump}
         offline={offline}
         today={view.now.slice(0,10)}
         supplies={view.supplies}
         onRead={onRead}
-        team={team}
         busy={busy}
-        select={(toTeam, today) => {
-          setTeam(toTeam);
+        select={today => {
           if (today) setFocus(view.now.slice(0, 10));
           if (!view.admin && !view.buyer) setScheduleJump(n => n + 1);
-          return true;
         }}
+        settings={() => setSettings(true)}
+        password={view.admin && document.documentElement.dataset.access === "password"
+          ? () => setPasswordOpen(true) : undefined}
+        logout={() => void exitAccount()}
         controls={
-          <>
-            <button type="button" className="icon theme-button" aria-label="Настройки приложения"
-              title="Настройки" onClick={() => setSettings(true)}>
-              <Settings />
-            </button>
-            <button
-              className="icon bell"
-              aria-label="Уведомления"
-              onClick={openNotices}
-            >
-              <Bell />
-              {unread && <i />}
-            </button>
-            {view.admin && document.documentElement.dataset.access === "password" && (
-              <button type="button" className="logout manager-password" title="Пароль администратора"
-                aria-label="Пароль администратора" onClick={() => setPasswordOpen(true)}>
-                <KeyRound />
-              </button>
-            )}
-            {view.buyer && <div className="user"><span className="who"><b>Камилла</b><small>Закупки</small></span></div>}
-            {!view.admin && self && (
-              <div className="user">
-                <Portrait p={self} />
-                <span className="who">
-                  <b title={self.name}>{self.name}</b>
-                  <small>{self.job}</small>
-                </span>
-              </div>
-            )}
-            <div className="divider" />
-            <button
-              className="logout"
-              aria-label="Выйти"
-              onClick={() => void exitAccount()}
-            >
-              <LogOut />
-              <span>Выйти</span>
-            </button>
-          </>
+          <button type="button" className="icon bell" aria-label="Уведомления" title="Уведомления" onClick={openNotices}>
+            <Bell />
+            {unread && <i />}
+          </button>
         }
       >
-        {offline && (
-          <div className="offline" role="status">
-            Нет связи. Показаны данные последней загрузки.
-          </div>
-        )}
-        {view.admin ? (
-          <Management {...{ view, focus, setFocus, mutate, busy, team }} />
-        ) : view.buyer ? (
-          <SharedSchedule {...{ view, focus, setFocus }} />
-        ) : (
-          <Personal {...{ view, focus, setFocus, mutate, busy, scheduleJump }} />
-        )}
+        {({ team, payroll, onPayroll, shortcut }) => <>
+          {offline && (
+            <div className="offline" role="status">
+              Нет связи. Показаны данные последней загрузки.
+            </div>
+          )}
+          {view.admin ? (
+            <Management {...{ view, focus, setFocus, mutate, busy, team, payroll, onPayroll, shortcut }} />
+          ) : view.buyer || (role === "management" && team) ? (
+            <SharedSchedule {...{ view, focus, setFocus }} />
+          ) : (
+            <Personal {...{ view, focus, setFocus, mutate, busy, scheduleJump, shortcut }} />
+          )}
+        </>}
       </Workspace>
       {push.invite}
       {settings && <ThemeDialog {...theme} onClose={() => setSettings(false)}>

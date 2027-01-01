@@ -1,29 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, History, SlidersHorizontal } from "lucide-react";
 import { fullDay, locationName, shops } from "@/lib/schedule";
 import { suppliesApi } from "../app/api";
 import { Message } from "../app/ui";
-import { type Catalog, type Summary, type SupplyState, names, sections } from "./model";
+import { type Catalog, type Section, type Summary, type SupplyState, names, sections } from "./model";
 import { message, ReportDialog } from "./report";
 import { CatalogEditor } from "./editor";
 import { Compose } from "./compose";
 import { Suppliers } from "./suppliers";
 import { DayReport } from "./day";
 
-type Mode = "write" | "list" | "edit" | "day" | "suppliers";
+type Mode = "write" | "list" | "day";
+type Editor = "edit" | "suppliers";
 export type RequestPage = "requests" | "history" | "settings";
 type Props = {
   account: string; admin: boolean; buyer: boolean; supplies?: SupplyState; today: string;
   section: RequestPage; openSettings: () => void;
-  initialDay?: string;
+  openHistory?: () => void; openWrite?: () => void;
+  initialDay?: string; suggestedShop?: number;
   offline: boolean;
   onRead: (id: number) => void;
 };
 
-export function Requests({ account, admin, buyer, section, openSettings, supplies, today, onRead, initialDay, offline }: Props) {
+export function Requests({ account, admin, buyer, section, openSettings, openHistory, openWrite, supplies, today, onRead, initialDay, suggestedShop, offline }: Props) {
   const canManage = admin || buyer;
-  const [selection, setMode] = useState<Mode>(buyer ? "suppliers" : admin ? "list" : "write");
-  const mode = buyer && section !== "settings" ? (section === "history" ? "list" : "day") : selection;
+  const [selection, setMode] = useState<Mode>(admin || section === "history" ? "list" : "write");
+  const [editor, setEditor] = useState<Editor | undefined>(buyer ? "suppliers" : undefined);
+  const mode = buyer && section !== "settings" ? (section === "history" ? "list" : "day") : editor ?? selection;
+  const [active, setActive] = useState<Section>("order");
   const [date, setDate] = useState(initialDay && initialDay !== today ? initialDay : "");
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, fail] = useState("");
@@ -33,10 +37,11 @@ export function Requests({ account, admin, buyer, section, openSettings, supplie
     let saved: string | null = null;
     try { saved = localStorage.getItem(shopKey); } catch {}
     try {
-      const n = Number(saved ?? sessionStorage.getItem(shopKey));
-      if (Number.isInteger(n) && shops[n]) return n;
+      saved ??= sessionStorage.getItem(shopKey);
     } catch {}
-    return 0;
+    const n = Number(saved);
+    if (saved?.trim() && Number.isInteger(n) && shops[n]) return n;
+    return suggestedShop !== undefined && shops[suggestedShop] ? suggestedShop : 0;
   });
   const switchShop = (n: number) => {
     setShop(n);
@@ -45,7 +50,7 @@ export function Requests({ account, admin, buyer, section, openSettings, supplie
   };
   const version = supplies?.version;
   const reload = () => refresh(x => x + 1);
-  const needCatalog = !buyer || section === "settings";
+  const needCatalog = admin || mode === "write" || section === "settings";
   useEffect(() => {
     if (!needCatalog) return;
     let current = true;
@@ -56,30 +61,45 @@ export function Requests({ account, admin, buyer, section, openSettings, supplie
     return () => { current = false; };
   }, [retry, version, needCatalog]);
   const unread = supplies?.unread ?? [];
-  const products = <button aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>Товары</button>;
-  const suppliers = <button aria-pressed={mode === "suppliers"} onClick={() => setMode("suppliers")}>Поставщики</button>;
+  const products = <button aria-pressed={mode === "edit"} onClick={() => setEditor("edit")}>Товары</button>;
+  const suppliers = <button aria-pressed={mode === "suppliers"} onClick={() => setEditor("suppliers")}>Поставщики</button>;
+  const history = !canManage && mode === "list";
+  function back() {
+    if (editor) setEditor(undefined);
+    else if (openWrite) openWrite();
+    else setMode("write");
+  }
   return <main className="frame rq-page">
     {buyer && section === "settings" &&
       <div role="group" aria-label="Настройки" className="rq-modes buy-editors">{suppliers}{products}</div>}
     {!buyer && <div className="rq-top">
-      <h1>Заявки</h1>
-      {mode === "write" && <span className="rq-day">{fullDay(today)}</span>}
-      <div role="group" aria-label="Раздел заявок" className={"rq-modes" + (canManage ? " rq-manage" : "")}>
-        {canManage && <button aria-pressed={mode === "day"} onClick={() => setMode("day")}>Отчёт</button>}
-        <button aria-pressed={mode === "list"} onClick={() => setMode("list")}>
-          {canManage ? "Входящие" : "История"}
-          {canManage && unread.length > 0 && <i aria-label="Есть новые заявки" />}
-        </button>
-        <button aria-pressed={mode === "write"} onClick={() => setMode("write")}>
-          Заполнить
-        </button>
-        {admin && <>{products}{suppliers}</>}
-      </div>
+      {(history || editor) && <button className="rq-icon rq-back" aria-label="Назад к заявкам" onClick={back}><ChevronLeft/></button>}
+      <h1>{history ? "История заявок" : editor ? "Настройки заявок" : "Заявки"}</h1>
+      {mode === "write" && <label className="rq-shop">
+        <select aria-label="Точка" value={shop} onChange={e => switchShop(Number(e.target.value))}>
+          {shops.map((point, i) => <option key={point.id} value={i}>{point.name}</option>)}
+        </select>
+        <ChevronDown aria-hidden="true"/>
+      </label>}
+      {admin ? <>
+        <div role="group" aria-label="Раздел заявок" className="rq-modes rq-manage">
+          {editor ? <>{products}{suppliers}</> : <>
+            <button aria-pressed={mode === "list"} onClick={() => setMode("list")}>
+              Входящие{unread.length > 0 && <i aria-label="Есть новые заявки" />}
+            </button>
+            <button aria-pressed={mode === "day"} onClick={() => setMode("day")}>Отчёт</button>
+            <button aria-pressed={mode === "write"} onClick={() => setMode("write")}>Заполнить</button>
+          </>}
+        </div>
+        {!editor && <button className="rq-icon" aria-label="Настройки заявок" title="Настройки заявок"
+          onClick={() => setEditor("edit")}><SlidersHorizontal/></button>}
+      </> : !history && <button className="rq-icon" aria-label="История заявок" title="История заявок"
+        onClick={openHistory ?? (() => setMode("list"))}><History/></button>}
     </div>}
     {offline && <div className="offline" role="status">Нет связи. Показаны данные последней загрузки.</div>}
     {mode === "day" && canManage ?
       <DayReport {...{ today, onRead, offline }} day={date || today} setDay={d => setDate(d === today ? "" : d)}
-        activity={supplies?.activity} settings={() => { setMode("suppliers"); if (buyer) openSettings(); }} />
+        activity={supplies?.activity} settings={() => { setEditor("suppliers"); if (buyer) openSettings(); }} />
       : mode === "list" ?
       <Received {...{ admin, buyer, onRead, unread }} activity={supplies?.activity} />
       : <>
@@ -90,20 +110,18 @@ export function Requests({ account, admin, buyer, section, openSettings, supplie
           ? <Suppliers {...{ catalog, admin, reload }} />
           : mode === "edit" && canManage
           ? <CatalogEditor {...{ catalog, reload }} saved={setCatalog}/>
-          : !buyer && mode === "write" && <>
-            <Points selected={shop} change={switchShop}/>
-            <Compose key={shop + "-" + catalog.version} {...{ account, shop, today, catalog, reload }}/>
-          </>
+          : !buyer && mode === "write" &&
+            <Compose key={shop + "-" + catalog.version} {...{ account, shop, today, catalog, reload, active, setActive }}/>
         : !error && <p role="status">Загружаем товары…</p>}
       </>}
   </main>;
 }
 
-function Points({ selected, change, all = false }: {
-  selected: number; change: (n: number) => void; all?: boolean;
+function Points({ selected, change }: {
+  selected: number; change: (n: number) => void;
 }) {
   return <div className="rq-points" role="group" aria-label="Точка">
-    {all && <button aria-pressed={selected === -1} onClick={() => change(-1)}>Все</button>}
+    <button aria-pressed={selected === -1} onClick={() => change(-1)}>Все</button>
     {shops.map((s, i) => <button key={s.id} aria-pressed={selected === i} onClick={() => change(i)}>
       {s.name}
     </button>)}
@@ -159,7 +177,7 @@ function Received({ admin, buyer, unread, onRead, activity }: {
   }, [shop, day, retry, cursor, latestId, cursor ? undefined : activity]);
   return <>
     <div className="rq-filters">
-      <Points selected={shop} change={i => { setCursor(undefined); setShop(i); }} all/>
+      <Points selected={shop} change={i => { setCursor(undefined); setShop(i); }}/>
       <label className="rq-calendar">
         <CalendarDays/>{day ? fullDay(day) + " " + day.slice(0, 4) : "Все даты"}
         <input aria-label="Дата заявки" type="date" value={day} onChange={e => { setCursor(undefined); filter(e.target.value); }}/>

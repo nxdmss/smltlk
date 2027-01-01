@@ -15,11 +15,12 @@ type Props = DateProps & {
   mutate: Mutate;
   busy: boolean;
   editingShift: boolean;
+  payroll: boolean;
+  onPayroll: (show: boolean) => void;
   onShift: (s: Duty) => void;
 };
 
-export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutate }: Props) {
-  const [payroll, showPayroll] = useState(false);
+export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutate, payroll, onPayroll }: Props) {
   const [query, setQuery] = useState("");
   const [pendingOnly, setPending] = useState(false);
   // Keep the account selected while the shift editor is open. Always resolve
@@ -40,10 +41,10 @@ export function Team({ view, focus, setFocus, onShift, editingShift, busy, mutat
           <span aria-live="polite">{people.length}</span>
         </div>
         <div className="crew-tabs view-switch" role="group" aria-label="Раздел команды">
-          <button type="button" aria-pressed={!payroll} onClick={() => showPayroll(false)}>
+          <button type="button" aria-pressed={!payroll} onClick={() => onPayroll(false)}>
             Сотрудники
           </button>
-          <button type="button" aria-pressed={payroll} onClick={() => showPayroll(true)}>
+          <button type="button" aria-pressed={payroll} onClick={() => onPayroll(true)}>
             Зарплаты
           </button>
         </div>

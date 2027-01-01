@@ -1730,3 +1730,110 @@
     padding-block: .15em;
   }
 }
+
+/* The same three shortcuts and two actions stay in the header at every size. */
+.shifts-head .head {
+  height: var(--header-height, 68px);
+  gap: 2em;
+  font-size: var(--desktop-size, 1rem);
+}
+.shifts-head .home .brand svg {width: calc(2.4 * var(--desktop-size, 1rem)); height: auto}
+.shifts-head nav {
+  position: static;
+  inset: auto;
+  padding: 0;
+  border: 0;
+  height: 100%;
+  justify-content: flex-start;
+  flex: none;
+  gap: 1.75em;
+}
+.shifts-head nav button {
+  height: 100%;
+  flex: none;
+  flex-direction: row;
+  font-size: 1.05em;
+  letter-spacing: -.03em;
+  font-weight: 625;
+}
+.shifts-head nav button.active {color: var(--ink); font-weight: 715}
+.shifts-head nav button.active:after {inset: calc(50% + .6em + 3px) 0 auto}
+.shifts-head .account {gap: .45em}
+.shifts-head .account > .icon {
+  width: 2.75em;
+  height: 2.75em;
+  min-height: 44px;
+}
+.shifts-head .account > .icon svg {width: 1.42em; height: 1.42em}
+.shifts-head .more-sections[data-active] {color: var(--deeper)}
+.shifts-head .bell i {width: .58em; height: .58em; right: .37em; top: .44em}
+
+.quick-profile {min-width: 0}
+.quick-profile h2 {overflow-wrap: anywhere}
+.quick-profile small {
+  display: block;
+  margin-top: 4px;
+  color: var(--mute);
+  font-size: .95rem;
+}
+.quick-list button, .guide-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.quick-list button, .guide-list button {
+  text-align: left;
+  width: 100%;
+  font-size: 1rem;
+  font-weight: 610;
+  letter-spacing: -.02em;
+}
+.quick-list button {min-height: 48px}
+.quick-list button svg {flex: none; width: 20px; height: 20px}
+.quick-list button span + svg {
+  margin-left: auto;
+  width: 17px;
+  height: 17px;
+  color: var(--mute);
+}
+.quick-break {border-top: 1px solid var(--line); margin: 8px 0}
+.quick-list .quick-exit {color: var(--deeper)}
+.guide-title .icon {margin-left: -10px}
+.guide-list button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.guide-list svg {width: 18px; height: 18px; color: var(--deeper)}
+.guide-list span {
+  grid-column: 1 / -1;
+  font-size: .92rem;
+  font-weight: 450;
+  line-height: 1.4;
+  color: var(--secondary-text, #5a6064);
+}
+@media (hover: hover) {
+  .shifts-head nav button:not(.active):hover,
+  .quick-list button:enabled:hover, .guide-list button:enabled:hover b {color: var(--deeper)}
+}
+@media (max-width: 800px) {
+  .shifts-head .head {
+    width: min(100% - 28px, 610px);
+    height: 58px;
+    gap: clamp(9px, 3.4vw, 22px);
+  }
+  .shifts-head .home .brand svg {width: clamp(24px, 7.3vw, 32px)}
+  .shifts-head nav {gap: clamp(9px, 3.5vw, 22px)}
+  .shifts-head nav button {font-size: clamp(13px, 3.83vw, 16px)}
+  .shifts-head .account {gap: 0; margin-right: -6px}
+  .shifts-head .account > .icon {width: clamp(33px, 10.5vw, 44px)}
+  .shifts-head .account > .icon svg {width: 22px; height: 22px}
+}
+@media (max-width: 359px) {
+  .shifts-head .head {width: calc(100% - 20px); gap: 8px}
+  .shifts-head nav {gap: 8px}
+  .shifts-head .account > .icon svg {width: 20px; height: 20px}
+}

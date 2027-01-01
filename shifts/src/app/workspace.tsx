@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { UsersRound } from "lucide-react";
 import { Requests, type RequestPage } from "../requests/requests";
 import { DraftContext, type OrderDrafts } from "../requests/purchase";
 import type { SupplyState } from "../requests/model";
@@ -7,58 +6,75 @@ import { Brand } from "./ui";
 import { Handbook } from "../recipes/handbook";
 import { initialBook, type IndexState } from "../recipes/library";
 import { protectRecipes } from "../recipes/privacy";
+import { bookArea, mainTab, primaryTabs, sectionFor, type Destination, type Role, type Section, type Shortcut } from "./navigation";
+import { QuickMenu } from "./quick-menu";
 
 type DailyLink = { day: string; key: string };
-type Page = { open: boolean; requests?: RequestPage; daily?: DailyLink; book: IndexState; y?: number; canBack?: boolean };
-const buyerTitles = { requests: "Отчёты", history: "История", settings: "Настройки" };
-function requestPage(buyer: boolean): RequestPage | undefined {
-  if (!buyer) return location.hash === "#requests" ? "requests" : undefined;
-  if (location.hash === "#schedule") return undefined;
-  if (location.hash === "#history") return "history";
-  if (location.hash === "#settings") return "settings";
-  return "requests";
-}
-function fromURL(buyer: boolean): Page {
-  const section = location.hash.slice(1);
-  const area = section === "techcards" || section === "training" || section === "knowledge" || section === "food"
-    ? section : undefined;
-  return { open: !buyer && !!area, requests: requestPage(buyer), book: initialBook(area) };
+type Page = { section: Section; daily?: DailyLink; book: IndexState; y?: number; canBack?: boolean };
+const titles = {
+  schedule: "Смены", team: "Команда", payroll: "Зарплаты", requests: "Заявки",
+  history: "История", settings: "Товары и поставщики", book: "База знаний",
+};
+const bookKey = (account: string) => "st-book-area." + account;
+function fromURL(role: Role, account: string): Page {
+  const hash = location.hash.slice(1);
+  let area = bookArea(hash);
+  if (!area) {
+    try { area = bookArea(localStorage.getItem(bookKey(account))); } catch {}
+  }
+  return { section: sectionFor(role, hash), book: initialBook(area) };
 }
 
 type Props = {
   account: string;
+  role: Role;
+  name: string;
+  job?: string;
+  suggestedShop?: number;
   supplies?: SupplyState;
   today: string;
   onRead: (id: number) => void;
   controls: ReactNode;
-  children: ReactNode;
-  admin: boolean;
-  buyer?: boolean;
+  children: (params: { team: boolean; payroll: boolean; onPayroll: (show: boolean) => void; shortcut?: Shortcut }) => ReactNode;
   daily?: DailyLink;
   scheduleJump: number;
   offline: boolean;
-  team: boolean;
   busy: boolean;
-  select: (team: boolean, today: boolean) => boolean;
+  select: (today: boolean) => void;
+  settings: () => void;
+  password?: () => void;
+  logout: () => void;
 };
 
-// Mount once per signed-in account. The schedule remains mounted so opening
-// a recipe doesn't lose the selected month, scrollable grid or pending edits.
-export function Workspace({ account, supplies, today, onRead, controls, children, admin, buyer = false, daily, scheduleJump, offline, team, busy, select }: Props) {
-  const [page, setPage] = useState(() => fromURL(buyer));
+// Mount once per signed-in account. Keep the schedule mounted during lookups.
+export function Workspace({ account, role, name, job, suggestedShop, supplies, today, onRead, controls,
+  children, daily, scheduleJump, offline, busy, select, settings, password, logout }: Props) {
+  const admin = role === "admin";
+  const buyer = role === "buyer";
+  const [page, setPage] = useState(() => fromURL(role, account));
+  const [shortcut, trigger] = useState<Shortcut>();
   const [drafts] = useState<OrderDrafts>(() => new Map());
-  const { open, book, requests } = page;
+  const { book, section } = page;
+  const open = section === "book";
+  const requests = section === "requests" || section === "history" || section === "settings" ? section : undefined;
+  const team = section === "team" || section === "payroll";
   const library = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (open && library.current) return protectRecipes(library.current);
   }, [open]);
+  useEffect(() => {
+    if (open) {
+      try { localStorage.setItem(bookKey(account), book.area); } catch {}
+    }
+  }, [open, book.area, account]);
   // Browser history has only a pointer. Search terms and recipes stay in memory.
   const [historyPages] = useState(() => new Map<string, Page>());
   useEffect(() => {
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
     function pop() {
-      setPage(historyPages.get(history.state?.section) ?? fromURL(buyer));
+      const current = historyPages.get(history.state?.section) ?? fromURL(role, account);
+      setPage(old => current.section === "book" ? current : { ...current, book: old.book });
     }
     window.addEventListener("popstate", pop);
     return () => {
@@ -66,17 +82,19 @@ export function Workspace({ account, supplies, today, onRead, controls, children
       window.removeEventListener("popstate", pop);
       document.title = "Смены · Small Talk";
     };
-  }, [historyPages, buyer]);
+  }, [historyPages, role, account]);
   useLayoutEffect(() => {
-    if (!open) document.title = requests ? (buyer ? buyerTitles[requests] : "Заявки") + " · Small Talk" : "Смены · Small Talk";
+    if (!open) document.title = (buyer && section === "requests" ? "Отчёты" : titles[section]) + " · Small Talk";
+    if (section !== "schedule") trigger(undefined);
     window.scrollTo(0, page.y ?? 0);
   }, [page]);
-
   function record(next: Page, push: boolean) {
     const old = history.state?.section;
     const id = !push && historyPages.has(old) ? old : crypto.randomUUID();
     historyPages.set(id, next);
-    const url = location.pathname + location.search + (next.open ? "#" + next.book.area : next.requests ? "#" + next.requests : buyer ? "#schedule" : "");
+    const hash = next.section === "book" ? next.book.area
+      : next.section === "schedule" && !buyer ? "" : next.section;
+    const url = location.pathname + location.search + (hash ? "#" + hash : "");
     if (push) history.pushState({ section: id }, "", url);
     else history.replaceState({ section: id }, "", url);
   }
@@ -86,69 +104,68 @@ export function Workspace({ account, supplies, today, onRead, controls, children
     setPage(next);
   }
   useLayoutEffect(() => {
-    if (buyer && daily) navigate({ open: false, book, requests: "requests", daily }, true);
+    if (buyer && daily) navigate({ section: "requests", book, daily }, true);
   }, [buyer, daily]);
   useLayoutEffect(() => {
-    if (scheduleJump) navigate({ open: false, book }, open || !!requests);
+    if (scheduleJump && section !== "schedule") navigate({ section: "schedule", book }, true);
   }, [scheduleJump]);
   function change(next: IndexState, push = false) {
     const same = book.area === next.area && book.foodGroup === next.foodGroup && book.id === next.id && book.section === next.section && book.q === next.q;
-    navigate({ open: true, book: next, canBack: push || (!!next.id && !!page.canBack), y: same ? window.scrollY : 0 }, push);
+    navigate({ section: "book", book: next, canBack: push || (!!next.id && !!page.canBack), y: same ? window.scrollY : 0 }, push);
   }
   function list() {
     change({ ...book, id: undefined, parent: undefined });
   }
-  function showBook() {
-    if (!open) navigate({ open: true, book }, true);
-    else if (book.id) list();
+  function showRequests(next: RequestPage, resetDay = false) {
+    if (buyer && next === "requests" && (resetDay || next === section)) {
+      navigate({ section: next, book, daily: { day: today, key: crypto.randomUUID() } }, next !== section);
+    } else if (next !== section) navigate({ section: next, book }, true);
     else window.scrollTo(0, 0);
   }
-  function schedule(toTeam = false, today = false) {
-    if (!select(toTeam, today)) return;
-    if (open || requests) navigate({ open: false, book }, true);
+  function go(to: Destination) {
+    if (to === "today" && buyer) return showRequests("requests", true);
+    if (to === "requests" || to === "history" || to === "settings") return showRequests(to);
+    if (to === "book" || bookArea(to)) {
+      if (to === "book" && open && book.id) return list();
+      const next = to === "book" ? book : initialBook(bookArea(to));
+      navigate({ section: "book", book: next }, !open || !!book.id);
+      return;
+    }
+    const next = to === "team" || to === "payroll" ? to : "schedule";
+    if (to === "mine" || to === "calculator" || to === "shared") trigger({ to });
+    if (to === "today" || to === "schedule") select(to === "today");
+    if (next !== section) navigate({ section: next, book }, true);
     else window.scrollTo(0, 0);
   }
-  function showRequests(section: RequestPage, resetDay = false) {
-    if (buyer && section === "requests" && (resetDay || section === requests)) {
-      navigate({ open: false, book, requests: section, daily: { day: today, key: crypto.randomUUID() } }, section !== requests);
-    } else if (section !== requests) navigate({ open: false, book, requests: section }, true);
-    else window.scrollTo(0, 0);
-  }
-  function tab(current: boolean) {
-    return { className: current ? "active" : "", "aria-current": current ? "page" as const : undefined };
-  }
+  const current = mainTab(role, section, book.area);
+  const tabs = primaryTabs[role];
   return (
     <>
-      <header className={"site-header shifts-head" + (buyer ? " buyer-head" : "")}>
+      <header className="site-header shifts-head">
         <div className="frame head">
-          <button className="home" aria-label="Сегодня" onClick={() => buyer ? showRequests("requests", true) : schedule(false, true)}>
+          <button className="home" aria-label="Сегодня" onClick={() => go("today")}>
             <Brand />
           </button>
           <nav aria-label="Разделы">
-            {buyer && <>
-              <button {...tab(requests === "requests")} onClick={() => showRequests("requests")}>{buyerTitles.requests}</button>
-              <button {...tab(requests === "history")} onClick={() => showRequests("history")}>{buyerTitles.history}</button>
-            </>}
-            <button {...tab(!open && !requests && !team)} onClick={() => schedule()}>График</button>
-            {buyer ? <button {...tab(requests === "settings")} onClick={() => showRequests("settings")}>{buyerTitles.settings}</button>
-              : <>
-                <button {...tab(open)} onClick={showBook}>Техкарты</button>
-                <button {...tab(!!requests)} onClick={() => showRequests("requests")}>Заявки</button>
-              </>}
-            {admin && (
-              <button {...tab(!open && !requests && team)} aria-label="Команда" disabled={busy} onClick={() => schedule(true)}>
-                <UsersRound aria-hidden="true" /><span>Команда</span>
-              </button>
-            )}
+            {tabs.map(([to, label]) => <button key={to} className={current === to ? "active" : ""}
+              aria-current={current === to ? "page" : undefined} disabled={to === "team" && busy}
+              onClick={() => go(to)}>{label}</button>)}
           </nav>
-          <div className="account">{controls}</div>
+          <div className="account">
+            {controls}
+            <QuickMenu {...{role, name, job, busy, go, settings, password, logout}} active={!tabs.some(([to]) => to === current)}/>
+          </div>
         </div>
       </header>
-      {/* The buyer starts in requests. Measure the schedule on its first visible render. */}
-      <main className="frame workspace" hidden={open || !!requests}>{buyer && requests ? null : children}</main>
+      <main className="frame workspace" hidden={open || !!requests}>
+        {buyer && requests ? null : children({ team, payroll: section === "payroll", shortcut,
+          onPayroll: show => go(show ? "payroll" : "team") })}
+      </main>
       {requests && <DraftContext.Provider value={drafts}>
-        <Requests key={page.daily?.key} initialDay={page.daily?.day} section={requests} openSettings={() => showRequests("settings")}
-          {...{ account, admin, buyer, supplies, today, onRead, offline }} />
+        <Requests key={page.daily?.key ?? requests} initialDay={page.daily?.day} section={requests}
+          openSettings={() => showRequests("settings")} openHistory={() => showRequests("history")}
+          openWrite={() => showRequests("requests")}
+          {...{ account, admin, buyer, supplies, today, onRead, offline, suggestedShop }} />
       </DraftContext.Provider>}
       <main ref={library} className="frame library" hidden={!open}>
         <Handbook account={account} admin={admin} active={open} state={book} change={change}

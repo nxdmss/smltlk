@@ -42,17 +42,19 @@ function submission(draft: Draft, shop: number): Submission {
     kamila: amounts(draft.kamila), needs: draft.needs.map(s => s.trim()).filter(Boolean),
   };
 }
-type Props = { catalog: Catalog; shop: number; today: string; account: string; reload: () => void };
+type Props = {
+  catalog: Catalog; shop: number; today: string; account: string; reload: () => void;
+  active: Section; setActive: (section: Section) => void;
+};
 type Review = Attempt & { contents: Contents };
 
-export function Compose({ catalog, shop, today, account, reload }: Props) {
+export function Compose({ catalog, shop, today, account, reload, active, setActive }: Props) {
   const key = "st-rq.v1." + account + "." + shop;
   const watch = useCallback((notify: () => void) => watchDraft(key, notify), [key]);
   const source = useSyncExternalStore(watch, () => readDraft(key));
   const draft = useMemo(() => load(source, catalog), [source, catalog]);
   const attempt = draft.attempt;
   const updated = draft.version !== catalog.version;
-  const [active, setActive] = useState<Section>("order");
   const [review, show] = useState<Review>();
   const [confirming, setConfirming] = useState(false);
   const [sent, finish] = useState<Receipt>();
@@ -163,13 +165,13 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
     {updated && !sent && <p className="rq-update" role="status">Список товаров изменился. Проверьте остатки и заказ ещё раз.</p>}
     {active === "order" && reminder}
     <div className="rq-work">
-      <fieldset className="rq-fields" disabled={!!attempt}>
-        <div className="rq-subhead">
+      <fieldset className="rq-fields" disabled={!!attempt} aria-label={titles[active]}>
+        {active !== "order" && <div className="rq-subhead">
           <h2>{titles[active]}</h2>
-          {active !== "order" && products.length > 0 && <button type="button" className="rq-zero" onClick={zeros}
+          {products.length > 0 && <button type="button" className="rq-zero" onClick={zeros}
             disabled={!undo && products.every(p => !!draft[active][p.id])}>
             {undo ? "Отменить нули" : "Пустые в ноль"}</button>}
-        </div>
+        </div>}
         {products.length ? <ProductGroups items={products} pool={pool} row={p =>
           <Counter key={active + p.id} product={p} section={active} value={draft[active][p.id] ?? ""}
             update={value => update({ [active]: { ...draft[active], [p.id]: value } })} />
@@ -182,12 +184,12 @@ export function Compose({ catalog, shop, today, account, reload }: Props) {
           <span>{names[s]}</span><b>{filled[s] || "–"}</b>
         </div>)}
         {!confirming && <Message error={error}/>}
-        <div className="rq-submit">
+        {(total > 0 || attempt) && <div className="rq-submit">
           <span>{place}<small>{total ? "Позиций · " + total : "Нет позиций"}</small></span>
-          <button type="button" className="primary" disabled={!total && !attempt} onClick={preview}>
+          <button type="button" className="primary" onClick={preview}>
             {attempt ? "Проверить отправку" : "Проверить заявку"}
           </button>
-        </div>
+        </div>}
       </aside>
     </div>
     {confirming && <Modal title={sent ? "Отправлено" : "Заявка · " + place} onClose={close}>

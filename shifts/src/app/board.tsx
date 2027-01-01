@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import {
   station,
   type PublicShift,
@@ -22,16 +21,16 @@ import {
   stepMonth,
   weekNames,
 } from "@/lib/schedule";
-import { MonthSheet } from "./month-sheet";
+import { MonthSheet, useShiftName } from "./month-sheet";
 import { datesInMonth } from "@/lib/month-grid";
 import { roleLabel } from "@/lib/full-shifts";
-import { Arrows, Modal, Row, StaffName } from "./ui";
+import { Arrows, Modal, Row } from "./ui";
 
 export type DateProps = { focus: string; setFocus: (d: string) => void };
-type BoardProps = DateProps & { view: View; filter: string; table?: boolean };
+type BoardProps = DateProps & { view: View; filter: number; table?: boolean };
 export const monthDays = datesInMonth;
 export const monthWeeks = (d: string) => Array.from(new Set(monthDays(d).map(monday)));
-export function MonthBar({ focus, setFocus, today }: DateProps & { today: string }) {
+export function MonthBar({ focus, setFocus, today, showToday = true }: DateProps & { today: string; showToday?: boolean }) {
   return (
     <div className="month-bar">
       <h2>{monthTitle(focus)}</h2>
@@ -42,7 +41,7 @@ export function MonthBar({ focus, setFocus, today }: DateProps & { today: string
           setFocus(next === startOfMonth(today) ? today : next);
         }}
       />
-      {focus !== today && (
+      {showToday && focus !== today && (
         <button className="return" onClick={() => setFocus(today)}>
           Сегодня
         </button>
@@ -50,27 +49,27 @@ export function MonthBar({ focus, setFocus, today }: DateProps & { today: string
     </div>
   );
 }
-export function BranchPicker({ value, choose }: { value: string; choose: (v: string) => void }) {
+export function BranchPicker({ value, choose }: { value: number; choose: (v: number) => void }) {
   return (
-    <div className="select branch-select">
-      <select aria-label="Выбрать точку" value={value} onChange={(e) => choose(e.target.value)}>
-        <option value="">Все точки</option>
-        {shops.map((s, i) => (
-          <option key={s.id} value={i}>
-            {locationName(i)}
-          </option>
-        ))}
-      </select>
-      <ChevronDown />
+    <div className="location-tabs" aria-label="Точки" role="group">
+      {shops.map((s, i) => (
+        <button type="button" aria-pressed={i === value} key={s.id} onClick={() => choose(i)}>
+          {locationName(i)}
+        </button>
+      ))}
+      <button type="button" aria-pressed={value === -1} onClick={() => choose(-1)}>
+        Все<span> точки</span>
+      </button>
     </div>
   );
 }
 export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
   const [detail, setDetail] = useState<PublicShift | null>(null);
+  const shiftName = useShiftName(view);
   const today = view.now.slice(0, 10),
     month = startOfMonth(focus);
   const range = monthDays(focus);
-  const sections = shops.map((_, i) => i).filter((i) => !filter || i === Number(filter));
+  const sections = shops.map((_, i) => i).filter((i) => filter < 0 || i === filter);
   const bySlot = new Map<string, PublicShift[]>();
   for (const entry of view.board) {
     if (startOfMonth(entry.day) !== month) continue;
@@ -121,9 +120,10 @@ export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
         className={"assignment " + (period === "full" ? "full-day" : period) + (p.mine ? " mine" : "")}
         key={[p.name, p.status, p.start].join("/")}
         aria-label={label}
+        title={label}
         onClick={() => setDetail(p)}
       >
-        <StaffName name={p.name} status={p.status} />
+        {shiftName(p.name, p.status)}
         {roleLabel(p) && <em>{roleLabel(p)}</em>}
       </button>
     );
@@ -152,12 +152,12 @@ export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
     );
   }
   return (
-    <section className={"board " + (filter ? "filtered" : "")}>
+    <section className={"board " + (filter >= 0 ? "filtered" : "")}>
       {table ? (
         <MonthSheet
           view={view}
           focus={focus}
-          branch={filter === "" ? -1 : Number(filter)}
+          branch={filter}
           onDetail={setDetail}
         />
       ) : (
@@ -167,6 +167,7 @@ export function Board({ view, focus, setFocus, filter, table }: BoardProps) {
               <button
                 key={day}
                 aria-label={fullDay(day)}
+                aria-current={day === today ? "date" : undefined}
                 aria-pressed={day === focus}
                 onClick={() => setFocus(day)}
                 className={day === today ? "today" : ""}

@@ -3,7 +3,7 @@ import type { Correction, Daily, Directory, Supplier } from "../requests/purchas
 import type { Academy, Assessment, FoodBook, FoodEdit, TrainingSubmission } from "../recipes/academy";
 import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
-if (typeof location !== "undefined" && location.hash && !["#techcards", "#food", "#training", "#knowledge", "#requests", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
+if (typeof location !== "undefined" && location.hash && !["#techcards", "#food", "#training", "#knowledge", "#requests", "#team", "#payroll", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/api/" + action, {

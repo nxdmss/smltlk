@@ -1,64 +1,5 @@
-/* Same type, palette and square geometry as the staff schedule. */
-.shifts-head .head{gap:36px;height:68px}
-.shifts-head .brand svg{width:39px;height:auto}
-.shifts-head nav{gap:28px;position:static;inset:auto;height:100%;padding:0;border:0}
-.shifts-head nav button{flex:none;flex-direction:row;height:100%}
-.shifts-head nav button.active{color:var(--ink)}
-.shifts-head nav button{font-size:1.085rem;letter-spacing:-.03em;font-weight:595;position:relative}
-.shifts-head nav .active{font-weight:720}
-.shifts-head .account{gap:16px}
-.shifts-head .who{display:block}
-.shifts-head .who b{font-size:1rem}
-@media(max-width:960px){
- .shifts-head .head{gap:25px}
-}
-@media (min-width:741px) and (max-width:800px){
- .shifts-head .head,main.frame.library{width:calc(100% - 36px)}
-}
-@media(max-width:740px){
- .shifts-head .head{gap:21px;height:58px}
- .shifts-head .brand svg{width:32px;height:auto}
- .shifts-head nav{gap:20px}
- .shifts-head nav button{font-size:1rem;font-weight:575}
- .shifts-head nav button.active{font-weight:705}
- .shifts-head .account{gap:9px}
- .shifts-head .who b{font-size:.955rem}
- .shifts-head :is(.bell,.theme-button){width:36px;height:42px}
- .shifts-head :is(.bell,.theme-button) svg{width:21px;height:21px}
-}
-@media(max-width:390px){
- .shifts-head .head{gap:15px}
- .shifts-head nav{gap:15px}
- .shifts-head .account{gap:4px}
- .shifts-head .brand svg{width:29px}
- .shifts-head nav button{font-size:.965rem}
-}
-@media(max-width:354px){
- .shifts-head .account .user{display:none}
-}
-
 main.workspace[hidden],main.library[hidden]{display:none}
-.shifts-head nav,.shifts-head :is(.bell,.theme-button),.shifts-head .logout,.shifts-head .home{flex-shrink:0}
-.shifts-head .account,.shifts-head .user,.shifts-head .who{min-width:0}
-.shifts-head .user .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.shifts-head .user .who small{display:none}
-.shifts-head .account .user .avatar,.shifts-head nav button svg{display:none}
 .book-status{display:grid;justify-items:center;gap:14px;padding:48px 0;color:var(--mute)}
-@media(max-width:520px){
- .shifts-head nav button svg{display:block;width:21px;height:21px;color:inherit}
- .shifts-head nav button span{display:none}
- .shifts-head .head{gap:clamp(10px,4vw,18px)}
- .shifts-head nav{gap:clamp(12px,4vw,18px)}
- .shifts-head .account{gap:4px}
- .shifts-head .logout{padding:0;width:31px}
-}
-@media(max-width:354px){
- .shifts-head nav{gap:10px}
- .shifts-head .head{gap:10px}
- .shifts-head .account{gap:0}
- .shifts-head .brand svg{width:24px}
- .shifts-head nav button{font-size:.92rem}
-}
 
 /* The recipe sheet is a single level. Every cell opens one recipe. */
 main.frame.library {
@@ -164,6 +105,7 @@ main.frame.library {
   height:2px;
   background:currentColor;
 }
+.sheet-groups button[aria-pressed=true]:after {background:var(--red);bottom:.24em;height:3px}
 .menu-sheet {margin-top:24px}
 .menu-sheet+.menu-sheet {margin-top:36px}
 .menu-sheet h2 {
@@ -338,10 +280,12 @@ main.frame.library {
   .menu-sheet+.menu-sheet {margin-top:28px}
   .menu-sheet h2 {font-size:1.48rem;margin-bottom:12px}
   .sheet-toolbar {padding-top:7px}
-  .sheet-groups {display:grid;grid-template-columns:repeat(4,1fr);gap:0}
-  .sheet-groups button {font-size:.945rem;min-height:38px}
-  .sheet-groups button[aria-pressed=true] {color:var(--surface);background:var(--ink)}
-  .sheet-groups button[aria-pressed=true]:after {display:none}
+  .sheet-groups {
+    justify-content:flex-start;gap:1.15em;overflow-x:auto;min-width:0;
+    scrollbar-width:none;overscroll-behavior-x:contain
+  }
+  .sheet-groups::-webkit-scrollbar {display:none}
+  .sheet-groups button {flex:none;font-size:.945rem;min-height:40px}
   .sheet-search input[type="search"] {height:43px}
   .sheet-search {gap:8px}
   .recipe-tools {margin-bottom:6px}
@@ -384,22 +328,6 @@ main.frame.library {
 }
 
 @media (min-width:1181px) {
-  .shifts-head .head {
-    height:var(--header-height);
-    font-size:var(--desktop-size);
-    gap:2.2em;
-  }
-  .shifts-head .brand svg {width:calc(2.4 * var(--desktop-size))}
-  .shifts-head nav {gap:1.75em}
-  .shifts-head nav button {font-size:1.05em}
-  .shifts-head .account {gap:1em}
-  .shifts-head .who b {font-size:1em;max-width:12em}
-  .site-header.shifts-head .user .who small {font-size:.75em}
-  .shifts-head .logout {font-size:.94em}
-  .shifts-head .account svg,.shifts-head nav svg {width:1.26em;height:1.26em}
-  .shifts-head :is(.bell,.theme-button) {width:2.25em;height:2.25em}
-  .shifts-head .bell i {width:.6em;height:.6em;right:.3em;top:.27em}
-  .shifts-head .divider {height:1.6em}
   main.frame.library {
     font-size:var(--desktop-size);
     --sheet-gap:var(--desktop-size);
@@ -422,26 +350,15 @@ main.frame.library {
 }
 
 /* Training and the display guide share the recipe sheet's navigation and palette. */
-.book-nav, .learn-switch, .book-nav button, .learn-switch button, .learn-start,
+.book-nav, .book-nav button, .learn-start,
 .level-head, .level-head span, .learn-node, .learn-practice h3, .exam-head,
 .answer-list button, .check-actions, .food-time {display:flex;align-items:center}
-.book-nav {gap:.24em;margin:0 0 .45em}
+.book-nav {gap:4px;margin:0 0 .65em}
 .book-nav button {
-  min-height:2.75em;justify-content:center;gap:.45em;min-width:9em;padding:0 1.15em;
+  min-height:2.8em;justify-content:center;min-width:8em;padding:0 1.25em;
   font-weight:600;letter-spacing:-.025em;background:var(--soft);color:var(--quiet)
 }
 .book-nav button[aria-pressed=true] {background:var(--ink);color:var(--surface)}
-.book-nav svg {width:1.28em;height:1.28em}
-.learn-switch {gap:1.55em;margin-bottom:1em}
-.learn-switch button {
-  position:relative;min-height:2.7em;gap:.45em;font-weight:595;
-  letter-spacing:-.02em;color:var(--quiet)
-}
-.learn-switch button[aria-pressed=true] {font-weight:710;color:var(--ink)}
-.learn-switch button[aria-pressed=true]::after {
-  content:"";position:absolute;inset:auto 0 .3em;height:3px;background:var(--red)
-}
-.learn-switch svg {width:1.12em;height:1.12em}
 .learn-cover {
   position:relative;display:flex;align-items:center;justify-content:space-between;
   overflow:hidden;background:var(--band);color:var(--caption);isolation:isolate
@@ -549,7 +466,7 @@ main.frame.library {
   font:400 1rem/1.35 Golos,Arial,sans-serif;resize:vertical;padding:.6em;width:100%
 }
 @media (hover:hover) {
-  .book-nav button[aria-pressed=false]:hover,.learn-switch button:hover {color:var(--deeper)}
+  .book-nav button[aria-pressed=false]:hover {color:var(--deeper)}
   .learn-node[data-done=true]:hover {background:var(--paper)}
   .learn-node[aria-current]:hover,.learn-start:hover {background:#282a2d;color:white}
   .answer-list button:enabled:hover {border-color:var(--ink)}
@@ -559,10 +476,9 @@ main.frame.library {
   .learn-summary {padding:1.5em}
 }
 @media(max-width:740px) {
-  .book-nav {display:grid;grid-template-columns:.95fr 1.28fr 1.1fr;gap:3px;margin-bottom:4px}
-  .book-nav button {padding:0;gap:.3em;font-size:clamp(.8rem,3.82vw,1rem);min-width:0;min-height:2.82em}
+  .book-nav {display:grid;grid-template-columns:1fr .63fr 1.1fr 1.28fr;gap:3px;margin-bottom:7px}
+  .book-nav button {padding:0;font-size:clamp(.79rem,3.8vw,1rem);min-width:0;min-height:42px}
   .learn-route {grid-template-columns:1fr;margin-top:1.32em}
-  .learn-switch {justify-content:space-between;gap:.6em;font-size:.97rem;margin-bottom:.6em}
   .learn-cover .course-art {right:2%;width:38%}
   .learn-summary {padding:1.1em}
   .learn-summary p {font-size:.92em}
@@ -575,7 +491,6 @@ main.frame.library {
   .learn-page .recipe-tools button {font-size:.9em}
 }
 @media(max-width:694px) {
-  .food-toolbar .sheet-groups {grid-template-columns:repeat(3,1fr)}
 }
 @media(max-width:534px) {
   .learn-summary {max-width:64%}
@@ -585,7 +500,7 @@ main.frame.library {
 }
 @media(max-width:379px) {
   .learn-summary {padding:.9em .8em;max-width:68%}
-  .learn-summary p,.learn-start,.learn-switch,.level-head span {font-size:.845em}
+  .learn-summary p,.learn-start,.level-head span {font-size:.845em}
   .learn-start {padding-inline:.7em}
   .learn-summary h1 {font-size:1.65em}
   .learn-cover .course-art {width:39%}
@@ -593,7 +508,6 @@ main.frame.library {
   .learn-check :is(.primary,.secondary) {font-size:.9em}
   .learn-page .recipe-tools button {font-size:.83em}
   .learn-route h2 {font-size:1.3rem}
-  .book-nav svg {display:none}
 }
 
 .practice-box {border:1px solid var(--outline);padding:1em;margin-bottom:1em}

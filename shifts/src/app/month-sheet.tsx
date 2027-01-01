@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Grid2X2, Table2, Sun, Moon, Plus } from "lucide-react";
+import { Grid2X2, Table2, Sun, Moon, Plus, Star } from "lucide-react";
 import {
   dow,
   fullDay,
   hoursLabel,
   locationName,
   monthTitle,
+  normalizeSearch,
   num,
   startOfMonth,
   weekNames,
@@ -14,7 +15,6 @@ import {
   type View,
 } from "@/lib/schedule";
 import { attendanceLabel, roleLabel, type Duty } from "@/lib/full-shifts";
-import { StaffName } from "./ui";
 import { monthGrid, weekdayClass, type SheetEntry } from "@/lib/month-grid";
 import { sheetStyle } from "@/lib/sheet-color";
 import { enableSheetZoom } from "./sheet-zoom";
@@ -39,7 +39,7 @@ export function useTableView(area: "admin" | "staff" | "buyer") {
 
 export function ViewSwitch({ table, select }: ReturnType<typeof useTableView>) {
   return (
-    <div className="view-switch" role="group" aria-label="Вид графика">
+    <div className="view-switch schedule-views" role="group" aria-label="Вид графика">
       <button
         type="button"
         aria-label="Плитки"
@@ -64,6 +64,35 @@ export function ViewSwitch({ table, select }: ReturnType<typeof useTableView>) {
   );
 }
 
+// Labels from the server distinguish namesakes by role and, when needed,
+// by number. Keep those distinctions even without a second line on a tile.
+export function useShiftName(view: View) {
+  const ambiguous = useMemo(() => {
+    const roles = new Map<string, string>();
+    const duplicates = new Set<string>();
+    function remember(name: string, status = "") {
+      const key = normalizeSearch(name);
+      const role = status.split(" · ")[0];
+      if (roles.has(key) && roles.get(key) !== role) duplicates.add(key);
+      roles.set(key, role);
+    }
+    if (view.admin) view.people.forEach(p => remember(p.name, p.job));
+    else view.board.forEach(s => remember(s.name, s.status));
+    return duplicates;
+  }, [view.admin, view.people, view.board]);
+
+  return (name: string, status = "") => {
+    const [role, number] = status.split(" · ");
+    const senior = role === "Старший бариста";
+    const clarify = ambiguous.has(normalizeSearch(name)) && !senior && role !== "Бариста";
+    return <b className="shift-name">
+      {name}{number && " №" + number}
+      {clarify && <span className="shift-hint"> {role === "Кассир" ? "кас." : role}</span>}
+      {senior && <Star aria-hidden="true" fill="currentColor" />}
+    </b>;
+  };
+}
+
 type Props = {
   view: View;
   focus: string;
@@ -74,6 +103,7 @@ type Props = {
 };
 export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  const shiftName = useShiftName(view);
   const month = startOfMonth(focus),
     today = view.now.slice(0, 10);
   const { dates, groups, changed } = useMemo(() => monthGrid(view, month, branch), [view, month, branch]);
@@ -115,7 +145,7 @@ export function MonthSheet({ view, focus, branch, busy, onEdit, onDetail }: Prop
         onClick={() => (entry.duty ? onEdit?.(entry.duty) : onDetail?.(entry))}
         disabled={busy}
       >
-        {entry.vacant ? <Plus /> : <StaffName name={entry.name} status={entry.status} />}
+        {entry.vacant ? <Plus /> : shiftName(entry.name, entry.status)}
         {job && <small>{job.replaceAll(" ", "")}</small>}
       </button>
     );

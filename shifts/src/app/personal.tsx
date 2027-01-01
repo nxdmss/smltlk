@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Pencil, ChevronRight, ArrowLeftRight, ArrowRight } from "lucide-react";
+import { Pencil, ChevronRight, ArrowLeftRight, ArrowRight, Ellipsis, CalendarCheck2 } from "lucide-react";
 import {
   type View,
   add,
@@ -32,34 +32,62 @@ import {
 } from "@/lib/full-shifts";
 import { Offer, ExchangeCard } from "./exchanges";
 import { money, employeeMonth, rateDates } from "@/lib/pay";
+import type { Shortcut } from "./navigation";
 import type { Mutate } from "./page";
 import { Phase, Modal, ShiftInfo, Row } from "./ui";
 import { ViewSwitch, useTableView } from "./month-sheet";
 import { Board, BranchPicker, MonthBar, monthDays, type DateProps } from "./board";
 
 const job = (s: Duty, detailed = false) => roleLabel({ mark: s.mark, switchAt: roleChange(s) }, detailed);
-type Props = DateProps & { view: View; busy: boolean; mutate: Mutate; scheduleJump: number };
+type Props = DateProps & { view: View; busy: boolean; mutate: Mutate; scheduleJump: number; shortcut?: Shortcut };
+
+function BoardPeriod({ focus, setFocus, today, layout }: DateProps & {
+  today: string;
+  layout?: ReturnType<typeof useTableView>;
+}) {
+  const [more, setMore] = useState(false);
+  return <div className="staff-period">
+    <MonthBar {...{ focus, setFocus, today }} showToday={!layout} />
+    {layout && <>
+      <button type="button" className="icon week-more" aria-label="Вид графика"
+        title="Вид графика" onClick={() => setMore(true)}>
+        <Ellipsis />
+      </button>
+      {more && <Modal title="Вид графика" small onClose={() => setMore(false)}>
+        <ViewSwitch table={layout.table} select={next => {
+          layout.select(next);
+          setMore(false);
+        }} />
+        {focus !== today && <div className="menu-list week-options">
+          <button type="button" onClick={() => { setFocus(today); setMore(false); }}>
+            <CalendarCheck2 /> Сегодня
+          </button>
+        </div>}
+      </Modal>}
+    </>}
+  </div>;
+}
+
 export function SharedSchedule({ view, focus, setFocus }: DateProps & { view: View }) {
-  const [filter, setFilter] = useState("");
-  const layout = useTableView("buyer");
+  const [filter, setFilter] = useState(-1);
+  const layout = useTableView(view.buyer ? "buyer" : "staff");
   return <div className="staff-overview" aria-label="Общий график">
     <div className="staff-controls">
-      <div className="staff-period"><MonthBar {...{focus, setFocus}} today={view.now.slice(0, 10)} /></div>
+      <BoardPeriod {...{focus, setFocus, layout}} today={view.now.slice(0, 10)} />
       <div className="staff-layout">
         <BranchPicker value={filter} choose={setFilter} />
-        <ViewSwitch {...layout} />
       </div>
     </div>
     <Board table={layout.table} {...{view, focus, setFocus, filter}} />
   </div>;
 }
 
-export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump }: Props) {
+export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump, shortcut }: Props) {
   const today = view.now.slice(0, 10),
     month = startOfMonth(focus);
   const layout = useTableView("staff");
   const [shared, setShared] = useState(false),
-    [filter, setFilter] = useState("");
+    [filter, setFilter] = useState(-1);
   const [pop, setPop] = useState<Duty | "day" | "totals" | null>(null);
   const [offering, offer] = useState<"swap" | "transfer" | null>(null);
   const selectedDay = useRef<HTMLButtonElement>(null);
@@ -67,12 +95,19 @@ export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump }: 
     if (!scheduleJump) return;
     setPop(null);
     offer(null);
-    setFilter("");
+    setFilter(-1);
     setShared(false);
     // Let the workspace reveal the month before checking a late-month date.
     const frame = requestAnimationFrame(() => selectedDay.current?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
   }, [scheduleJump]);
+  useLayoutEffect(() => {
+    if (shortcut?.to === "shared") setShared(true);
+    if (shortcut?.to === "mine") {
+      offer(null);
+      setPop("totals");
+    }
+  }, [shortcut]);
   const { pay, time, periods } = employeeMonth(view.people[0], view, month, view.now);
   const shifts = duties(view.live, view),
     next = shifts.find((s) => endStamp(s) > view.now);
@@ -121,13 +156,10 @@ export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump }: 
           )}
         </button>
         <div className="staff-controls">
-          <div className="staff-period">
-            <MonthBar {...{ focus, setFocus, today }} />
-          </div>
+          <BoardPeriod {...{ focus, setFocus, today }} layout={shared ? layout : undefined} />
           {shared && (
             <div className="staff-layout">
               <BranchPicker value={filter} choose={setFilter} />
-              <ViewSwitch {...layout} />
             </div>
           )}
           <div className="staff-switch">
@@ -167,6 +199,7 @@ export function Personal({ view, focus, setFocus, busy, mutate, scheduleJump }: 
                 <button
                   key={day}
                   ref={day === focus ? selectedDay : null}
+                  aria-current={day === today ? "date" : undefined}
                   onClick={() => {
                     setFocus(day);
                     if (list.length === 1) setPop(list[0]);

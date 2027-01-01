@@ -9,7 +9,6 @@
 .week-spot,
 .day-label,
 .location-strip,
-.week-copy,
 .menu-list button,
 .timing legend {
   display: flex;
@@ -34,7 +33,7 @@
   --text: var(--dark-ink, #26282a);
 }
 .wk-toolbar {
-  gap: 16px;
+  gap: 10px;
   margin-bottom: 4px;
 }
 .wk-toolbar h1,
@@ -44,21 +43,30 @@
   letter-spacing: -0.045em;
 }
 .wk-toolbar h1 {
+  order: -1;
   line-height: 1.13;
   white-space: nowrap;
 }
 .wk-toolbar h1 button {
   display: block;
+  min-height: 44px;
   letter-spacing: inherit;
   line-height: inherit;
 }
-.wk-toolbar .arrows {
-  flex: none;
-  gap: 0;
+.wk-toolbar .arrows,
+.staff-period .month-bar .arrows {
+  display: contents;
 }
-.wk-toolbar .arrows .icon {
-  height: 40px;
-  width: 36px;
+.wk-toolbar .arrows .icon:first-child,
+.staff-period .month-bar .arrows .icon:first-child {
+  order: -2;
+}
+.wk-toolbar .arrows .icon,
+.wk-toolbar .plan-trigger,
+.staff-period .month-bar .arrows .icon,
+.week-more.icon {
+  min-width: 44px;
+  min-height: 44px;
 }
 .wk-toolbar .arrows svg {
   width: 21px;
@@ -82,18 +90,8 @@
 }
 .range-short,
 .day-abbr,
-.mobile-release,
-.copy-mobile {
+.mobile-release {
   display: none;
-}
-.week-copy {
-  height: 42px;
-  font-size: 0.95rem;
-  font-weight: 530;
-  gap: 8px;
-}
-.week-copy svg {
-  width: 17px;
 }
 .release-btn {
   min-height: 42px;
@@ -103,13 +101,15 @@
   border-bottom: 1px solid var(--outline);
 }
 .location-tabs button {
-  font-size: 1.02rem;
+  font-size: 1rem;
+  min-width: 44px;
+  min-height: 44px;
   white-space: nowrap;
   font-weight: 570;
   letter-spacing: -0.015em;
   position: relative;
   color: var(--mute);
-  padding: 9px 1px 11px;
+  padding: 8px 0;
 }
 .location-tabs button[aria-pressed="true"] {
   color: var(--ink);
@@ -117,7 +117,7 @@
 .location-tabs button[aria-pressed="true"]::after {
   content: "";
   position: absolute;
-  inset: auto 0 -1px;
+  inset: auto 0 5px;
   height: 3px;
   background: var(--red);
 }
@@ -219,10 +219,24 @@
 .period-slots.am .week-spot.changed {
   border-inline-start-color: var(--ink);
 }
-.week-spot .staff-name {
+.week-spot .shift-name {
+  margin-right: auto;
+}
+.shift-name {
   overflow-wrap: anywhere;
   min-width: 0;
-  margin-right: auto;
+  font-weight: 610;
+}
+.shift-name .shift-hint {
+  font-size: .83em;
+  font-weight: 510;
+}
+.shift-name svg {
+  display: inline;
+  height: .8em;
+  width: .8em;
+  margin-left: .22em;
+  vertical-align: .04em;
 }
 .role-letter {
   font-size: 0.84em;
@@ -230,7 +244,7 @@
   white-space: nowrap;
   text-align: right;
 }
-.week-spot svg {
+.week-spot > svg {
   height: 16px;
   width: 16px;
 }
@@ -524,7 +538,6 @@ dialog:has(.name-grid) {
 }
 @media (hover: hover) {
   .team-link:hover,
-  .week-copy:hover,
   .wk-toolbar h1 button:hover,
   .location-tabs button:hover {
     color: var(--deeper);
@@ -547,9 +560,6 @@ dialog:has(.name-grid) {
   .week-actions > .state-text:has(+ button) {
     display: none;
   }
-  .wk-toolbar .week-copy {
-    font-size: 0.88rem;
-  }
   .wk-toolbar h1 {
     font-size: 1.75rem;
   }
@@ -571,7 +581,7 @@ dialog:has(.name-grid) {
     padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
   .wk-toolbar {
-    gap: 5px;
+    gap: 3px;
     margin-bottom: 1px;
   }
   .wk-toolbar h1,
@@ -580,28 +590,16 @@ dialog:has(.name-grid) {
     letter-spacing: -0.043em;
     font-weight: 720;
   }
-  .wk-toolbar .arrows {
-    gap: 1px;
-  }
-  .wk-toolbar .arrows .icon {
-    width: 36px;
-    height: 40px;
-  }
-  .wk-toolbar .week-more {
-    margin-left: auto;
+  .wk-toolbar .arrows .icon,
+  .staff-period .month-bar .arrows .icon,
+  .wk-toolbar .plan-trigger,
+  .week-more.icon {
+    min-width: 0;
+    width: 42px;
+    height: 44px;
   }
   .week-actions {
     display: none;
-  }
-  .copy-mobile {
-    display: flex;
-    justify-content: center;
-    padding-top: 4px;
-  }
-  .copy-mobile button {
-    font-size: 0.905rem;
-    gap: 6px;
-    color: var(--deeper);
   }
   .location-tabs {
     justify-content: space-between;
@@ -609,12 +607,11 @@ dialog:has(.name-grid) {
   }
   .location-tabs button {
     font-size: 0.95rem;
-    min-height: 42px;
-    flex: 0 0 auto;
-    padding: 10px 5px 12px;
+    text-align: center;
+    padding: 8px 4px;
   }
   .location-tabs button[aria-pressed="true"]:after {
-    height: 2px;
+    height: 3px;
   }
   .location-strip {
     font-size: 1.08rem;
@@ -660,12 +657,6 @@ dialog:has(.name-grid) {
   }
 }
 @media (max-width: 390px) {
-  .wk-toolbar .arrows .icon {
-    width: 32px;
-  }
-  .wk-toolbar .week-more {
-    width: 32px;
-  }
   .location-tabs button {
     font-size: 0.91rem;
   }
@@ -683,8 +674,11 @@ dialog:has(.name-grid) {
   .wk-toolbar {
     gap: 2px;
   }
-  .wk-toolbar .arrows .icon {
-    width: 30px;
+  .wk-toolbar .arrows .icon,
+  .staff-period .month-bar .arrows .icon,
+  .wk-toolbar .plan-trigger,
+  .week-more.icon {
+    width: 36px;
   }
   .location-tabs button {
     font-size: 0.88rem;
@@ -829,12 +823,9 @@ dialog:has(.name-grid) {
   .day-label strong {
     font-size: 1.34em;
   }
-  .wk-toolbar :is(.release-btn, .state-text, .week-copy, .return) {
+  .wk-toolbar :is(.release-btn, .state-text) {
     font-size: .92em;
     min-height: 2.4em;
-  }
-  .week-spot .staff-status {
-    font-size: .75em;
   }
 }
 
@@ -842,7 +833,7 @@ dialog:has(.name-grid) {
 html:has(.wk-toolbar) {
   scrollbar-gutter: stable;
 }
-.workspace.frame:has(.wk-toolbar .view-switch) {
+.workspace.frame:has(.week-matrix) {
   --week-top: clamp(4px, .9dvh, 16px);
   --week-bottom: clamp(10px, 1.4dvh, 24px);
   padding-block: var(--week-top) var(--week-bottom);
@@ -851,10 +842,6 @@ html:has(.wk-toolbar) {
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - var(--header-height, 68px) - var(--week-top) - var(--week-bottom));
-}
-.wk-toolbar .view-switch button {
-  font-size: .87em;
-  min-height: 2em;
 }
 .week-matrix {
   --date-width: clamp(68px, 7.8vw, 196px);
@@ -929,9 +916,6 @@ html:has(.wk-toolbar) {
   gap: .22em;
   padding-block: 2px;
 }
-.week-matrix .week-spot .staff-status {
-  font-size: max(.67rem, .77em);
-}
 @media (max-height: 700px) {
   .week-matrix {
     --day-pad: 3px;
@@ -942,17 +926,14 @@ html:has(.wk-toolbar) {
   }
 }
 @media (max-width: 1180px) {
-  .wk-toolbar:has(.view-switch) {
-    gap: 9px;
-  }
-  .wk-toolbar:has(.view-switch) h1 {
-    font-size: 1.65rem;
-  }
-  .wk-toolbar:has(.view-switch) .state-text,
   .week-matrix .day-full {
     display: none;
   }
   .week-matrix .day-abbr {
     display: block;
   }
+}
+@media (min-width: 981px) and (max-width: 1180px) {
+  .wk-toolbar h1 { font-size: 1.65rem; }
+  .wk-toolbar .state-text { display: none; }
 }

@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, ListRestart, MapPin, Pencil, Plus,
+  ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, ListRestart, MapPin, Pencil, Plus,
   SlidersHorizontal, Users,
 } from "lucide-react";
 import { monthOptions, planDifferences, previewPlan, type PlannerOptions, type PreviewPlan } from "@/lib/plan-preview";
 import { savedRules } from "@/lib/plan-settings";
+import { preparePlan } from "@/lib/plan-reset";
 import { duties } from "@/lib/full-shifts";
 import { datesInMonth } from "@/lib/month-grid";
-import { planNames, type PlanRule } from "@/lib/plan-rules";
+import { parseRules, planNames, type PlanRule } from "@/lib/plan-rules";
 import {
   type View, type Shift, type Person, add, countShifts, duration, fullDay, hoursLabel, minutes, monday, monthTitle,
   num, shops, startOfMonth, stepMonth,
@@ -24,7 +25,7 @@ type Props = {
 };
 const kindLabel = { off: "Выходной", first: "Первая", second: "Вторая", full: "Полная" };
 const titles = {
-  home: "Расчёт графика", settings: "Настройки расчёта", team: "Состав команды", wish: "Новое пожелание",
+  home: "Рассчитать график", settings: "Настройки расчёта", team: "Состав команды", wish: "Новое пожелание",
   rules: "Пожелания", changes: "Изменения", away: "На других точках", open: "Свободные места", day: "График",
 };
 type Panel = keyof typeof titles;
@@ -54,13 +55,17 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
   const current = startOfMonth(focus < today ? today : focus);
   const [options, setOptions] = useState(() => monthOptions(view, current, today));
   const [settled, setSettled] = useState(options);
+  const [calculated, setCalculated] = useState(false);
+  const [calculating, beginCalculation] = useTransition();
+  const [editWishes, setEditWishes] = useState(false);
   const [edit, setEdit] = useState<EditPriority>();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [day, setDay] = useState(options.from);
   const { month, from, excluded, allowFull, text, mode } = options;
-  const result = useMemo(() => previewPlan(view, view.now, settled), [view, settled]);
-  const pending = settled !== options;
+  // Only calculate on request. After that, keep this preview current as wishes change.
+  const result = useMemo(() => calculated ? previewPlan(view, view.now, settled) : null, [calculated, view, settled]);
+  const pending = calculated && settled !== options;
   const months = Array.from({ length: 13 }, (_, i) => stepMonth(first, i));
   if (!months.includes(current)) months.push(current);
   const dates = datesInMonth(month).filter(d => d >= today);
@@ -72,6 +77,8 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
   // Only one screen scrolls, even for long lists of staff and changes.
   const [path, setPath] = useState<Panel[]>(["home"]);
   const panel = path[path.length - 1];
+  const removable = panel === "settings" && mode !== "fill"
+    ? preparePlan(view, month, from, view.now, mode).removed.length : 0;
   const body = useRef<HTMLDivElement>(null);
   const savedScroll = useRef<Partial<Record<Panel, number>>>({});
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -92,8 +99,12 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
     setMessage("");
     const next = { ...options, ...patch };
     setOptions(next);
-    if (patch.month) setExpanded([]);
-    if (!typing || !patch.text) setSettled(next);
+    if (patch.month) {
+      setExpanded([]);
+      setCalculated(false);
+      setEditWishes(false);
+    }
+    if (!calculated || !typing || !patch.text) setSettled(next);
     if (patch.from) setDay(patch.from);
   };
   function changePriority(who: string, pin = false) {
@@ -110,13 +121,13 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
     return () => clearTimeout(timer);
   }, [options, pending]);
 
-  const lastWishDay = result.rules.at(-1)?.day;
+  const lastWishDay = result?.rules.at(-1)?.day;
   useEffect(() => {
     if (lastWishDay && lastWishDay >= from) setDay(lastWishDay);
   }, [lastWishDay, from, settled.text]);
 
   async function save() {
-    if (pending || result.errors.length || !result.assignments.length || busy) return;
+    if (!result || pending || result.errors.length || !result.assignments.length || busy) return;
     if (mode === "all" && result.removed.length && !window.confirm(
       `Пересчитать график с ${fullDay(from)} до конца месяца, включая ручные смены?\nВ расчёте ${countShifts(result.removed.length)}. Изменения сохранятся в черновике.`
     )) return;
@@ -129,15 +140,17 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
   }
 
   async function clearPlan() {
-    if (pending || !result.removed.length || busy || mode === "fill") return;
-    const count = result.removed.length;
+    if (pending || !removable || busy || mode === "fill") return;
+    const count = removable;
     const scope = mode === "all" ? "Все будущие смены, включая ручные и старые" : "Только смены авторасчёта";
     if (!window.confirm(`Очистить график с ${fullDay(from)} до конца месяца?\n${scope} · ${count}.\nЭти назначения будут удалены из черновика. Опубликованный график не изменится.`)) return;
     setError("");
     try {
       if (await mutate({ type: "clearPlan", month, reset: { from, scope: mode, count } })) {
         update({ mode: "auto" });
-        setMessage(`Черновик очищен с ${fullDay(from)}. Ниже новый расчёт.`);
+        setMessage(`Черновик очищен с ${fullDay(from)}.`);
+        setCalculated(false);
+        setEditWishes(false);
         savedScroll.current = {};
         setPath(["home"]);
       }
@@ -147,58 +160,69 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
   }
 
   const home = panel === "home";
-  const { rules, errors } = result;
-  const title = titles[panel];
+  const rules = result?.rules ?? [];
+  const errors = result?.errors ?? [];
+  const title = !home || !result ? titles[panel] : errors.length ? "Проверьте расчёт"
+    : result.assignments.length ? "График готов" : "Нет новых смен";
+  const showWishes = !result || editWishes || !!errors.length;
   return (
     <>
       <Modal title={title} onClose={() => { if (!busy) home ? close() : back(); }} heading={
         <div className="planner-heading">
           {!home && <button type="button" className="icon" aria-label="Назад" disabled={busy} onClick={back}><ArrowLeft /></button>}
           <h2>{title}</h2>
-          {home && <button type="button" disabled={busy} onClick={() => navigate("settings")}>
-            <SlidersHorizontal />Настройки
-          </button>}
         </div>
       }>
         <div className="auto-plan" ref={body}>
           {home && (
-            <fieldset className="planner-settings" disabled={busy}>
-              <div className="planner-dates">
-                <label>Месяц
-                  <select value={month} onChange={e => update(monthOptions(view, e.target.value, today))}>
-                    {months.map(m => <option key={m} value={m}>{monthTitle(m)}</option>)}
-                  </select>
-                </label>
-                <label>Начать с
-                  <select value={from} onChange={e => {
-                    const next = e.target.value;
-                    update({ from: next, text: text === savedRules(view, month, from) ? savedRules(view, month, next) : text });
-                  }}>
-                    {dates.map(d => <option key={d} value={d}>{fullDay(d)}</option>)}
-                  </select>
-                </label>
+            <fieldset className="planner-settings" disabled={busy || calculating}>
+              <div className="planner-month">
+                <label htmlFor="planner-month">Месяц</label>
+                <button type="button" onClick={() => navigate("settings")}>
+                  <SlidersHorizontal />Настройки расчёта
+                </button>
               </div>
+              <select id="planner-month" value={month} onChange={e => update(monthOptions(view, e.target.value, today))}>
+                {months.map(m => <option key={m} value={m}>{monthTitle(m)}{m === month && from !== month ? " · с " + fullDay(from) : ""}</option>)}
+              </select>
               {mode === "all" && <button type="button" className="planner-warning" onClick={() => navigate("settings")}>
                 В расчёт включены ручные смены <ChevronRight />
               </button>}
-              <div className="planner-wish-label">
-                <label htmlFor="plan-text">Пожелания</label>
-                <button type="button" onClick={() => { setSettled(options); navigate("wish"); }} disabled={!active.length}><Plus />Добавить</button>
-              </div>
-              <textarea id="plan-text" rows={2} maxLength={3000} placeholder={`Например, ${example} вых ${Math.max(num(from), 13)}`}
-                value={text} onChange={e => update({ text: e.target.value }, true)} />
-              {!errors.length && rules.length > 0 && (
-                <button type="button" className="planner-applied" disabled={pending} onClick={() => rules.length === 1 ? showDay(rules[0].day) : navigate("rules")}>
-                  <Check />{rules.length === 1 ? describe(rules[0], names) : `Учтено пожеланий · ${rules.length}`}<ChevronRight />
+              {showWishes ? <>
+                <div className="planner-wish-label">
+                  <label htmlFor="plan-text">Пожелания</label>
+                  <button type="button" onClick={() => { setSettled(options); navigate("wish"); }} disabled={!active.length}><Plus />Добавить</button>
+                </div>
+                <textarea id="plan-text" rows={result ? 2 : 3} maxLength={3000}
+                  placeholder={`Например, ${example} вых ${Math.max(num(from), 9)}`}
+                  value={text} onChange={e => { setEditWishes(true); update({ text: e.target.value }, true); }} />
+                {!result && <p className="planner-hint">По одному пожеланию в строке.</p>}
+                {result && !errors.length && rules.length > 0 && (
+                  <button type="button" className="planner-applied" disabled={pending} onClick={() => rules.length === 1 ? showDay(rules[0].day) : navigate("rules")}>
+                    <Check />{rules.length === 1 ? describe(rules[0], names) : `Учтено пожеланий · ${rules.length}`}<ChevronRight />
+                  </button>
+                )}
+              </> : (
+                <button type="button" className="planner-link" onClick={() => setEditWishes(true)}>
+                  Пожелания<span>{rules.length ? "Учтено · " + rules.length : "Добавить"}</span><Pencil />
                 </button>
               )}
               {message && <p role="status">{message}</p>}
             </fieldset>
           )}
-          {panel === "wish" && <PlanWish people={active} names={names} from={from} day={day} text={text} rules={rules}
+          {panel === "wish" && <PlanWish people={active} names={names} from={from} day={day} text={text}
+            rules={parseRules(text, view.people, month).rules}
             onAdd={next => { update({ text: next }); back(); }} />}
           {panel === "settings" && (
             <fieldset className="planner-settings planner-options" disabled={busy}>
+              <label>Начать с
+                <select value={from} onChange={e => {
+                  const next = e.target.value;
+                  update({ from: next, text: text === savedRules(view, month, from) ? savedRules(view, month, next) : text });
+                }}>
+                  {dates.map(d => <option key={d} value={d}>{fullDay(d)}</option>)}
+                </select>
+              </label>
               <label>Что менять
                 <select value={mode} onChange={e => update({ mode: e.target.value as PlannerOptions["mode"] })}>
                   <option value="fill">Только свободные места</option>
@@ -217,9 +241,9 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
                 Полные смены при нехватке людей
               </label>
               <p>Ориентир — 3/1. После второй смены нельзя ставить первую. Полная смена занимает обе половины дня на одной точке.</p>
-              {mode !== "fill" && !!result.removed.length && (
+              {!!removable && (
                 <button type="button" className="planner-clear" disabled={pending} onClick={clearPlan}>
-                  Очистить смены с {fullDay(from)} · {result.removed.length}
+                  Очистить смены с {fullDay(from)} · {removable}
                 </button>
               )}
               <button type="button" className="primary full" onClick={back}>Готово</button>
@@ -244,7 +268,7 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
               ))}
             </fieldset>
           )}
-          {!["settings", "team", "wish"].includes(panel) && (
+          {result && !["settings", "team", "wish"].includes(panel) && (
             <div className="planner-result" aria-busy={pending}>
               {errors.length ? (
                 <div className="planner-issues" role="alert">
@@ -260,12 +284,26 @@ export function AutoPlan({ view, focus, busy, mutate, close, saved }: Props) {
             </div>
           )}
           {error && <p className="planner-error" role="alert">{error}</p>}
-          {home && <div className="planner-save">
-            <button type="button" className="primary full" onClick={save}
-              disabled={busy || pending || !result.assignments.length || !!errors.length}>
-              {busy ? "Сохраняем…" : pending ? "Считаем…" : "Сохранить черновик"}
+          {home && !result && <div className="planner-save">
+            <button type="button" className="primary full" disabled={busy || calculating}
+              onClick={() => beginCalculation(() => {
+                setSettled(options);
+                setEditWishes(false);
+                setCalculated(true);
+                setMessage("");
+              })}>
+              {calculating ? "Считаем…" : "Рассчитать"}
             </button>
-            <p>Команда увидит график после публикации.</p>
+          </div>}
+          {home && result && !errors.length && <div className="planner-save">
+            {!result.assignments.length ? (
+              <button type="button" className="secondary full" onClick={() => navigate("settings")}>Изменить настройки</button>
+            ) : <>
+              <button type="button" className="primary full" onClick={save} disabled={busy || pending}>
+                {busy ? "Сохраняем…" : pending ? "Считаем…" : "Сохранить черновик"}
+              </button>
+              <p>Команда увидит график после публикации.</p>
+            </>}
           </div>}
         </div>
       </Modal>
@@ -291,18 +329,23 @@ function Preview({ view, result, names, from, day, setDay, changePriority, panel
   if (panel === "home") {
     return (
       <fieldset className="planner-settings planner-summary" disabled={pending}>
-        {vacancies.length ? (
-          <button type="button" className="planner-coverage" onClick={() => navigate("open")}>
-            {vacantLabel(vacancies.length)}<span>Проверить</span><ArrowRight />
+        <div className="planner-totals" aria-live="polite">
+          <button type="button" onClick={() => navigate("day")} aria-label={"Смены и нагрузка · " + countShifts(added.length + fixedCount)}>
+            <strong>{added.length + fixedCount}</strong><ArrowRight />
+            <span>Смены и нагрузка</span>
           </button>
-        ) : (
-          <div className="planner-coverage complete">
-            <Check />{!added.length ? "График уже заполнен" : "Все места закрыты"}
-          </div>
-        )}
-        <button type="button" className="planner-link" onClick={() => navigate("day")}>
-          <CalendarDays />График и нагрузка<span>{countShifts(added.length + fixedCount)}</span><ChevronRight />
-        </button>
+          {vacancies.length ? (
+            <button type="button" className="planner-vacant" onClick={() => navigate("open")}
+              aria-label={"Свободные места · Проверить " + vacantLabel(vacancies.length)}>
+              <strong>{vacancies.length}</strong><ArrowRight />
+              <span>Свободные места</span>
+            </button>
+          ) : (
+            <div className="planner-covered">
+              <Check /><span>{!added.length ? "График уже заполнен" : "Все места закрыты"}</span>
+            </div>
+          )}
+        </div>
         {!!differences.length && (
           <button type="button" className="planner-link" onClick={() => navigate("changes")}>
             <ListRestart />Изменения<span>{differences.length}</span><ChevronRight />

@@ -1,5 +1,5 @@
 "use client";
-import { StaffName } from "./ui";
+import { useShiftName } from "./month-sheet";
 import { Plus, Pencil } from "lucide-react";
 import {
   type View,
@@ -35,6 +35,7 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
   const today = view.now.slice(0, 10);
   const matrix = shop < 0;
   const { locations, dates } = weekGrid(view, week, rows, shop);
+  const shiftName = useShiftName(view);
   const staff = new Map(view.people.map((p) => [p.id, p]));
   const live = within(view.live, week);
   const before = new Map(live.map((s) => [s.id, s]));
@@ -68,10 +69,11 @@ export function WeekGrid({ view, week, rows, shop, all, onChoose, busy }: Props)
         key={s.id}
         className={"week-spot" + (s.full ? " week-full" : "") + (changed ? " changed" : "")}
         aria-label={label}
+        title={label}
         disabled={busy}
         onClick={() => onChoose(s)}
       >
-        <StaffName name={name} status={status} />
+        {shiftName(name, status)}
         {correction && <Pencil aria-hidden="true" />}
         <span className="role-letter">{roleLabel(job) || "?"}</span>
       </button>

@@ -1,5 +1,6 @@
 "use client";
-import { useState, useSyncExternalStore } from "react";
+import type { Shortcut } from "./navigation";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import {
   Check,
   Clock3,
@@ -47,6 +48,7 @@ import { editedDates } from "@/lib/month-grid";
 import { publicationVacancies } from "@/lib/publication";
 import { PublishReminder } from "./publish-reminder";
 import { WeekGrid } from "./week-grid";
+import { BranchPicker } from "./board";
 import type { Mutate } from "./page";
 
 type Props = {
@@ -56,6 +58,9 @@ type Props = {
   mutate: Mutate;
   busy: boolean;
   team: boolean;
+  shortcut?: Shortcut;
+  payroll: boolean;
+  onPayroll: (show: boolean) => void;
 };
 type Popup =
   | { type: "full"; s: Duty; parts: [Shift, Shift] }
@@ -72,7 +77,7 @@ function watchWidth(change: () => void) {
   return () => wideWeek?.removeEventListener("change", change);
 }
 
-export function Management({ view, focus, setFocus, mutate, busy, team }: Props) {
+export function Management({ view, focus, setFocus, mutate, busy, team, payroll, onPayroll, shortcut }: Props) {
   const layout = useTableView("admin");
   const wide = useSyncExternalStore(watchWidth, () => wideWeek?.matches ?? false);
   const columns = wide && !layout.table;
@@ -99,6 +104,9 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
     setError("");
     setPop(next);
   }
+  useLayoutEffect(() => {
+    if (shortcut?.to === "calculator") open({ type: "plan" });
+  }, [shortcut]);
   function stepPeriod(step: number) {
     if (!layout.table) return jump(add(focus, step * 7));
     const next = stepMonth(focus, step);
@@ -175,7 +183,7 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                 : pop?.type === "jump"
                   ? "Выбрать неделю"
                   : pop?.type === "menu"
-                    ? range(w)
+                    ? layout.table ? monthTitle(focus) : range(w)
                     : pop?.type === "publish"
                       ? "Опубликовать неделю?"
                       : pop?.type === "copy"
@@ -232,17 +240,11 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
       Опубликовать
     </button>
   );
-  const copy = canCopy && (
-    <button className="week-copy" onClick={() => open({ type: "copy" })}>
-      <Copy />
-      Повторить прошлую неделю
-    </button>
-  );
   return (
     <div className="desk">
       {team ? (
         <Team
-          {...{ view, focus, setFocus, mutate, busy }}
+          {...{ view, focus, setFocus, mutate, busy, payroll, onPayroll }}
           editingShift={!!pop}
           onShift={choose}
         />
@@ -250,7 +252,6 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
         <>
           <div className={"wk-toolbar" + (layout.table ? " sheet-month" : "")}>
             <Arrows unit={layout.table ? "месяц" : "неделя"} onChange={stepPeriod} />
-            {wide && <ViewSwitch {...layout} />}
             <h1>
               {layout.table ? (
                 monthTitle(focus)
@@ -266,50 +267,31 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                 </button>
               )}
             </h1>
-            {layout.table && focus !== today && (
-              <button type="button" className="return" onClick={() => jump(today)}>
-                Сегодня
-              </button>
-            )}
             <div className="week-actions">
               {layout.table ? publishMonth : draft ? (
                 <>
                   <span className="state-text">Черновик · {draftCount}</span>
                   {publish}
                 </>
-              ) : canCopy ? (
-                copy
               ) : null}
             </div>
             <button type="button" className="plan-trigger" title="Рассчитать график" aria-label="Рассчитать график"
               disabled={busy} onClick={() => open({ type: "plan" })}>
               <Calculator /><span>Рассчитать</span>
             </button>
-            {!layout.table && (
-              <button
-                className="icon week-more"
-                type="button"
-                aria-label="Действия с неделей"
-                title="Действия с неделей"
-                onClick={() => open({ type: "menu" })}
-              >
-                <Ellipsis />
-              </button>
-            )}
+            <button
+              className="icon week-more"
+              type="button"
+              aria-label={layout.table ? "Действия с месяцем" : "Действия с неделей"}
+              title="Вид графика и действия"
+              onClick={() => open({ type: "menu" })}
+            >
+              <Ellipsis />
+            </button>
           </div>
           {!columns && (
             <div className="location-layout">
-              {!wide && <ViewSwitch {...layout} />}
-              <div className="location-tabs" aria-label="Точки" role="group">
-                {shops.map((b, i) => (
-                  <button type="button" aria-pressed={i === branch} key={b.id} onClick={() => point(i)}>
-                    {locationName(i)}
-                  </button>
-                ))}
-                <button type="button" aria-pressed={all} onClick={() => point(-1)}>
-                  Все<span> точки</span>
-                </button>
-              </div>
+              <BranchPicker value={branch} choose={point} />
             </div>
           )}
           {layout.table ? (
@@ -326,7 +308,6 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
             <WeekGrid {...{ view, rows, all, busy }} week={w} shop={branch} onChoose={choose} />
           ) : (
             <>
-              {!draft && canCopy && <div className="copy-mobile">{copy}</div>}
               <div className={"places-grid" + (all ? " all-places" : "")}>
                 {shops.map(
                   (b, i) =>
@@ -406,37 +387,48 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
               )}
             </div>
           ) : pop.type === "menu" ? (
-            <div className="menu-list week-options">
-              <button onClick={() => open({ type: "plan" })}>
-                <Calculator /> Рассчитать график
-              </button>
-              <button onClick={() => open({ type: "hours", shop })}>
-                <Clock3 />
-                Настроить время смен
-              </button>
-              <button onClick={() => open({ type: "jump" })}>
-                <CalendarDays />
-                Выбрать неделю
-              </button>
-              {w !== current && (
-                <button onClick={() => jump(today)}>
-                  <CalendarCheck2 />
-                  Эта неделя
+            <>
+              <ViewSwitch table={layout.table} select={next => {
+                layout.select(next);
+                open(null);
+                window.scrollTo(0, 0);
+              }} />
+              <div className="menu-list week-options">
+                {(layout.table ? focus !== today : w !== current) && (
+                  <button onClick={() => jump(today)}>
+                    <CalendarCheck2 /> {layout.table ? "Сегодня" : "Эта неделя"}
+                  </button>
+                )}
+                {!layout.table && (
+                  <button onClick={() => open({ type: "jump" })}>
+                    <CalendarDays /> Выбрать неделю
+                  </button>
+                )}
+                <button onClick={() => open({ type: "plan" })}>
+                  <Calculator /> Рассчитать график
                 </button>
-              )}
-              {draft && (
-                <button className="discard-action" onClick={() => open({ type: "discard" })}>
-                  <Undo2 />
-                  Отменить правки недели
-                </button>
-              )}
-              {!draft && !pub && !rows.length && (
-                <button onClick={() => open({ type: "publish" })}>
-                  <Check />
-                  Опубликовать без смен
-                </button>
-              )}
-            </div>
+                {!layout.table && <>
+                  {!draft && canCopy && (
+                    <button onClick={() => open({ type: "copy" })}>
+                      <Copy /> Повторить прошлую неделю
+                    </button>
+                  )}
+                  <button onClick={() => open({ type: "hours", shop })}>
+                    <Clock3 /> Настроить время смен
+                  </button>
+                  {draft && (
+                    <button className="discard-action" onClick={() => open({ type: "discard" })}>
+                      <Undo2 /> Отменить правки недели
+                    </button>
+                  )}
+                  {!draft && !pub && !rows.length && (
+                    <button onClick={() => open({ type: "publish" })}>
+                      <Check /> Опубликовать без смен
+                    </button>
+                  )}
+                </>}
+              </div>
+            </>
           ) : pop.type === "jump" ? (
             <WeekJump view={view} week={w} onChange={jump} />
           ) : pop.type === "hours" ? (

@@ -147,15 +147,6 @@ html:has(.crew-toolbar) {
   font-size: 10.5px;
   opacity: 1;
 }
-.site-header.shifts-head .user .who small {
-  display: block;
-  line-height: 1.15;
-  font-size: 0.72rem;
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .pay-row th .profile-link {
   display: block;
   text-align: left;
@@ -1004,55 +995,5 @@ dialog:has(.member-overview) {
 @media (max-width: 380px) {
   .access-issue .password-actions :is(.primary, .secondary) {
     font-size: .8rem;
-  }
-}
-@media (min-width: 521px) and (max-width: 615px) {
-  .shifts-head .head:has(.manager-password) {
-    gap: 10px;
-  }
-  .shifts-head .head:has(.manager-password) nav {
-    gap: 12px;
-  }
-  .shifts-head .head:has(.manager-password) nav button {
-    font-size: .9rem;
-  }
-  .shifts-head .account:has(.manager-password) {
-    gap: 2px;
-  }
-}
-@media (max-width: 480px) {
-  .shifts-head .head:has(.manager-password),
-  .shifts-head .head:has(.manager-password) nav {
-    gap: clamp(5px, 10vw - 33px, 9px);
-  }
-  .shifts-head .head:has(.manager-password) {
-    width: calc(100% - 20px);
-  }
-  .shifts-head .account:has(.manager-password) button {
-    width: clamp(25px, 10vw - 10px, 32px);
-  }
-  .shifts-head .head:has(.manager-password) nav button {
-    font-size: clamp(13px, 3.42vw, 15px);
-  }
-  .shifts-head .account:has(.manager-password) {
-    gap: 0;
-  }
-}
-@media (max-width: 369px) {
-  .shifts-head .head:has(.manager-password),
-  .shifts-head .head:has(.manager-password) nav {
-    gap: clamp(3px, 10vw - 29px, 5px);
-  }
-  .shifts-head .head:has(.manager-password) {
-    width: calc(100% - 12px);
-  }
-  .shifts-head .account:has(.manager-password) svg {
-    width: 18px;
-  }
-  .shifts-head .head:has(.manager-password) .brand svg {
-    width: 20px;
-  }
-  .shifts-head .head:has(.manager-password) nav button {
-    font-size: clamp(11px, 5vw - 4px, 13px);
   }
 }

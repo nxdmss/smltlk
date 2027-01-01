@@ -36,54 +36,50 @@
   background: var(--ink);
   color: var(--surface);
 }
-/* The branch selector and both layouts share three equal tracks. */
-.staff-layout {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  width: min(100%, 23em);
-  min-width: 0;
-  font-size: .93em;
-}
-.staff-layout .view-switch {
-  grid-column: span 2;
+.view-switch.schedule-views {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: inherit;
+  gap: 4px;
   padding: 0;
   background: transparent;
 }
-.staff-layout .branch-select select,
-.staff-layout .view-switch button {
-  width: 100%;
-  height: max(44px, calc(2.35em + 8px));
-  min-width: 0;
-  padding: 0 .3em;
-  border: none;
+.schedule-views button {
+  min-height: 44px;
+  font-size: .95rem;
   background: var(--soft);
-  color: var(--secondary-text, #5f6366);
-  font: inherit;
-  font-weight: 550;
-  letter-spacing: -.02em;
+}
+.schedule-views + .week-options {
+  margin-top: 8px;
+}
+.staff-layout {
+  min-width: 0;
+}
+.staff-layout .location-tabs {
+  border: none;
+  gap: clamp(8px, 1.7vw, 25px);
+}
+.staff-period .month-bar {
+  gap: 6px;
+}
+.staff-period .month-bar h2 {
   white-space: nowrap;
 }
-.staff-layout .view-switch button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--surface);
+.roster-table tr.today > th:first-child,
+.board .day-ribbon button.today {
+  background: var(--orange-fill);
+  box-shadow: none;
 }
-.staff-layout .branch-select select {
-  color: var(--ink);
-  text-align: center;
-  text-align-last: center;
-  padding-right: 1.65em;
+.roster-table tr.today th :is(b, button),
+.board .day-ribbon button.today,
+.board .day-ribbon button.today span,
+.own-month button.today .day-number {
+  color: var(--fill-ink, var(--ink));
 }
-.staff-layout .branch-select > svg {
-  width: 1em;
-  right: .5em;
+.board .day-ribbon button.today[aria-pressed="true"] {
+  box-shadow: inset 0 -3px currentColor;
 }
-.staff-layout .view-switch svg {
-  width: 1em;
-  height: 1em;
+.board.filtered .phone-board .branch-title {
+  display: none;
 }
 .desk .sheet-scroll {
   margin-top: 12px;
@@ -203,10 +199,10 @@
 }
 .shift-sheet .sheet-date[aria-current="date"] {
   background: var(--orange-fill);
-  color: var(--on-color);
+  color: var(--fill-ink, var(--ink));
 }
 .sheet-date[aria-current="date"] b {
-  color: var(--on-color);
+  color: inherit;
 }
 .sheet-date.pending::after {
   content: "";
@@ -288,9 +284,6 @@
   row-gap: 1px;
   border-inline-start: 4px solid currentColor;
 }
-.sheet-spot.long .staff-name {
-  display: contents;
-}
 .sheet-spot.long b {
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
@@ -315,7 +308,7 @@
     outline-offset: -2px;
   }
 }
-@media (min-width: 801px) and (max-width: 1060px) {
+@media (min-width: 801px) and (max-width: 1120px) {
   .staff-controls {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -327,26 +320,12 @@
   }
 }
 @media (max-width: 800px) {
-  .staff-layout {
+  .staff-layout,
+  .location-layout .location-tabs {
     width: 100%;
-    font-size: .84rem;
   }
-  .staff-layout .branch-select select,
-  .staff-layout .view-switch button {
-    height: 40px;
-  }
-  .sheet-month .return {
-    margin-left: auto;
-  }
-}
-@media (max-width: 880px) {
-  .location-layout .view-switch span {
-    display: none;
-  }
-  .location-layout .view-switch button {
-    padding: 0;
-    width: 33px;
-    min-height: 32px;
+  .staff-layout .location-tabs {
+    gap: 8px;
   }
 }
 @media (max-width: 680px) {
@@ -365,42 +344,16 @@
     font-size: 12px;
     padding: 2px 4px;
   }
-  .location-layout {
-    gap: 5px;
-  }
-  .location-layout .location-tabs {
-    flex: 1;
-    gap: 3px;
-    justify-content: space-between;
-  }
-  .location-layout .location-tabs button {
-    padding: 9px 3px;
-    font-size: 0.85rem;
-  }
-  .location-layout .location-tabs button span {
-    display: none;
-  }
-  .location-layout .view-switch button {
-    width: 31px;
-  }
   .desk .sheet-scroll {
     margin-top: 8px;
   }
 }
-@media (max-width: 365px) {
-  .location-layout .location-tabs button {
-    font-size: 12px;
-    padding-inline: 1px;
+@media (max-width: 480px) {
+  .wk-toolbar.sheet-month h1 {
+    font-size: clamp(1.02rem, 5vw, 1.35rem);
   }
-  .staff-layout {
-    font-size: .78rem;
-  }
-  .staff-layout .view-switch svg {
-    display: none;
-  }
-  .sheet-month .return {
-    padding-inline: 6px;
-    font-size: 0.75rem;
+  .staff-period .month-bar {
+    gap: 3px;
   }
 }
 .sheet-spot.corrected:not(.mine) {
@@ -426,7 +379,7 @@
   .sheet-spot {
     font-size: .8em;
   }
-  .shift-sheet .sheet-spot :is(.staff-status, small) {
+  .shift-sheet .sheet-spot small {
     font-size: .82em;
   }
 }
@@ -465,27 +418,28 @@ dialog:has(.auto-plan) .modal-top {
   margin: 0 -7px 0 0;
   gap: 12px;
 }
-.planner-heading, .planner-heading > button, .planner-wish-label, .planner-wish-label button,
+.planner-heading, .planner-month, .planner-month button, .planner-wish-label, .planner-wish-label button,
 .planner-warning, .planner-applied, .planner-issues button {
   display: flex; align-items: center; gap: 7px;
 }
 .planner-heading { flex: 1; min-width: 0; }
 .planner-heading button.icon { margin-left: -9px; }
-.planner-heading button:not(.icon), .planner-wish-label button {
+.planner-month button, .planner-wish-label button {
   min-height: 40px;
   margin-left: auto;
   font-size: .88rem;
   font-weight: 580;
   color: var(--mute);
 }
-.planner-heading button:not(.icon) svg, .planner-wish-label svg { width: 17px; height: 17px; }
+.planner-month button svg, .planner-wish-label svg { width: 17px; height: 17px; }
 .auto-plan { font-size: .94rem; }
 .auto-plan svg { width: 18px; height: 18px; flex: none; }
 .planner-settings { padding: 0; margin: 0; border: 0; min-width: 0; }
 .auto-plan p { font-size: .87rem; line-height: 1.4; color: var(--mute); margin: 9px 0 16px; }
 .auto-plan label, .auto-plan summary { font-weight: 620; }
 .planner-dates { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 10px; }
-.planner-dates label, .planner-options > label:first-child { display: grid; min-width: 0; gap: 7px; }
+.planner-dates label, .planner-options > label:not(.planner-check) { display: grid; min-width: 0; gap: 7px; }
+.planner-options > label + label { margin-top: 14px; }
 .auto-plan select, .auto-plan textarea {
   display: block;
   width: 100%; min-width: 0;
@@ -500,6 +454,8 @@ dialog:has(.auto-plan) .modal-top {
 }
 .planner-wish-label { margin-top: 12px; }
 .planner-wish-label button { color: var(--blue-text, #15596d); gap: 4px; }
+.auto-plan .planner-hint { margin-bottom: 0; }
+.auto-plan #planner-month { font-weight: 620; }
 .auto-plan textarea {
   font-weight: 470; line-height: 1.4;
   border: 1px solid var(--outline); resize: vertical;
@@ -516,16 +472,20 @@ dialog:has(.auto-plan) .modal-top {
 .planner-result { min-width: 0; }
 .planner-summary { margin-top: 18px; }
 .planner-settings:has(.planner-applied) + .planner-result .planner-summary { margin-top: 6px; }
-.planner-link, .planner-coverage, .planner-row {
+.planner-link, .planner-row {
   display: flex; align-items: center; width: 100%; gap: 10px;
   min-height: 48px; font-size: .96rem; font-weight: 590;
 }
-.planner-coverage {
-  padding: 11px 14px; background: var(--peach); color: var(--warm-text, #a5310b);
-  margin-bottom: 5px;
+.planner-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 5px; }
+.planner-totals > * {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px;
+  padding: 12px 14px; background: var(--aqua); color: var(--aqua-ink);
 }
-.planner-coverage.complete { background: var(--cold-tint, #def4f8); color: var(--blue-text, #105869); }
-.planner-coverage span { margin-left: auto; font-size: .86rem; }
+.planner-totals .planner-vacant { background: var(--orange-fill); color: var(--fill-ink, #0b0c0d); }
+.planner-totals .planner-covered { background: var(--paper); color: var(--ink); }
+.planner-totals strong { font-size: 1.8rem; letter-spacing: -.05em; line-height: 1; }
+.planner-totals .planner-covered svg { width: 1.8rem; height: 1.8rem; }
+.planner-totals span { grid-column: 1 / -1; font-size: .9rem; font-weight: 590; letter-spacing: -.025em; }
 .planner-link { border-bottom: 1px solid var(--line); }
 .planner-link span { margin-left: auto; font-size: .9rem; font-weight: 540; color: var(--mute); }
 .planner-link svg, .planner-row svg { color: var(--mute); }
@@ -591,33 +551,33 @@ dialog:has(.auto-plan) .modal-top {
 
 @media (hover: hover) {
   .planner-link:hover, .planner-row:hover, .away-person summary:hover { background: var(--paper); }
-  .planner-heading button:hover, .planner-wish-label button:hover, .planner-applied:hover { color: var(--ink); }
+  .planner-month button:hover, .planner-wish-label button:hover, .planner-applied:hover { color: var(--ink); }
+  .planner-totals button:hover { filter: brightness(.95); }
 }
 @media (max-width: 600px) {
   dialog:has(.auto-plan) { width: 100%; max-height: 96dvh; }
   dialog:has(.auto-plan) .sheet { padding: 0 16px max(16px, env(safe-area-inset-bottom)); }
   dialog:has(.auto-plan) .modal-top { padding: 11px 0; gap: 7px; }
   .planner-heading { gap: 4px; }
-  .planner-heading button:not(.icon) { font-size: .82rem; gap: 5px; }
+  .planner-month button { font-size: .85rem; gap: 5px; }
   .planner-heading h2 { font-size: 1.24rem; }
   .planner-dates { gap: 6px; }
   .planner-dates select { padding: 6px; }
-  .planner-coverage { padding: 9px 10px; gap: 6px; }
+  .planner-totals > * { padding: 10px; }
   .planner-grid section { padding: 8px; }
   .planner-pair small { font-size: .72rem; }
 }
 @media (max-width: 360px) {
   dialog:has(.auto-plan) .modal-top h2 { font-size: 1.1rem; }
-  .planner-heading button:not(.icon) svg { display: none; }
-  .planner-link, .planner-coverage { font-size: .88rem; gap: 6px; }
+  .planner-totals span { font-size: .8rem; }
+  .planner-link { font-size: .88rem; gap: 6px; }
   .planner-link span { font-size: .82rem; }
   .away-person > button { padding: 5px 7px; font-size: .76rem; }
   .away-person summary { padding-right: 134px; }
-  .planner-coverage span { font-size: .8rem; }
   .planner-dates select { padding: 4px; }
 }
 @media (max-height: 640px) {
   .planner-wish-label { margin-top: 5px; }
-  .planner-summary :is(.planner-coverage, .planner-link) { min-height: 44px; }
+  .planner-summary .planner-link { min-height: 44px; }
   .planner-save { margin-top: 12px; }
 }
