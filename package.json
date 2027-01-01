@@ -13,6 +13,7 @@
     "check:menu": "node --use-env-proxy scripts/check-catalog.mjs",
     "web:export": "expo export --platform web && node scripts/check-web-export.mjs",
     "web:offline": "node scripts/offline-menu.mjs",
+    "web:buy": "npm run web:export && node scripts/offline-menu.mjs --buy",
     "web:preview": "npx serve dist"
   },
   "dependencies": {

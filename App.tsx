@@ -10,6 +10,7 @@ import { BackHandler, Platform, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { change, restored, summarize } from './src/basket';
 import BrandMark from './src/components/BrandMark';
+import { captureBuyInstall } from './src/components/BuyInstall';
 import ProductSheet from './src/components/ProductSheet';
 import { coffeeShops } from './src/data/locations';
 import type { Product } from './src/data/menu';
@@ -27,6 +28,7 @@ const storageKey = 'smalltalk.coffee.v1';
 const themeKey = 'smalltalk.coffee.theme';
 const initialTime = 'Через 20 минут';
 export default function App() {
+  useEffect(captureBuyInstall, []);
   const [fontsLoaded, fontError] = useFonts({
     GolosText_400Regular, GolosText_500Medium, GolosText_600SemiBold,
     GolosText_700Bold, GolosText_800ExtraBold,

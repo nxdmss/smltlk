@@ -16,6 +16,20 @@ for (const file of readdirSync('dist/assets', { recursive: true })) {
   assert.ok(bundle.includes(url), 'Missing asset in export: ' + file);
   bundle = bundle.replaceAll(url, 'data:' + mime + ';base64,' + bytes.toString('base64'));
 }
-const html = page.replace(/<link [^>]+>/g, '')
+let html = page.replace(/<link [^>]+>/g, '')
   .replace(script[0], () => '<script>' + bundle.replace(/<\/script/gi, '<\\/script') + '</script>');
-writeFileSync('dist/Small-Talk-Coffee.html', html);
+if (process.argv.includes('--buy')) {
+  // The protected server delivers a self-contained menu only on an authorized GET.
+  // Keep the install metadata visible on both sides of the sign-in screen.
+  html = html.replace(/<title>[^<]+<\/title>/, '<title>Small Talk Buy</title>')
+    .replace(/<meta name="apple-mobile-web-app-title"[^>]+>/, '<meta name="apple-mobile-web-app-title" content="Small Talk Buy">')
+    .replace('</head>', `  <link rel="manifest" href="/buy/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/buy/icon-192.png">
+    <link rel="icon" href="/buy/icon-192.png">
+    <script defer src="/buy/boot.js"></script>
+  </head>`);
+  assert.ok(bundle.includes('/api/buy-logout'), 'Rebuild the Buy web export first');
+  writeFileSync('dist/Small-Talk-Buy.html', html.replace(/ +$/gm, ''));
+} else {
+  writeFileSync('dist/Small-Talk-Coffee.html', html);
+}
