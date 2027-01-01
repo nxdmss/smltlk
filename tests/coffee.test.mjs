@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { menu, byId, categories, matches, extras } from '../src/data/menu.ts';
+import { menu, byId, categories, extras } from '../src/data/menu.ts';
 import { line, lineDetails, change, summarize, restored } from '../src/basket.ts';
 
 test('Every drink has a category, a distinct local photo and at least one valid option', () => {
@@ -27,8 +27,9 @@ test('Sizes, options and prices from the public menu', () => {
   assert.deepEqual(prices('cocoa'), [200,250]);
   assert.deepEqual(prices('teas'), [150,150,150,150,150]);
   assert.deepEqual(Object.values(extras).map(e => e.price), [90,60,30,50,80,80]);
-  assert.ok(matches(byId.get('teas'), 'черный'));
-  assert.ok(matches(byId.get('iced-latte'), 'айс латте'));
+  assert.equal(byId.get('teas').category, 'other');
+  assert.equal(byId.get('iced-latte').category, 'cold');
+  assert.deepEqual(new Set(menu.map(p => p.category)), new Set(categories.filter(c => c.id !== 'all').map(c => c.id)));
 });
 
 test('Combine identical drinks only, calculate extras once per cup and restore with current prices', () => {

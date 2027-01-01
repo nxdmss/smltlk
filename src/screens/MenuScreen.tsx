@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { displayPrice } from '../basket';
 import { Action } from '../components/Action';
@@ -9,7 +9,7 @@ import Feature from '../components/Feature';
 import Icon from '../components/Icon';
 import ProductVisual, { Favorite } from '../components/ProductVisual';
 import { coffeeShops, type CoffeeShop } from '../data/locations';
-import { matches, menu, type MenuCategory, type Product } from '../data/menu';
+import { menu, type MenuCategory, type Product } from '../data/menu';
 import { fonts, layout, themed, useColors } from '../theme';
 import type { CartSummary } from '../types';
 import { rubles } from '../utils';
@@ -24,7 +24,8 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
   const s = useStyles();
   const colors = useColors();
   const { top, bottom } = useSafeAreaInsets();
-  const width = Math.min(useWindowDimensions().width, layout.maxWidth);
+  const { width: windowWidth, height } = useWindowDimensions();
+  const width = Math.min(windowWidth, layout.maxWidth);
   const desktop = width >= 800;
   const narrow = width < 375;
   const pad = desktop ? 32 : narrow ? 11 : 14;
@@ -34,26 +35,23 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
   const cardWidth = (contentWidth - gap * (columns - 1)) / columns;
   const [category, setCategory] = useState<MenuCategory>('all');
   const [onlySaved, setOnlySaved] = useState(false);
-  const [search, setSearch] = useState('');
-  const [showInput, setShowInput] = useState(false);
   const [list, setList] = useState(false);
-  const [visible, setVisible] = useState(12);
+  // Always render enough rows to allow scrolling, even on tall screens.
+  const [limit, setLimit] = useState(12);
+  const visible = Math.max(limit, list ? Math.ceil(height / 82) : columns * Math.ceil(height / cardWidth));
   const scroll = useRef<ScrollView>(null);
-  const query = search.trim();
-  const products = menu.filter(p => (!onlySaved || favorites.includes(p.id)) &&
-    (query ? matches(p, query) : category === 'all' || category === p.category));
-  const banner = !onlySaved && !showInput && !query && category === 'all';
+  const products = onlySaved
+    ? menu.filter(p => favorites.includes(p.id))
+    : category === 'all' ? menu : menu.filter(p => p.category === category);
+  const banner = !onlySaved && category === 'all';
   const toTop = () => scroll.current?.scrollTo({ y: 0, animated: false });
   const reset = (saved = false) => {
-    setSearch('');
-    setShowInput(false);
     setOnlySaved(saved);
     setCategory('all');
     toTop();
   };
   const quantity = summary.quantity;
   const total = quantity && summary.total !== null ? rubles(summary.total) : undefined;
-  const prompt = showInput && !desktop;
   const nav = [
     { text: 'Меню', active: !onlySaved, press: () => reset() },
     { text: 'Избранное', active: onlySaved, press: () => reset(!onlySaved) },
@@ -69,9 +67,11 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
         </Pressable>
         <View style={[s.nav, { gap: desktop ? 28 : narrow ? 8 : 11, marginLeft: desktop ? 26 : 9 }]}>
           {nav.map(item => (
-            <Pressable key={item.text} onPress={item.press} style={[s.navItem, item.active && s.active]}
+            <Pressable key={item.text} onPress={item.press} style={s.navItem}
               accessibilityRole="button" accessibilityLabel={item.text} aria-selected={item.active}>
-              <Text style={[s.navText, {fontSize: navSize}, item.active && s.navActive]}>{item.text}</Text>
+              <View style={[s.navLabel, item.active && s.active]}>
+                <Text style={[s.navText, {fontSize: navSize}, item.active && s.navActive]}>{item.text}</Text>
+              </View>
             </Pressable>
           ))}
         </View>
@@ -86,12 +86,12 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
           {quantity > 0 && !desktop && <Text style={s.cartCount}>{quantity}</Text>}
         </Pressable>
       </View>
-      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scroll} showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[1]} scrollEventThrottle={100}
         onScroll={e => {
           const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
           if (contentOffset.y + layoutMeasurement.height > contentSize.height - 950 && visible < products.length) {
-            setVisible(n => n + 12);
+            setLimit(visible + 12);
           }
         }}
         contentContainerStyle={{ paddingBottom: bottom + 32 }}>
@@ -111,46 +111,20 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
           )}
           {banner && desktop && <Feature width={(contentWidth - 8) / 2} onOpen={onOpen} />}
         </View>
-        <View style={[s.sticky, { paddingHorizontal: pad, paddingTop: desktop ? 18 : 9 }]}>
-          <View style={s.titleRow}>
-            {!prompt && (
-              <Text accessibilityRole="header" style={[s.title, desktop && s.titleWide]}>
-                {onlySaved ? 'Избранное' : 'Напитки'}
-              </Text>
-            )}
-            {desktop || prompt ? (
-              <View style={[s.searchBox, prompt && {flex: 1}]}>
-                <Icon name="search" color={colors.muted} size={21} />
-                <TextInput value={search} accessibilityLabel="Поиск напитков" autoFocus={prompt}
-                  onChangeText={value => {
-                    setSearch(value);
-                    setCategory('all');
-                    toTop();
-                  }}
-                  placeholder={onlySaved ? 'Поиск в избранном' : 'Найти напиток'} placeholderTextColor={colors.muted}
-                  autoCorrect={false} returnKeyType="search" style={s.input} />
-                {(prompt || search !== '') && <Pressable accessibilityRole="button" accessibilityLabel="Закрыть поиск"
-                  style={s.icon} onPress={() => reset(onlySaved)}>
-                  <Icon name="close" size={21} />
-                </Pressable>}
-              </View>
-            ) : (
-              <Pressable style={s.icon} accessibilityRole="button" accessibilityLabel="Искать напиток"
-                onPress={() => {setShowInput(true); toTop();}}>
-                <Icon name="search" size={23} />
-              </Pressable>
-            )}
-            <Pressable style={s.viewMode} accessibilityRole="button" accessibilityLabel={list ? 'Плитки' : 'Список'}
-              onPress={() => {setList(!list); toTop();}}>
-              <Icon name={list ? 'grid' : 'list'} size={23} />
-            </Pressable>
-          </View>
-          {!query && !onlySaved && (
-            <CategoryTabs selected={category} wide={desktop} onSelect={id => {
+        <View style={[s.sticky, { paddingHorizontal: pad, paddingVertical: desktop ? 12 : 4 }]}>
+          <Text accessibilityRole="header" style={[s.title, desktop && s.titleWide]}>
+            {onlySaved ? 'Избранное' : 'Напитки'}
+          </Text>
+          {!onlySaved && (
+            <CategoryTabs selected={category} onSelect={id => {
               setCategory(id);
               toTop();
             }} />
           )}
+          <Pressable style={s.viewMode} accessibilityRole="button" accessibilityLabel={list ? 'Плитки' : 'Список'}
+            onPress={() => {setList(!list); toTop();}}>
+            <Icon name={list ? 'grid' : 'list'} size={desktop ? 23 : 21} />
+          </Pressable>
         </View>
         <View style={[!list && s.grid, { paddingHorizontal: pad, columnGap: gap, rowGap: list ? 0 : desktop ? 24 : 14 }]}>
           {products.slice(0, visible).map(p => (
@@ -179,9 +153,9 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
         )}
         {!products.length && (
           <View style={s.empty}>
-            <Icon name={query ? 'search' : 'heart'} color={colors.red} size={34} />
-            <Text style={s.emptyHeading}>{query ? 'Ничего не нашли' : 'Здесь будут любимые напитки'}</Text>
-            <Text style={s.hint}>{query ? 'Попробуйте другое название или ингредиент.' : 'Нажимайте на сердечко рядом с напитком.'}</Text>
+            <Icon name="heart" color={colors.red} size={34} />
+            <Text style={s.emptyHeading}>Здесь будут любимые напитки</Text>
+            <Text style={s.hint}>Нажимайте на сердечко рядом с напитком.</Text>
             <Pressable accessibilityRole="button" onPress={() => reset()} style={s.return}>
               <Text style={s.returnText}>Всё меню</Text>
             </Pressable>
@@ -198,7 +172,8 @@ const useStyles = themed(colors => StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center' },
   brand: { justifyContent: 'center', minHeight: 44 },
   nav: { flexDirection: 'row', marginRight: 'auto', alignSelf: 'stretch' },
-  navItem: { justifyContent: 'center', paddingTop: 3, borderBottomWidth: 3, borderBottomColor: 'transparent', marginVertical: 5 },
+  navItem: { justifyContent: 'center', minHeight: 44 },
+  navLabel: { paddingTop: 3, borderBottomWidth: 3, borderBottomColor: 'transparent' },
   active: { borderBottomColor: colors.red },
   navText: { fontFamily: fonts.semibold, letterSpacing: -0.5, color: colors.secondary },
   navActive: { color: colors.text, fontFamily: fonts.black },
@@ -213,13 +188,10 @@ const useStyles = themed(colors => StyleSheet.create({
   pickupMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   pickupText: { fontFamily: fonts.medium, fontSize: 15, color: colors.ink, letterSpacing: -0.5 },
   address: { flexShrink: 1, fontFamily: fonts.black, color: colors.ink, letterSpacing: -1.25 },
-  sticky: { backgroundColor: colors.bg, paddingBottom: 10 },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
-  title: { fontFamily: fonts.black, fontSize: 27, letterSpacing: -1.35, color: colors.text, marginRight: 'auto' },
-  titleWide: { fontSize: 38, letterSpacing: -1.9 },
-  viewMode: { height: 44, width: 36, justifyContent: 'center', alignItems: 'flex-end' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderBottomWidth: 1, borderColor: colors.outline, width: 280 },
-  input: { fontFamily: fonts.regular, flex: 1, fontSize: 16, minHeight: 44, color: colors.text, padding: 0, letterSpacing: -0.4 },
+  sticky: { backgroundColor: colors.bg, flexDirection: 'row', alignItems: 'center' },
+  title: { fontFamily: fonts.black, fontSize: 22, letterSpacing: -1.1, color: colors.text, marginRight: 13 },
+  titleWide: { fontSize: 32, letterSpacing: -1.6, marginRight: 26 },
+  viewMode: { height: 44, width: 34, justifyContent: 'center', alignItems: 'flex-end', marginLeft: 'auto' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   product: { flex: 1 },
   details: { flex: 1, paddingTop: 8, gap: 4 },

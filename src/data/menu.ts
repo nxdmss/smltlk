@@ -98,10 +98,3 @@ export const menu: Product[] = [
 ];
 
 export const byId = new Map(menu.map(p => [p.id, p]));
-export function normalized(value: string) {
-  return value.toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z0-9]+/g, ' ').trim();
-}
-export function matches(product: Product, term: string) {
-  const searchable = normalized([product.name, product.description, ...product.sizes.map(s => s.label)].join(' '));
-  return normalized(term).split(' ').every(word => searchable.includes(word));
-}
