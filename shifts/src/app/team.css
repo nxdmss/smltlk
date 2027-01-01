@@ -503,25 +503,26 @@ dialog:has(.profile-form),
 }
 .crew-tile .staff-status {
   opacity: 1;
-  color: var(--secondary-text, #606467);
+  color: inherit;
   font-size: 0.83rem;
 }
-.crew-tile[data-skill="barista"] {
-  background: var(--warm-tint, #ffebe2);
+[data-group="management"] .crew-tile {
+  background: #215dcc;
+  color: #fff;
 }
-.crew-tile[data-skill="barista"] .staff-status {
-  color: var(--warm-text, #a5310b);
+[data-group="senior"] .crew-tile {
+  background: var(--tea);
+  color: var(--on-color);
 }
-.crew-tile[data-skill="cashier"] {
-  background: var(--cold-tint, #def4f8);
+[data-group="barista"] .crew-tile {
+  background: var(--orange-fill);
+  color: var(--fill-ink, var(--ink));
 }
-.crew-tile[data-skill="cashier"] .staff-status {
-  color: var(--blue-text, #105869);
+[data-group="cashier"] .crew-tile {
+  background: var(--aqua);
+  color: var(--aqua-ink);
 }
-.crew-tile[data-badge="management"] { background: #215dcc; color: #fff; }
-.crew-tile[data-badge="senior"] { background: var(--orange-fill); color: var(--fill-ink, #0b0c0d); }
-.crew-tile[data-badge="management"] .staff-status,
-.crew-tile[data-badge="senior"] .staff-status { color: inherit; }
+[data-group="pending"] .crew-tile .staff-status { color: var(--secondary-text, #606467); }
 .team-empty {
   padding: 32px 0;
   text-align: center;
