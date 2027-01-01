@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { keyFor, lineDetails, summarize } from '../basket';
 import type { CoffeeShop } from '../data/locations';
-import { colors, fonts } from '../theme';
+import { fonts, themed, useColors } from '../theme';
 import type { CartItem } from '../types';
 import { rubles } from '../utils';
 import AppHeader from './AppHeader';
@@ -17,6 +17,7 @@ type PageProps = {
 };
 
 export function OrderPage({ title, onBack, action, children }: PageProps) {
+  const s = useStyles();
   const { top } = useSafeAreaInsets();
   return (
     <View style={[s.page, { paddingTop: top }]}>
@@ -30,6 +31,8 @@ export function OrderPage({ title, onBack, action, children }: PageProps) {
 }
 
 export function Pickup({ location, onChange }: { location: CoffeeShop; onChange?: () => void }) {
+  const s = useStyles();
+  const colors = useColors();
   const content = (
     <>
       <Icon name="pin" color={colors.red} />
@@ -43,12 +46,13 @@ export function Pickup({ location, onChange }: { location: CoffeeShop; onChange?
     <Pressable accessibilityRole="button" accessibilityLabel={`Сменить кофейню, ${location.address}`}
       onPress={onChange} style={s.location}>
       {content}
-      <Icon name="next" size={18} />
+      <Icon name="next" size={20} color={colors.muted} />
     </Pressable>
   ) : <View style={s.location}>{content}</View>;
 }
 
 export function Total({ items }: { items: CartItem[] }) {
+  const s = useStyles();
   const { total } = summarize(items);
   return (
     <View style={s.totalRow}>
@@ -61,6 +65,7 @@ export function Total({ items }: { items: CartItem[] }) {
 }
 
 export function OrderSummary({ items }: { items: CartItem[] }) {
+  const s = useStyles();
   return (
     <View>
       {items.map(item => {
@@ -82,19 +87,20 @@ export function OrderSummary({ items }: { items: CartItem[] }) {
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = themed(colors => StyleSheet.create({
   page: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: 640, backgroundColor: colors.bg },
-  header: { paddingHorizontal: 18 },
-  body: { paddingHorizontal: 18, paddingBottom: 16, flexGrow: 1 },
-  location: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, borderRadius: 14, backgroundColor: colors.panel },
-  copy: { flex: 1, gap: 4 },
-  address: { fontFamily: fonts.bold, fontSize: 16, color: colors.text, letterSpacing: -0.3 },
-  detail: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 19, color: colors.muted },
-  line: { flexDirection: 'row', gap: 10, paddingVertical: 13, borderBottomWidth: 1, borderColor: colors.line },
-  quantity: { fontFamily: fonts.bold, fontSize: 17, color: colors.redDeep },
-  name: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 21, letterSpacing: -0.3, color: colors.text },
-  price: { fontFamily: fonts.semibold, fontSize: 16, color: colors.text },
-  totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 16 },
-  total: { color: colors.text, fontSize: 21, letterSpacing: -0.6, fontFamily: fonts.black },
-  unknown: { color: colors.redDeep, fontFamily: fonts.semibold, fontSize: 15 },
-});
+  header: { paddingHorizontal: 14 },
+  body: { paddingHorizontal: 14, paddingBottom: 20, flexGrow: 1 },
+  location: { flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 14,
+    borderBottomWidth: 1, borderColor: colors.line },
+  copy: { flex: 1, gap: 3 },
+  address: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 21, color: colors.text, letterSpacing: -0.45 },
+  detail: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 19, color: colors.muted, letterSpacing: -0.2 },
+  line: { flexDirection: 'row', gap: 10, paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line },
+  quantity: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 21, color: colors.redDeep, minWidth: 24 },
+  name: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 21, letterSpacing: -0.45, color: colors.text },
+  price: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 21, letterSpacing: -0.4, color: colors.text },
+  totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 14 },
+  total: { color: colors.text, fontSize: 23, letterSpacing: -0.95, fontFamily: fonts.black },
+  unknown: { color: colors.redDeep, fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.3 },
+}));

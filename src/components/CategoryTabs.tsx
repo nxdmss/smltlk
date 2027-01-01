@@ -1,58 +1,62 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { categories, type MenuCategory } from '../data/menu';
-import { colors, fonts } from '../theme';
+import { fonts, themed } from '../theme';
 import Icon from './Icon';
 
 type Props = { selected: MenuCategory; onSelect: (id: MenuCategory) => void; wide: boolean };
 
 export default function CategoryTabs({ selected, onSelect, wide }: Props) {
+  const s = useStyles();
   const tabs = useRef<ScrollView>(null);
-  const [offset, setOffset] = useState(0);
   const [width, setWidth] = useState(0);
-  const [length, setLength] = useState(0);
-  const canScroll = length > width + 1;
-  // Leave room for the first four filters and the scroll button on phones.
-  const pad = width >= 340 ? Math.min(15, (width - 277) / 8) : 13;
-  const atEnd = offset + width - 34 >= length - 2;
-  const x = useRef(new Map<string, number>());
-  const reveal = (id: MenuCategory) => {
-    onSelect(id);
-    tabs.current?.scrollTo({ x: Math.max(0, (x.current.get(id) ?? 0) - width * 0.3) });
-  };
+  const [last, setLast] = useState(false);
+  const paged = width > 0 && width < 670;
+  const pageWidth = width - 34;
+  const groups = paged ? [categories.slice(0, 4), categories.slice(4)] : [categories];
+  const fontSize = wide ? 18 : width < 328 ? 14 : width < 350 ? 15 : 16;
+
+  useEffect(() => {
+    const end = paged && categories.findIndex(c => c.id === selected) >= 4;
+    setLast(end);
+    tabs.current?.scrollTo({ x: end ? pageWidth : 0, animated: false });
+  }, [selected, pageWidth, paged]);
+
   return (
     <View style={s.wrap} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-      <ScrollView horizontal ref={tabs} onScroll={e => setOffset(e.nativeEvent.contentOffset.x)}
-        scrollEventThrottle={64} onContentSizeChange={size => setLength(size)}
-        keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.list}>
-        {categories.map(cat => {
-          const active = selected === cat.id;
-          return (
-            <Pressable key={cat.id} accessibilityRole="tab" accessibilityState={{ selected: active }}
-              onLayout={e => x.current.set(cat.id, e.nativeEvent.layout.x)} onPress={() => reveal(cat.id)}
-              style={[s.tab, {paddingHorizontal: pad}, wide && s.wide, active && s.active]}>
-              <Text style={[s.label, wide && {fontSize: 16}, active && s.activeLabel]}>{cat.label}</Text>
-            </Pressable>
-          );
-        })}
+      <ScrollView horizontal ref={tabs} pagingEnabled={paged} scrollEventThrottle={64}
+        onScroll={e => setLast(e.nativeEvent.contentOffset.x > pageWidth / 2)}
+        keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
+        {groups.map(group => (
+          <View key={group[0].id} style={[s.list, paged && { width: pageWidth, gap: 2, justifyContent: 'space-between' }]}>
+            {group.map(cat => {
+              const active = selected === cat.id;
+              return (
+                <Pressable key={cat.id} accessibilityRole="tab" aria-selected={active}
+                  onPress={() => onSelect(cat.id)} style={[s.tab, active && s.active]}>
+                  <Text style={[s.label, {fontSize}, active && s.activeLabel]}>{cat.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
       </ScrollView>
-      {canScroll && (
-        <Pressable accessibilityRole="button" accessibilityLabel={atEnd ? 'В начало категорий' : 'Ещё категории'}
-          style={s.more} onPress={() => tabs.current?.scrollTo({x: atEnd ? 0 : offset + width * 0.68})}>
-          <Icon name={atEnd ? 'prev' : 'next'} size={19} />
+      {paged && (
+        <Pressable accessibilityRole="button" accessibilityLabel={last ? 'В начало категорий' : 'Ещё категории'}
+          style={s.more} onPress={() => tabs.current?.scrollTo({ x: last ? 0 : pageWidth })}>
+          <Icon name={last ? 'prev' : 'next'} size={19} />
         </Pressable>
       )}
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  wrap: { flexDirection: 'row', marginTop: 12, alignItems: 'center' },
-  list: { gap: 7 },
+const useStyles = themed(colors => StyleSheet.create({
+  wrap: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
+  list: { flexDirection: 'row', gap: 26 },
   more: { width: 34, height: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  tab: { backgroundColor: colors.panelSoft, minHeight: 40, paddingHorizontal: 15, justifyContent: 'center', borderRadius: 23 },
-  wide: { minHeight: 44, paddingHorizontal: 20 },
-  label: { fontFamily: fonts.semibold, fontSize: 14, color: colors.text, letterSpacing: -0.25 },
-  active: { backgroundColor: colors.text },
-  activeLabel: { color: 'white' },
-});
+  tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
+  label: { fontFamily: fonts.bold, color: colors.muted, letterSpacing: -0.5 },
+  active: { borderBottomColor: colors.red },
+  activeLabel: { color: colors.text },
+}));

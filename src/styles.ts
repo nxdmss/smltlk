@@ -11,7 +11,6 @@ export const styles = StyleSheet.create({
 
   root: {
     flex: 1,
-    backgroundColor: colors.bg,
   },
 
   appShell: {
@@ -19,7 +18,6 @@ export const styles = StyleSheet.create({
     width: '100%',
     maxWidth: layout.maxWidth,
     alignSelf: 'center',
-    backgroundColor: colors.bg,
     overflow: 'hidden',
   },
 });

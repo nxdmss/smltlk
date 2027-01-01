@@ -36,15 +36,14 @@ function buildHtml(shops: CoffeeShop[]) {
 html,body,#map{width:100%;height:100%;margin:0;padding:0;overflow:hidden;background:#FFFFFF}
 *{box-sizing:border-box}
 .st-pin{
-  width:42px;height:42px;box-sizing:border-box;border-radius:7px;
+  width:42px;height:42px;box-sizing:border-box;
   border:2px solid rgba(255,255,255,.96);
-  background:#FA4713;color:#fff;display:flex;align-items:center;justify-content:center;
-  font:700 10px sans-serif;box-shadow:0 5px 14px rgba(0,0,0,.16);
+  background:#FA4713;color:#0B0C0D;display:flex;align-items:center;justify-content:center;
+  font:700 10px sans-serif;
   transition:160ms ease;padding:0
 }
 .st-pin.active{
   width:42px;height:42px;background:#6BCBDD;color:#000;
-  box-shadow:0 7px 18px rgba(0,0,0,.22);transform:none
 }
 </style>
 </head>

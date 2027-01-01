@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { extras, type Extra, type Product } from '../data/menu';
-import { productImages } from '../data/productImages';
 import { line, lineDetails } from '../basket';
 import type { CartItem } from '../types';
-import { colors, fonts } from '../theme';
+import { fonts, themed, useColors } from '../theme';
 import { rubles } from '../utils';
 import { Action, Counter } from './Action';
 import Icon from './Icon';
-import { Favorite } from './ProductVisual';
+import ProductVisual, { Favorite } from './ProductVisual';
 
 type Props = {
   product: Product; saved: boolean; toggle: () => void;
@@ -17,54 +16,67 @@ type Props = {
 };
 
 export default function ProductSheet({ product, saved, toggle, onClose, onAdd }: Props) {
+  const s = useStyles();
+  const colors = useColors();
   const { top } = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const [size, setSize] = useState(0);
   const [selected, setSelected] = useState<Extra[]>([]);
   const [quantity, setQuantity] = useState(1);
   const item = line(product, size, selected, quantity);
   const { price } = lineDetails(item);
   const desktop = width >= 720;
+  const tea = product.id === 'teas';
+  const optionsLabel = tea ? 'Сорт чая' : 'Размер';
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={[s.backdrop, { paddingTop: top + 10, justifyContent: desktop ? 'center' : 'flex-end' }]}>
         <Pressable onPress={onClose} style={StyleSheet.absoluteFill} accessible={false} />
         <View style={[s.sheet, desktop && s.dialog]}>
+          <View style={s.header}>
+            <Text accessibilityRole="header" style={[s.name, width < 360 && s.smallName]}>{product.name}</Text>
+            <Favorite name={product.name} saved={saved} toggle={toggle} onPhoto={false} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Закрыть" onPress={onClose} style={s.close}>
+              <Icon name="close" size={23} />
+            </Pressable>
+          </View>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.body}>
-            <View style={[s.photo, { height: Math.min(width * 0.73, height * 0.34, 320) }]}>
-              <Image source={productImages[product.id]} resizeMode="contain" style={s.image} />
+            <View style={s.intro}>
+              <View style={s.photo}><ProductVisual id={product.id} /></View>
+              <View style={s.copy}>
+                <Text style={s.description}>{product.description}</Text>
+                {product.sizes.length === 1 && !!product.sizes[0].label && (
+                  <Text style={s.volume}>{product.sizes[0].label}</Text>
+                )}
+              </View>
             </View>
-            <Text accessibilityRole="header" style={s.name}>{product.name}</Text>
-            <Text style={s.description}>{product.description}</Text>
-            {product.sizes.length > 1 ? (
+            {product.sizes.length > 1 && (
               <>
-                <Text style={s.heading}>{product.id === 'teas' ? 'Сорт чая' : 'Размер'}</Text>
-                <View style={s.choices}>
+                <Text accessibilityRole="header" style={s.heading}>{optionsLabel}</Text>
+                <View style={s.choices} accessibilityRole="radiogroup" accessibilityLabel={optionsLabel}>
                   {product.sizes.map((option, i) => (
                     <Pressable key={option.label} onPress={() => setSize(i)}
-                      accessibilityRole="radio" accessibilityState={{checked:size === i}}
-                      style={[s.choice, size === i && s.active]}>
+                      accessibilityRole="radio" aria-checked={size === i}
+                      style={[s.choice, tea && i < 3 && s.shortChoice, size === i && s.active]}>
                       <Text style={[s.choiceText, size === i && s.selected]}>{option.label}</Text>
-                      {option.price !== null && product.id !== 'teas' && (
+                      {option.price !== null && !tea && (
                         <Text style={[s.choicePrice, size === i && s.selected]}>{rubles(option.price)}</Text>
                       )}
                     </Pressable>
                   ))}
                 </View>
               </>
-            ) : product.sizes[0].label ? <Text style={s.volume}>{product.sizes[0].label}</Text> : null}
+            )}
             {price === null && <Text style={s.unknown}>Цену и наличие уточните в кофейне.</Text>}
-            {product.extras.length > 0 && <Text style={s.heading}>Добавки</Text>}
+            {product.extras.length > 0 && <Text accessibilityRole="header" style={s.heading}>Добавки</Text>}
             {product.extras.map(key => {
               const active = selected.includes(key);
               return (
-                <Pressable accessibilityRole="checkbox" accessibilityState={{checked:active}} key={key} style={s.extra}
+                <Pressable accessibilityRole="checkbox" aria-checked={active} key={key} style={s.extra}
                   onPress={() => setSelected(active ? selected.filter(x => x !== key) : [...selected, key])}>
-                  <Text style={s.extraLabel}>{extras[key].label}</Text>
+                  <Text style={[s.extraLabel, active && s.checked]}>{extras[key].label}</Text>
                   <Text style={s.extraPrice}>+{rubles(extras[key].price)}</Text>
-                  <View style={[s.box, active && s.checked]}>
-                    {active && <Icon name="check" size={17} color="white" />}
-                  </View>
+                  <Icon name={active ? 'check' : 'plus'} size={21} color={active ? colors.redDeep : colors.text} />
                 </Pressable>
               );
             })}
@@ -74,44 +86,42 @@ export default function ProductSheet({ product, saved, toggle, onClose, onAdd }:
             <Counter quantity={quantity} min={1} onChange={delta => setQuantity(n => n + delta)} />
           </View>
           <Action label="В корзину" value={price === null ? undefined : rubles(price)} onPress={() => onAdd(item)} />
-          <View style={s.favorite}>
-            <Favorite name={product.name} saved={saved} toggle={toggle} />
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Закрыть" onPress={onClose} style={s.close}>
-            <Icon name="close" />
-          </Pressable>
         </View>
       </View>
     </Modal>
   );
 }
 
-const s = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', backgroundColor: 'rgba(23,18,14,0.46)' },
-  sheet: { overflow: 'hidden', maxHeight: '100%', backgroundColor: 'white', width: '100%',
-    maxWidth: 536, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-  dialog: { borderRadius: 24, maxHeight: '95%' },
-  close: { position: 'absolute', top: 12, right: 12, height: 44, width: 44, justifyContent: 'center', alignItems: 'center', backgroundColor: 'white', borderRadius: 22 },
-  favorite: { position: 'absolute', top: 12, left: 12, backgroundColor: 'white', borderRadius: 22 },
-  body: { paddingHorizontal: 20, paddingBottom: 8 },
-  photo: { alignItems: 'center', marginHorizontal: -20, backgroundColor: '#f3f0ed', marginBottom: 18 },
-  image: { height: '100%', aspectRatio: 1 },
-  name: { fontFamily: fonts.black, fontSize: 27, lineHeight: 31, letterSpacing: -1, color: colors.text },
-  description: { marginTop: 6, color: colors.muted, fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
-  heading: { marginTop: 20, marginBottom: 8, fontFamily: fonts.bold, fontSize: 18, letterSpacing: -0.5 },
-  volume: { marginTop: 10, color: colors.muted, fontFamily: fonts.semibold, fontSize: 14 },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { flexGrow: 1, minHeight: 44, padding: 12, gap: 3, justifyContent: 'center', backgroundColor: colors.panelSoft, borderRadius: 12 },
+const useStyles = themed(colors => StyleSheet.create({
+  backdrop: { flex: 1, alignItems: 'center', backgroundColor: colors.backdrop },
+  sheet: { maxHeight: '100%', backgroundColor: colors.bg, width: '100%', maxWidth: 536 },
+  dialog: { maxHeight: '95%' },
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 3, paddingTop: 12, paddingBottom: 10 },
+  name: { flex: 1, fontFamily: fonts.black, fontSize: 26, lineHeight: 30, letterSpacing: -1.05, color: colors.text },
+  smallName: { fontSize: 23, lineHeight: 27 },
+  close: { height: 44, width: 44, justifyContent: 'center', alignItems: 'center' },
+  body: { paddingHorizontal: 14, paddingBottom: 10 },
+  intro: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  photo: { width: '36%', maxWidth: 154 },
+  copy: { flex: 1, gap: 8 },
+  description: { color: colors.secondary, fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, letterSpacing: -0.25 },
+  volume: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.3 },
+  heading: { marginTop: 18, marginBottom: 8, color: colors.text, fontFamily: fonts.black, fontSize: 20, letterSpacing: -0.75 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  choice: { flexGrow: 1, flexBasis: '45%', minHeight: 44, paddingVertical: 9, paddingHorizontal: 4,
+    gap: 2, justifyContent: 'center', backgroundColor: colors.panelSoft },
+  shortChoice: { flexBasis: '30%' },
   active: { backgroundColor: colors.text },
-  choiceText: { fontFamily: fonts.semibold, fontSize: 15, textAlign: 'center' },
+  choiceText: { color: colors.secondary, fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.3, textAlign: 'center' },
   choicePrice: { fontFamily: fonts.medium, fontSize: 14, color: colors.muted, textAlign: 'center' },
-  selected: { color: 'white' },
+  selected: { color: colors.bg },
   unknown: { marginTop: 12, fontFamily: fonts.medium, fontSize: 15, color: colors.redDeep },
-  extra: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, borderBottomWidth: 1, borderColor: colors.line },
-  extraLabel: { flex: 1, fontFamily: fonts.medium, fontSize: 15 },
-  extraPrice: { color: colors.muted, fontFamily: fonts.medium, fontSize: 15 },
-  box: { height: 23, width: 23, borderRadius: 7, borderWidth: 1.5, borderColor: '#BCBDBD', alignItems: 'center', justifyContent: 'center' },
-  checked: { backgroundColor: colors.red, borderColor: colors.red },
-  quantity: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8 },
-  quantityLabel: { fontFamily: fonts.bold, fontSize: 16 },
-});
+  extra: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 6,
+    borderTopWidth: 1, borderColor: colors.line },
+  extraLabel: { flex: 1, color: colors.text, fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, letterSpacing: -0.3 },
+  checked: { color: colors.redDeep, fontFamily: fonts.semibold },
+  extraPrice: { color: colors.muted, fontFamily: fonts.medium, fontSize: 15, letterSpacing: -0.3 },
+  quantity: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 14,
+    paddingTop: 6, borderTopWidth: 1, borderColor: colors.line },
+  quantityLabel: { flex: 1, color: colors.text, fontFamily: fonts.bold, fontSize: 17, letterSpacing: -0.5 },
+}));

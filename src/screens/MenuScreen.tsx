@@ -10,71 +10,80 @@ import Icon from '../components/Icon';
 import ProductVisual, { Favorite } from '../components/ProductVisual';
 import { coffeeShops, type CoffeeShop } from '../data/locations';
 import { matches, menu, type MenuCategory, type Product } from '../data/menu';
-import { colors, fonts, layout } from '../theme';
+import { fonts, layout, themed, useColors } from '../theme';
 import type { CartSummary } from '../types';
 import { rubles } from '../utils';
 
 type Props = {
-  location: CoffeeShop; onLocations: () => void;
+  location: CoffeeShop; onLocations: () => void; onSettings: () => void;
   onOpen: (p: Product) => void; onCart: () => void;
   summary: CartSummary; favorites: string[]; toggle: (id: string) => void;
 };
 
-export default function MenuScreen({ location, onLocations, onOpen, onCart, summary, favorites, toggle }: Props) {
+export default function MenuScreen({ location, onLocations, onSettings, onOpen, onCart, summary, favorites, toggle }: Props) {
+  const s = useStyles();
+  const colors = useColors();
   const { top, bottom } = useSafeAreaInsets();
   const width = Math.min(useWindowDimensions().width, layout.maxWidth);
   const desktop = width >= 800;
-  const pad = desktop ? 32 : 16;
+  const narrow = width < 375;
+  const pad = desktop ? 32 : narrow ? 11 : 14;
   const contentWidth = width - pad * 2;
-  const columns = width >= 980 ? 4 : width >= 610 ? 3 : 2;
-  const gap = desktop ? 22 : 12;
-  const cardWidth = Math.floor((contentWidth - gap * (columns - 1)) / columns);
+  const columns = width >= 1100 ? 5 : width >= 820 ? 4 : width >= 610 ? 3 : 2;
+  const gap = desktop ? 18 : 10;
+  const cardWidth = (contentWidth - gap * (columns - 1)) / columns;
   const [category, setCategory] = useState<MenuCategory>('all');
   const [onlySaved, setOnlySaved] = useState(false);
   const [search, setSearch] = useState('');
   const [showInput, setShowInput] = useState(false);
+  const [list, setList] = useState(false);
   const [visible, setVisible] = useState(12);
   const scroll = useRef<ScrollView>(null);
   const query = search.trim();
   const products = menu.filter(p => (!onlySaved || favorites.includes(p.id)) &&
     (query ? matches(p, query) : category === 'all' || category === p.category));
   const banner = !onlySaved && !showInput && !query && category === 'all';
+  const toTop = () => scroll.current?.scrollTo({ y: 0, animated: false });
   const reset = (saved = false) => {
     setSearch('');
     setShowInput(false);
     setOnlySaved(saved);
     setCategory('all');
-    scroll.current?.scrollTo({ y: 0, animated: false });
+    toTop();
   };
   const quantity = summary.quantity;
   const total = quantity && summary.total !== null ? rubles(summary.total) : undefined;
   const prompt = showInput && !desktop;
+  const nav = [
+    { text: 'Меню', active: !onlySaved, press: () => reset() },
+    { text: 'Избранное', active: onlySaved, press: () => reset(!onlySaved) },
+    { text: 'Кофейни', active: false, press: onLocations },
+  ];
+  const navSize = desktop ? 18 : Math.min(15, Math.max(12, width * 0.0355));
+  const address = location.address.replace(/^ул\. /, '');
   return (
     <View style={[s.screen, { paddingTop: top }]}>
-      <View style={[s.bar, { paddingHorizontal: pad, height: desktop ? 88 : 66, gap: desktop ? 20 : 6 }]}>
+      <View style={[s.bar, { paddingHorizontal: pad, minHeight: desktop ? 72 : 58 }]}>
         <Pressable onPress={() => reset()} accessibilityRole="button" accessibilityLabel="Small Talk, всё меню" style={s.brand}>
-          <BrandMark width={desktop ? 42 : 30} />
-          {width >= 350 && (
-            <Text style={[s.wordmark, !desktop && s.compactWordmark, width < 375 && {fontSize: 17}]}>Small Talk</Text>
-          )}
+          <BrandMark width={desktop ? 39 : narrow ? 24 : 27} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={'Кофейня ' + location.address} onPress={onLocations} style={s.location}>
-          {width >= 350 && <Icon name="pin" size={desktop ? 20 : 17} color={colors.red} />}
-          <Text style={[s.address, !desktop && {fontSize: 14}]} numberOfLines={1}>
-            {desktop ? location.address : 'ST-' + (coffeeShops.indexOf(location) + 1)}
-          </Text>
-          <Icon name="down" size={16} />
-        </Pressable>
-        <Pressable onPress={() => reset(!onlySaved)} style={s.icon}
-          accessibilityRole="button" accessibilityLabel="Избранное" accessibilityState={{ selected: onlySaved }}>
-          <Icon name="heart" size={desktop ? 24 : 22} color={onlySaved ? colors.red : colors.text} solid={onlySaved} />
-          {favorites.length > 0 && !onlySaved && <View style={s.indicator} />}
+        <View style={[s.nav, { gap: desktop ? 28 : narrow ? 8 : 11, marginLeft: desktop ? 26 : 9 }]}>
+          {nav.map(item => (
+            <Pressable key={item.text} onPress={item.press} style={[s.navItem, item.active && s.active]}
+              accessibilityRole="button" accessibilityLabel={item.text} aria-selected={item.active}>
+              <Text style={[s.navText, {fontSize: navSize}, item.active && s.navActive]}>{item.text}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Настройки" onPress={onSettings}
+          style={[s.icon, narrow && s.smallIcon]}>
+          <Icon name="settings" size={desktop ? 24 : 21} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Открыть корзину" onPress={onCart}
-          style={[s.cart, !desktop && s.compactCart]}>
-          <Icon name="bag" size={20} color="white" />
+          style={[s.bag, narrow && s.smallIcon]}>
+          <Icon name="bag" size={desktop ? 24 : 22} />
           {desktop && <Text style={s.cartText}>{total ?? 'Корзина'}</Text>}
-          {quantity > 0 && <Text style={[s.badge, !desktop && s.smallBadge]}>{quantity}</Text>}
+          {quantity > 0 && !desktop && <Text style={s.cartCount}>{quantity}</Text>}
         </Pressable>
       </View>
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
@@ -86,74 +95,95 @@ export default function MenuScreen({ location, onLocations, onOpen, onCart, summ
           }
         }}
         contentContainerStyle={{ paddingBottom: bottom + 32 }}>
-        <View style={{ paddingHorizontal: pad }}>
-          {banner && <Feature width={contentWidth} onOpen={onOpen} />}
+        <View style={[s.summary, { paddingHorizontal: pad }]}>
+          {banner && (
+            <Pressable accessibilityRole="button" accessibilityLabel={'Кофейня ' + location.address}
+              onPress={onLocations} style={[s.pickup, desktop && s.pickupWide]}>
+              <View style={s.pickupMeta}>
+                <Text style={s.pickupText}>Самовывоз · ST-{coffeeShops.indexOf(location) + 1}</Text>
+                <Text style={s.pickupText}>{location.schedule}</Text>
+              </View>
+              <View style={s.pickupMeta}>
+                <Text style={[s.address, {fontSize: desktop ? Math.min(36, width * 0.033) : narrow ? 22 : 26}]}>{address}</Text>
+                <Icon name="arrow" size={desktop ? 28 : 23} color={colors.ink} />
+              </View>
+            </Pressable>
+          )}
+          {banner && desktop && <Feature width={(contentWidth - 8) / 2} onOpen={onOpen} />}
         </View>
-        <View style={[s.sticky, { paddingHorizontal: pad, paddingTop: banner && desktop ? 30 : 14 }]}>
+        <View style={[s.sticky, { paddingHorizontal: pad, paddingTop: desktop ? 18 : 9 }]}>
           <View style={s.titleRow}>
             {!prompt && (
-              <View style={s.heading}>
-                <Text accessibilityRole="header" style={[s.title, desktop && s.titleWide]}>{onlySaved ? 'Избранное' : 'Меню'}</Text>
-                <Text style={s.count}>{products.length}</Text>
-              </View>
+              <Text accessibilityRole="header" style={[s.title, desktop && s.titleWide]}>
+                {onlySaved ? 'Избранное' : 'Напитки'}
+              </Text>
             )}
             {desktop || prompt ? (
               <View style={[s.searchBox, prompt && {flex: 1}]}>
-                <Icon name="search" color={colors.muted} size={20} />
+                <Icon name="search" color={colors.muted} size={21} />
                 <TextInput value={search} accessibilityLabel="Поиск напитков" autoFocus={prompt}
                   onChangeText={value => {
                     setSearch(value);
                     setCategory('all');
-                    scroll.current?.scrollTo({ y: 0, animated: false });
+                    toTop();
                   }}
                   placeholder={onlySaved ? 'Поиск в избранном' : 'Найти напиток'} placeholderTextColor={colors.muted}
                   autoCorrect={false} returnKeyType="search" style={s.input} />
                 {(prompt || search !== '') && <Pressable accessibilityRole="button" accessibilityLabel="Закрыть поиск"
                   style={s.icon} onPress={() => reset(onlySaved)}>
-                  <Icon name="close" size={19} />
+                  <Icon name="close" size={21} />
                 </Pressable>}
               </View>
             ) : (
               <Pressable style={s.icon} accessibilityRole="button" accessibilityLabel="Искать напиток"
-                onPress={() => {setShowInput(true); scroll.current?.scrollTo({y: 0, animated: false});}}>
-                <Icon name="search" size={24} />
+                onPress={() => {setShowInput(true); toTop();}}>
+                <Icon name="search" size={23} />
               </Pressable>
             )}
+            <Pressable style={s.viewMode} accessibilityRole="button" accessibilityLabel={list ? 'Плитки' : 'Список'}
+              onPress={() => {setList(!list); toTop();}}>
+              <Icon name={list ? 'grid' : 'list'} size={23} />
+            </Pressable>
           </View>
           {!query && !onlySaved && (
             <CategoryTabs selected={category} wide={desktop} onSelect={id => {
               setCategory(id);
-              scroll.current?.scrollTo({ y: 0, animated: false });
+              toTop();
             }} />
           )}
         </View>
-        <View style={[s.grid, { paddingHorizontal: pad, columnGap: gap, rowGap: desktop ? 32 : 20 }]}>
+        <View style={[!list && s.grid, { paddingHorizontal: pad, columnGap: gap, rowGap: list ? 0 : desktop ? 24 : 14 }]}>
           {products.slice(0, visible).map(p => (
-            <View key={p.id} style={{width: cardWidth}}>
+            <View key={p.id} style={list ? s.listRow : { width: cardWidth }}>
               <Pressable accessibilityRole="button" accessibilityLabel={p.name + ', ' + displayPrice(p)}
-                style={({pressed}) => [s.product, pressed && {opacity:0.75}]} onPress={() => onOpen(p)}>
-                <ProductVisual id={p.id} />
-                <Text style={[s.name, desktop && s.nameWide]}>{p.name}</Text>
-                <View style={s.action}>
-                  <Text style={[s.price, desktop && {fontSize: 18}, p.sizes[0].price === null && s.unpriced]}>{displayPrice(p)}</Text>
-                  <View style={[s.plus, desktop && s.plusWide]}>
-                    <Icon name="plus" color="white" size={desktop ? 22 : 19} />
-                  </View>
+                style={({pressed}) => [s.product, list && s.listProduct, pressed && {opacity:0.72}]} onPress={() => onOpen(p)}>
+                <View style={list ? s.thumbnail : undefined}><ProductVisual id={p.id} /></View>
+                <View style={[s.details, list && s.listDetails]}>
+                  <Text style={[s.name, desktop && s.nameWide]}>{p.name}</Text>
+                  <Text style={[s.price, desktop && {fontSize: 17}, p.sizes[0].price === null && s.unpriced]}>{displayPrice(p)}</Text>
+                </View>
+                <View style={list ? s.listPlus : s.plus}>
+                  <Icon name="plus" size={desktop ? 25 : 23} />
                 </View>
               </Pressable>
-              <View style={[s.save, desktop && {top: 6, right: 6}]}>
-                <Favorite name={p.name} saved={favorites.includes(p.id)} toggle={() => toggle(p.id)} />
+              <View style={list ? s.listSave : s.save}>
+                <Favorite name={p.name} saved={favorites.includes(p.id)} toggle={() => toggle(p.id)} onPhoto={!list} />
               </View>
             </View>
           ))}
         </View>
+        {banner && !desktop && visible >= products.length && (
+          <View style={{ marginTop: 18, paddingHorizontal: pad }}>
+            <Feature width={contentWidth} onOpen={onOpen} />
+          </View>
+        )}
         {!products.length && (
           <View style={s.empty}>
-            <Icon name={query ? 'search' : 'heart'} color={colors.red} size={36} />
+            <Icon name={query ? 'search' : 'heart'} color={colors.red} size={34} />
             <Text style={s.emptyHeading}>{query ? 'Ничего не нашли' : 'Здесь будут любимые напитки'}</Text>
             <Text style={s.hint}>{query ? 'Попробуйте другое название или ингредиент.' : 'Нажимайте на сердечко рядом с напитком.'}</Text>
             <Pressable accessibilityRole="button" onPress={() => reset()} style={s.return}>
-              <Text style={s.cartText}>Всё меню</Text>
+              <Text style={s.returnText}>Всё меню</Text>
             </Pressable>
           </View>
         )}
@@ -163,43 +193,51 @@ export default function MenuScreen({ location, onLocations, onOpen, onCart, summ
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = themed(colors => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   bar: { flexDirection: 'row', alignItems: 'center' },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 9, marginRight: 'auto', minHeight: 44 },
-  wordmark: { fontFamily: fonts.black, fontSize: 30, letterSpacing: -1.25, color: colors.text },
-  compactWordmark: { fontSize: 20, letterSpacing: -1 },
-  location: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, flexShrink: 1 },
-  address: { color: colors.text, fontSize: 16, fontFamily: fonts.semibold, letterSpacing: -0.3, flexShrink: 1 },
-  icon: { height: 44, width: 44, alignItems: 'center', justifyContent: 'center' },
-  indicator: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.red, position: 'absolute', top: 8, right: 6, borderWidth: 1, borderColor: 'white' },
-  cart: { flexDirection: 'row', backgroundColor: colors.text, paddingHorizontal: 20, height: 46,
-    borderRadius: 23, gap: 9, alignItems: 'center', justifyContent: 'center' },
-  compactCart: { width: 42, height: 42, paddingHorizontal: 0 },
-  cartText: { fontFamily: fonts.semibold, fontSize: 15, color: 'white' },
-  badge: { fontSize: 12, fontFamily: fonts.bold, color: 'white', lineHeight: 20, borderRadius: 10,
-    overflow: 'hidden', backgroundColor: colors.red, minWidth: 20, paddingHorizontal: 4, textAlign: 'center' },
-  smallBadge: { position: 'absolute', top: -4, right: -5 },
-  sticky: { backgroundColor: colors.bg, paddingBottom: 16 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  heading: { flexDirection: 'row', alignItems: 'baseline', gap: 9 },
-  title: { fontFamily: fonts.black, fontSize: 30, letterSpacing: -1.4, color: colors.text },
-  titleWide: { fontSize: 42, letterSpacing: -1.6 },
-  count: { fontFamily: fonts.medium, fontSize: 16, color: colors.muted },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 44, paddingLeft: 15, paddingRight: 4, borderRadius: 24, backgroundColor: colors.panelSoft, width: 280 },
-  input: { fontFamily: fonts.regular, flex: 1, fontSize: 16, minHeight: 44, color: colors.text, padding: 0 },
+  brand: { justifyContent: 'center', minHeight: 44 },
+  nav: { flexDirection: 'row', marginRight: 'auto', alignSelf: 'stretch' },
+  navItem: { justifyContent: 'center', paddingTop: 3, borderBottomWidth: 3, borderBottomColor: 'transparent', marginVertical: 5 },
+  active: { borderBottomColor: colors.red },
+  navText: { fontFamily: fonts.semibold, letterSpacing: -0.5, color: colors.secondary },
+  navActive: { color: colors.text, fontFamily: fonts.black },
+  icon: { height: 44, width: 40, alignItems: 'center', justifyContent: 'center' },
+  bag: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 32, minHeight: 44, gap: 5 },
+  smallIcon: { width: 32 },
+  cartText: { fontFamily: fonts.bold, fontSize: 16, letterSpacing: -0.4, color: colors.text },
+  cartCount: { fontFamily: fonts.bold, fontSize: 12, color: colors.redDeep, marginLeft: -3 },
+  summary: { flexDirection: 'row', gap: 8 },
+  pickup: { flex: 1, backgroundColor: colors.orange, paddingHorizontal: 15, paddingVertical: 14, gap: 8, justifyContent: 'center', minHeight: 92 },
+  pickupWide: { paddingHorizontal: 22, gap: 10 },
+  pickupMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  pickupText: { fontFamily: fonts.medium, fontSize: 15, color: colors.ink, letterSpacing: -0.5 },
+  address: { flexShrink: 1, fontFamily: fonts.black, color: colors.ink, letterSpacing: -1.25 },
+  sticky: { backgroundColor: colors.bg, paddingBottom: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  title: { fontFamily: fonts.black, fontSize: 27, letterSpacing: -1.35, color: colors.text, marginRight: 'auto' },
+  titleWide: { fontSize: 38, letterSpacing: -1.9 },
+  viewMode: { height: 44, width: 36, justifyContent: 'center', alignItems: 'flex-end' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderBottomWidth: 1, borderColor: colors.outline, width: 280 },
+  input: { fontFamily: fonts.regular, flex: 1, fontSize: 16, minHeight: 44, color: colors.text, padding: 0, letterSpacing: -0.4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   product: { flex: 1 },
-  name: { color: colors.text, fontSize: 16, lineHeight: 20, fontFamily: fonts.bold, letterSpacing: -0.45, marginTop: 9, marginBottom: 4 },
-  nameWide: { fontSize: 20, lineHeight: 24, letterSpacing: -0.6, marginTop: 14 },
+  details: { flex: 1, paddingTop: 8, gap: 4 },
+  name: { color: colors.text, fontSize: 16, lineHeight: 20, fontFamily: fonts.bold, letterSpacing: -0.5 },
+  nameWide: { fontSize: 19, lineHeight: 23, letterSpacing: -0.7 },
   save: { position: 'absolute', top: 0, right: 0 },
-  action: { flexDirection: 'row', marginTop: 'auto', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  price: { fontFamily: fonts.semibold, fontSize: 15, letterSpacing: -0.35, color: colors.text },
-  unpriced: { fontFamily: fonts.medium, color: colors.muted, fontSize: 13, flexShrink: 1 },
-  plus: { borderRadius: 22, height: 34, width: 34, backgroundColor: colors.red, alignItems: 'center', justifyContent: 'center' },
-  plusWide: { height: 40, width: 40 },
-  empty: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 50, gap: 10 },
-  emptyHeading: { fontFamily: fonts.bold, fontSize: 21, textAlign: 'center' },
+  price: { marginTop: 'auto', fontFamily: fonts.medium, fontSize: 15, lineHeight: 25, letterSpacing: -0.45, color: colors.secondary, paddingRight: 28 },
+  unpriced: { fontSize: 13, lineHeight: 20, letterSpacing: -0.35 },
+  plus: { position: 'absolute', right: 0, bottom: 0, height: 25, justifyContent: 'center' },
+  listRow: { borderBottomWidth: 1, borderColor: colors.line, paddingVertical: 10 },
+  listProduct: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  listDetails: { paddingTop: 0, gap: 2, marginRight: 36 },
+  listPlus: { width: 28, alignItems: 'flex-end' },
+  listSave: { position: 'absolute', right: 30, top: '50%', marginTop: -22 },
+  thumbnail: { width: 62 },
+  empty: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 46, gap: 10 },
+  emptyHeading: { color: colors.text, fontFamily: fonts.bold, fontSize: 21, letterSpacing: -0.7, textAlign: 'center' },
   hint: { fontFamily: fonts.regular, fontSize: 15, color: colors.muted, textAlign: 'center' },
-  return: { backgroundColor: colors.text, paddingHorizontal: 24, paddingVertical: 15, borderRadius: 24, marginTop: 12 },
-});
+  return: { backgroundColor: colors.text, paddingHorizontal: 24, paddingVertical: 14, marginTop: 12 },
+  returnText: { fontFamily: fonts.bold, fontSize: 15, color: colors.bg },
+}));

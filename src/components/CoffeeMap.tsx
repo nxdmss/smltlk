@@ -21,13 +21,9 @@ function setMarkerState(element: HTMLElement, active: boolean) {
   element.style.width = '42px';
   element.style.height = '42px';
   element.style.boxSizing = 'border-box';
-  element.style.borderRadius = '7px';
   element.style.background = active ? colors.aqua : colors.red;
   element.style.border = '2px solid rgba(255,255,255,0.96)';
-  element.style.boxShadow = active
-    ? '0 7px 18px rgba(0,0,0,0.22)'
-    : '0 5px 14px rgba(0,0,0,0.16)';
-  element.style.color = active ? colors.text : colors.white;
+  element.style.color = colors.ink;
   element.style.transform = 'translateY(0)';
 }
 

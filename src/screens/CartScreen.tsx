@@ -5,7 +5,7 @@ import Icon from '../components/Icon';
 import { OrderPage, Pickup, Total } from '../components/OrderSummary';
 import ProductVisual from '../components/ProductVisual';
 import type { CoffeeShop } from '../data/locations';
-import { colors, fonts } from '../theme';
+import { fonts, themed, useColors } from '../theme';
 import type { CartItem } from '../types';
 import { rubles } from '../utils';
 
@@ -19,6 +19,8 @@ type Props = {
 };
 
 export default function CartScreen({ items, location, onBack, onLocations, onChange, onCheckout }: Props) {
+  const s = useStyles();
+  const colors = useColors();
   const { quantity, total } = summarize(items);
   const action = quantity ? (
     <Action label="К оформлению" value={total === null ? undefined : rubles(total)} onPress={onCheckout} />
@@ -29,7 +31,7 @@ export default function CartScreen({ items, location, onBack, onLocations, onCha
       <Pickup location={location} onChange={onLocations} />
       {quantity === 0 ? (
         <View style={s.empty}>
-          <Icon name="bag" size={44} color={colors.red} />
+          <Icon name="bag" size={36} color={colors.red} />
           <Text style={s.heading}>Корзина пока пуста</Text>
           <Text style={s.hint}>Добавьте напитки из меню.</Text>
         </View>
@@ -60,14 +62,14 @@ export default function CartScreen({ items, location, onBack, onLocations, onCha
   );
 }
 
-const s = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 14, paddingVertical: 18, borderBottomWidth: 1, borderColor: colors.line },
+const useStyles = themed(colors => StyleSheet.create({
+  row: { flexDirection: 'row', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderColor: colors.line },
   thumb: { width: '27%', maxWidth: 112 },
-  copy: { flex: 1, gap: 4 },
-  name: { color: colors.text, fontFamily: fonts.bold, fontSize: 18, lineHeight: 22, letterSpacing: -0.4 },
-  hint: { color: colors.muted, fontFamily: fonts.regular, fontSize: 14, lineHeight: 19 },
-  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  price: { color: colors.text, fontFamily: fonts.bold, fontSize: 16 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 36 },
-  heading: { color: colors.text, fontFamily: fonts.black, fontSize: 22, letterSpacing: -0.6 },
-});
+  copy: { flex: 1, gap: 3 },
+  name: { color: colors.text, fontFamily: fonts.bold, fontSize: 18, lineHeight: 22, letterSpacing: -0.55 },
+  hint: { color: colors.muted, fontFamily: fonts.regular, fontSize: 14, lineHeight: 19, letterSpacing: -0.2 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 4 },
+  price: { color: colors.text, fontFamily: fonts.bold, fontSize: 17, letterSpacing: -0.4 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 36 },
+  heading: { color: colors.text, fontFamily: fonts.black, fontSize: 23, letterSpacing: -0.9, textAlign: 'center' },
+}));
