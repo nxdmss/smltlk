@@ -11,6 +11,7 @@ import {
   Pencil,
   Trash2,
   CalendarCheck2,
+  Calculator,
   UserRoundSearch,
 } from "lucide-react";
 import {
@@ -38,6 +39,7 @@ import { type Duty } from "@/lib/full-shifts";
 import { patternChanges } from "@/lib/weekly";
 import { Arrows, Modal, Message } from "./ui";
 import { Edit, type Save } from "./shift-forms";
+import { AutoPlan } from "./auto-plan";
 import { Team } from "./team";
 import { Assignee, WeekTime, WeekJump } from "./week-tools";
 import { MonthSheet, ViewSwitch, useTableView } from "./month-sheet";
@@ -60,6 +62,7 @@ type Popup =
   | { type: "pick" | "shift"; s: Shift }
   | { type: "cover"; s: Duty }
   | { type: "hours"; shop: number }
+  | { type: "plan" }
   | { type: "publishMonth" }
   | { type: "publish" | "discard" | "copy" | "menu" | "jump" };
 
@@ -278,6 +281,10 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
                 copy
               ) : null}
             </div>
+            <button type="button" className="plan-trigger" title="Рассчитать график" aria-label="Рассчитать график"
+              disabled={busy} onClick={() => open({ type: "plan" })}>
+              <Calculator /><span>Рассчитать</span>
+            </button>
             {!layout.table && (
               <button
                 className="icon week-more"
@@ -344,7 +351,15 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
           )}
         </>
       )}
-      {pop && (
+      {pop?.type === "plan" ? (
+        <AutoPlan view={view} focus={focus} busy={busy} mutate={mutate}
+          close={() => open(null)}
+          saved={day => {
+            layout.select(true);
+            sheetPoint(-1);
+            jump(day);
+          }} />
+      ) : pop && (
         <Modal
           key={pop.type}
           title={title}
@@ -392,6 +407,9 @@ export function Management({ view, focus, setFocus, mutate, busy, team }: Props)
             </div>
           ) : pop.type === "menu" ? (
             <div className="menu-list week-options">
+              <button onClick={() => open({ type: "plan" })}>
+                <Calculator /> Рассчитать график
+              </button>
               <button onClick={() => open({ type: "hours", shop })}>
                 <Clock3 />
                 Настроить время смен

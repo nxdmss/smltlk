@@ -87,7 +87,10 @@ export type View = Data & {
 };
 export type RateUpdate = { id: string; from?: string; previous: number | null; amount: number };
 export type ProfileRate = { month: string; amount: number } | { month: string; entries: RateUpdate[] };
+// Slots use a day of month, shop, period (morning, evening, full), station and staff index.
+export type PlanSlot = [number, number, 0 | 1 | 2, "Э" | "К", number];
 export type Change =
+  | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[] }
   | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }
   | { type: "delete"; week: string; id: string }

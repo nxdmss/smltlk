@@ -37,6 +37,7 @@ import {
 
 import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validSkill } from "./skills";
 import { effectiveRates, hourlyRate } from "./pay";
+import { addPlanDraft } from "./plan-draft";
 import { sheetColors, validSheetColor } from "./sheet-color";
 import { Invalid, check, notify } from "./events";
 export { Invalid };
@@ -333,7 +334,8 @@ export function applyChange(
   } else {
     publishedDay = changeSchedule(d, c, profile, owner, now);
   }
-  removeInvalidSwaps(d, now);
+  // A plan preview only adds draft rows. Leave published exchanges and inboxes untouched.
+  if (c.type !== "planDraft") removeInvalidSwaps(d, now);
   return publishedDay;
 }
 
@@ -350,6 +352,7 @@ function changeSchedule(
     return;
   }
   check(owner, "Изменять график может только администратор.");
+  if (c.type === "planDraft") return addPlanDraft(d, c, now, uid);
   if (c.type === "publishMonth") return publishMonth(d, c.month, now);
   if (c.type === "weeks") {
     check(
