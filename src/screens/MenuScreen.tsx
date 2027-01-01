@@ -28,21 +28,35 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
   const narrow = width < 375;
   const pad = desktop ? 32 : narrow ? 11 : 14;
   const contentWidth = width - pad * 2;
-  const columns = width >= 1120 ? 6 : width >= 915 ? 5 : width >= 630 ? 4 : width >= 375 ? 3 : 2;
-  const gap = desktop ? 15 : 8;
-  const cardWidth = (contentWidth - gap * (columns - 1)) / columns;
+  const gridWidth = Math.min(contentWidth, 920);
+  const gap = desktop ? 48 : narrow ? 12 : 20;
+  const cardWidth = (gridWidth - gap) / 2;
+  const photoSize = Math.min(cardWidth * 0.9, 280);
   const [category, setCategory] = useState<MenuCategory>('all');
   const [onlySaved, setOnlySaved] = useState(false);
   const [list, setList] = useState(false);
   // Always render enough rows to allow scrolling, even on tall screens.
   const [limit, setLimit] = useState(12);
-  const visible = Math.max(limit, list ? Math.ceil(height / 82) : columns * Math.ceil(height / cardWidth));
+  const visible = Math.max(limit, list ? Math.ceil(height / 76) : 2 * Math.ceil(height / photoSize));
   const scroll = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+  const pickupHeight = useRef(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [tabsHeight, setTabsHeight] = useState(0);
+  const bottomPadding = bottom + 32;
+  // Reserve enough height for sticky tabs even in short categories.
+  const minHeight = onlySaved ? 0 : Math.max(0, viewportHeight - tabsHeight - bottomPadding);
   const products = onlySaved
     ? menu.filter(p => favorites.includes(p.id))
     : category === 'all' ? menu : menu.filter(p => p.category === category);
-  const banner = !onlySaved && category === 'all';
   const toTop = () => scroll.current?.scrollTo({ y: 0, animated: false });
+  const selectCategory = (id: MenuCategory) => {
+    setCategory(id);
+    // Keep the pickup and tabs in place, even if the tabs are already sticky.
+    if (scrollY.current > pickupHeight.current) {
+      scroll.current?.scrollTo({ y: pickupHeight.current, animated: false });
+    }
+  };
   const reset = (saved = false) => {
     setOnlySaved(saved);
     setCategory('all');
@@ -84,16 +98,19 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
         </Pressable>
       </View>
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[1]} scrollEventThrottle={100}
+        stickyHeaderIndices={[1]} scrollEventThrottle={32}
+        onLayout={e => setViewportHeight(e.nativeEvent.layout.height)}
         onScroll={e => {
           const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+          scrollY.current = contentOffset.y;
           if (contentOffset.y + layoutMeasurement.height > contentSize.height - 950 && visible < products.length) {
             setLimit(visible + 12);
           }
         }}
-        contentContainerStyle={{ paddingBottom: bottom + 32 }}>
-        <View style={[s.summary, { paddingHorizontal: pad }]}>
-          {banner && (
+        contentContainerStyle={{ paddingBottom: bottomPadding }}>
+        <View style={[s.summary, { paddingHorizontal: pad }]}
+          onLayout={e => { pickupHeight.current = e.nativeEvent.layout.height; }}>
+          {!onlySaved && (
             <Pressable accessibilityRole="button" accessibilityLabel={'Кофейня ' + location.address}
               onPress={onLocations} style={[s.pickup, desktop && s.pickupWide]}>
               <View style={s.pickupMeta}>
@@ -106,39 +123,35 @@ export default function MenuScreen({ location, onLocations, onSettings, onOpen, 
               </View>
             </Pressable>
           )}
-          {banner && desktop && <Feature width={(contentWidth - 8) / 2} onOpen={onOpen} />}
+          {!onlySaved && desktop && <Feature width={(contentWidth - 8) / 2} onOpen={onOpen} />}
         </View>
-        <View style={[s.sticky, { paddingHorizontal: pad, paddingVertical: desktop ? 12 : 4 }]}>
+        <View style={[s.sticky, { paddingHorizontal: pad, paddingVertical: desktop ? 12 : 4 }]}
+          onLayout={e => setTabsHeight(e.nativeEvent.layout.height)}>
           <Text accessibilityRole="header" style={[s.title, desktop && s.titleWide]}>
             {onlySaved ? 'Избранное' : 'Напитки'}
           </Text>
-          {!onlySaved && (
-            <CategoryTabs selected={category} onSelect={id => {
-              setCategory(id);
-              toTop();
-            }} />
-          )}
+          {!onlySaved && <CategoryTabs selected={category} onSelect={selectCategory} />}
           <Pressable style={s.viewMode} accessibilityRole="button" accessibilityLabel={list ? 'Плитки' : 'Список'}
             onPress={() => {setList(!list); toTop();}}>
             <Icon name={list ? 'grid' : 'list'} size={desktop ? 23 : 21} />
           </Pressable>
         </View>
-        <View style={[!list && s.grid, {
-          paddingHorizontal: pad, paddingTop: list ? 0 : desktop ? 12 : 8,
-          columnGap: gap, rowGap: list ? 0 : desktop ? 28 : 20,
+        <View style={list ? { paddingHorizontal: pad, minHeight } : [s.grid, {
+          width: gridWidth, minHeight, paddingTop: desktop ? 32 : 20,
+          columnGap: gap, rowGap: desktop ? 64 : 40,
         }]}>
           {products.slice(0, visible).map(p => (
             <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.name}
               style={({pressed}) => [list ? s.listRow : { width: cardWidth, alignItems: 'center' },
                 pressed && { opacity: 0.7 }]} onPress={() => onOpen(p)}>
-              <View style={list ? s.thumbnail : { width: Math.min(cardWidth * 0.95, desktop ? 166 : 148) }}>
+              <View style={list ? s.thumbnail : { width: photoSize }}>
                 <ProductVisual id={p.id} />
               </View>
               <Text style={[s.name, desktop && s.nameWide, list && s.listName]}>{p.name}</Text>
             </Pressable>
           ))}
         </View>
-        {banner && !desktop && visible >= products.length && (
+        {!onlySaved && category === 'all' && !desktop && visible >= products.length && (
           <View style={{ marginTop: 18, paddingHorizontal: pad }}>
             <Feature width={contentWidth} onOpen={onOpen} />
           </View>
@@ -184,10 +197,10 @@ const useStyles = themed(colors => StyleSheet.create({
   title: { fontFamily: fonts.black, fontSize: 22, letterSpacing: -1.1, color: colors.text, marginRight: 13 },
   titleWide: { fontSize: 32, letterSpacing: -1.6, marginRight: 26 },
   viewMode: { height: 44, width: 34, justifyContent: 'center', alignItems: 'flex-end', marginLeft: 'auto' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  name: { color: colors.text, textAlign: 'center', marginTop: 6, maxWidth: '100%',
-    fontSize: 14, lineHeight: 17, fontFamily: fonts.semibold, letterSpacing: -0.35 },
-  nameWide: { fontSize: 17, lineHeight: 20, letterSpacing: -0.55, marginTop: 8 },
+  grid: { alignSelf: 'center', flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
+  name: { color: colors.text, textAlign: 'center', marginTop: 10, maxWidth: '100%',
+    fontSize: 16, lineHeight: 20, fontFamily: fonts.semibold, letterSpacing: -0.45 },
+  nameWide: { fontSize: 21, lineHeight: 25, letterSpacing: -0.7, marginTop: 14 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 9,
     borderBottomWidth: 1, borderColor: colors.line },
   listName: { flex: 1, textAlign: 'left', fontSize: 16, lineHeight: 20, marginTop: 0 },
