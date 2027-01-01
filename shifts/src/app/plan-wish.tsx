@@ -59,7 +59,7 @@ export function PlanWish({ people, names, from, day, text, rules, onAdd }: Props
         </label>
         {kind !== "off" && <label>Точка
           <select value={shop} onChange={e => setShop(e.target.value)}>
-            <option value="">Автоматически</option>
+            <option value="">Авто</option>
             {shops.map((s, i) => (only === undefined || only === i) && <option key={s.id} value={i}>{s.name}</option>)}
           </select>
         </label>}
