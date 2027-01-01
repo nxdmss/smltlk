@@ -445,14 +445,6 @@ dialog:has(.profile-form),
 .crew-toolbar.directory-toolbar { margin-bottom: 8px; }
 .crew-directory { display: grid; gap: 9px; }
 .crew-group { min-width: 0; }
-@media (min-width: 960px) {
-  .crew-directory {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 32px;
-    align-items: start;
-  }
-  .crew-group:last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
 .crew-group h2 { margin: 0; }
 .crew-group h2 button {
   width: 100%;
@@ -483,6 +475,10 @@ dialog:has(.profile-form),
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   gap: 10px;
+}
+@media (min-width: 960px) {
+  .crew-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .crew-grid:not(:has(> :nth-child(4))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .crew-tile {
   display: grid;
@@ -939,7 +935,6 @@ dialog:has(.member-overview) {
     font-size: 1.95em;
   }
   .crew-grid {
-    grid-template-columns: repeat(auto-fill, minmax(7.85em, 1fr));
     gap: .6em;
   }
   .crew-tile b,
