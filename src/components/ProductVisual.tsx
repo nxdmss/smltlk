@@ -1,74 +1,24 @@
-import { Image, StyleSheet, View } from 'react-native';
-
-import type { Product } from '../data/menu';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { productImages } from '../data/productImages';
-import { colors, productSurfaces } from '../theme';
+import { colors } from '../theme';
+import Icon from './Icon';
 
-export default function ProductVisual({
-  product,
-  hero = false,
-}: {
-  product: Product;
-  hero?: boolean;
-}) {
-  const backgroundColor = productSurfaces[product.category];
-
-  const catalogBackgroundColor =
-    product.category === 'classic' ||
-    product.category === 'not-coffee'
-      ? colors.aqua
-      : colors.red;
-
+export function Favorite({ saved, toggle, name }: { saved: boolean; toggle: () => void; name: string }) {
   return (
-    <View
-      style={[
-        hero ? s.hero : s.card,
-        {
-          backgroundColor: hero
-            ? backgroundColor
-            : catalogBackgroundColor,
-        },
-      ]}
-    >
-      <Image
-        resizeMode="contain"
-        source={productImages[product.id]}
-        style={hero ? s.heroImage : s.cardImage}
-      />
+    <Pressable accessibilityRole="button" accessibilityLabel={(saved ? 'Убрать из избранного ' : 'В избранное ') + name}
+      accessibilityState={{ selected: saved }} onPress={toggle} style={s.heart}>
+      <Icon name="heart" size={21} color={saved ? colors.red : colors.text} solid={saved} />
+    </Pressable>
+  );
+}
+export default function ProductVisual({ id }: { id: string }) {
+  return (
+    <View style={s.photo}>
+      <Image source={productImages[id]} resizeMode="cover" style={[StyleSheet.absoluteFill, {width:'100%',height:'100%'}]} />
     </View>
   );
 }
-
 const s = StyleSheet.create({
-  card: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    overflow: 'hidden',
-    borderRadius: 4,
-    paddingTop: 10,
-    paddingBottom: 54,
-  },
-
-  cardImage: {
-    width: '82%',
-    height: '100%',
-    transform: [{ translateY: -2 }],
-  },
-
-  hero: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    backgroundColor: colors.paper,
-  },
-
-  heroImage: {
-    width: '142%',
-    height: '142%',
-    transform: [{ translateX: 4 }, { translateY: 12 }],
-  },
+  photo: { width: '100%', aspectRatio: 1, backgroundColor: '#F3F0ED', overflow: 'hidden', borderRadius: 16 },
+  heart: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

@@ -27,7 +27,7 @@ function setMarkerState(element: HTMLElement, active: boolean) {
   element.style.boxShadow = active
     ? '0 7px 18px rgba(0,0,0,0.22)'
     : '0 5px 14px rgba(0,0,0,0.16)';
-  element.style.color = active ? colors.black : colors.white;
+  element.style.color = active ? colors.text : colors.white;
   element.style.transform = 'translateY(0)';
 }
 
@@ -86,56 +86,6 @@ export default function CoffeeMap({
   useEffect(() => {
     onSelectRef.current = onSelect;
   }, [onSelect]);
-
-  useEffect(() => {
-    const id = containerId.current;
-    const styleId = `smltlk-map-fullscreen-style-${id}`;
-
-    let style = document.getElementById(
-      styleId,
-    ) as HTMLStyleElement | null;
-
-    if (!style) {
-      style = document.createElement('style');
-      style.id = styleId;
-      style.textContent = `
-        #${id} {
-          position: fixed !important;
-          inset: 0 !important;
-          top: 0 !important;
-          right: 0 !important;
-          bottom: 0 !important;
-          left: 0 !important;
-          width: 100vw !important;
-          height: var(--smltlk-app-height, 100vh) !important;
-          min-height: var(--smltlk-app-height, 100vh) !important;
-          margin: 0 !important;
-          padding: 0 !important;
-          background: #F6F7F5 !important;
-          z-index: 0 !important;
-        }
-
-        #${id} > div,
-        #${id} canvas {
-          margin: 0 !important;
-          padding: 0 !important;
-        }
-
-        @supports (height: 100dvh) {
-          #${id} {
-            height: var(--smltlk-app-height, 100vh) !important;
-            min-height: var(--smltlk-app-height, 100vh) !important;
-          }
-        }
-      `;
-      document.head.appendChild(style);
-    }
-
-    return () => {
-      style?.remove();
-    };
-  }, []);
-
 
   useEffect(() => {
     onMapPressRef.current = onMapPress;
@@ -209,7 +159,7 @@ export default function CoffeeMap({
       })
       .catch((reason) => {
         console.error('2GIS MapGL init error', reason);
-        setError('Карта 2ГИС не загрузилась. Проверь интернет и API-ключ.');
+        setError('Карта временно недоступна. Выберите кофейню в списке.');
       });
 
     return () => {

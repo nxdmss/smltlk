@@ -1,7 +1,7 @@
 {
   "name": "Small Talk Coffee",
   "short_name": "SMALL TALK",
-  "description": "Small Talk Coffee — заказ напитков и самовывоз",
+  "description": "Меню Small Talk Coffee. Выберите напитки и покажите заказ бариста.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

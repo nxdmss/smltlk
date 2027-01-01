@@ -1,39 +1,32 @@
 # Small Talk Coffee
 
-React Native + Expo application for Small Talk Coffee pickup orders.
+Гостевое меню для четырёх кофеен в Кизилюрте. Включает поиск по напиткам и сортам чая, избранное, выбор кофейни и корзину. Гость показывает список бариста на кассе или делится текстом заказа. Онлайн-оплата и автоматическая отправка в кассу не подключены.
 
-## Run
+## Запуск
 
-```bash
-npm install
-npx expo start
+Используйте Node.js 24.14 или новее и Expo SDK 57.
+
+```sh
+npm ci
+npm run web
 ```
 
-## Environment
+Команда `npm start` запускает Expo для проверки на телефоне. Карта 2ГИС доступна при наличии `EXPO_PUBLIC_2GIS_KEY` в локальном `.env`. Список адресов работает без ключа. Выбранная кофейня, избранное и корзина сохраняются локально на устройстве.
 
-Create `.env` from `.env.example`:
+## Каталог
 
-```env
-EXPO_PUBLIC_2GIS_KEY=...
-EXPO_PUBLIC_2GIS_STYLE_ID=
-```
+- В `src/data/menu.ts` находятся гостевые названия, описания, варианты и цены из меню от 10 июня 2026 года. Значение `null` означает, что цену нужно уточнить на кассе. Если такой товар есть в корзине, итог не вычисляется.
+- В `assets/menu` хранятся иллюстрации для витрины. Изображения сгенерированы по фирменным образцам. Подключайте их в `src/data/productImages.ts` по идентификатору напитка.
+- Для сверки запустите `npm run check:menu`. Проверка читает только публичный список напитков и сообщает о пропущенных карточках. Обновляйте цены и картинки перед выпуском новой позиции. Гостевое приложение работает с локальной версией каталога и не запрашивает рецепты или учётные данные сотрудников.
 
-`EXPO_PUBLIC_2GIS_STYLE_ID` is optional. Add a style ID from the 2GIS Style Editor when the final dark map style is ready.
+## Проверки и выпуск
 
-## Structure
-
-- `App.tsx` — application state and screen flow
-- `src/data` — locations, menu, product image mapping
-- `src/components` — reusable UI
-- `src/screens` — application screens
-- `src/theme.ts` — colors, typography, spacing, radii and layout tokens
-
-## Typecheck
-
-```bash
+```sh
 npm run typecheck
+npm test
+npm run web:export
 ```
 
+Публикуйте содержимое `dist` в корне отдельного сайта по HTTPS. Для самопроверки без веб-сервера после сборки выполните `npm run web:offline` и откройте `dist/Small-Talk-Coffee.html` в браузере.
 
-
-npx expo start -cц
+Приложение для сотрудников выпускается отдельно из папки `shifts` в ветке `smalltalk-beget`. Автообновление этого сервера не устанавливает гостевую витрину.

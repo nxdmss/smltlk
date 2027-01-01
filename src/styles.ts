@@ -4,6 +4,7 @@ import { colors, layout } from './theme';
 
 export const styles = StyleSheet.create({
   loading: {
+    alignItems: 'center', justifyContent: 'center',
     flex: 1,
     backgroundColor: colors.bg,
   },

@@ -1,421 +1,114 @@
 import {
-  GolosText_400Regular,
-  GolosText_500Medium,
-  GolosText_600SemiBold,
-  GolosText_700Bold,
-  GolosText_900Black,
+  GolosText_400Regular, GolosText_500Medium, GolosText_600SemiBold,
+  GolosText_700Bold, GolosText_800ExtraBold,
 } from '@expo-google-fonts/golos-text';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
-import {
-  Platform,
-  View,
-} from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-
-import AmbientBackground from './src/components/AmbientBackground';
-import OrderSheet from './src/components/OrderSheet';
+import { change, restored, summarize } from './src/basket';
+import BrandMark from './src/components/BrandMark';
 import ProductSheet from './src/components/ProductSheet';
 import { coffeeShops } from './src/data/locations';
-import type {
-  MenuCategory,
-  Product,
-} from './src/data/menu';
+import type { Product } from './src/data/menu';
 import CartScreen from './src/screens/CartScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import LocationsScreen from './src/screens/LocationsScreen';
 import MenuScreen from './src/screens/MenuScreen';
 import SuccessScreen from './src/screens/SuccessScreen';
 import { styles } from './src/styles';
-import type {
-  ActiveOrder,
-  CartItem,
-  Screen,
-} from './src/types';
+import type { CartItem, Screen, Shopping } from './src/types';
 
-const DEFAULT_PICKUP_TIME = 'через 20 мин';
-const FIRST_DEMO_ORDER = 104;
-
+const storageKey = 'smalltalk.coffee.v1';
+const initialTime = 'Через 20 минут';
 export default function App() {
-  const [fontsLoaded] = useFonts({
-    GolosText_400Regular,
-    GolosText_500Medium,
-    GolosText_600SemiBold,
-    GolosText_700Bold,
-    GolosText_900Black,
+  const [fontsLoaded, fontError] = useFonts({
+    GolosText_400Regular, GolosText_500Medium, GolosText_600SemiBold,
+    GolosText_700Bold, GolosText_800ExtraBold,
   });
+  const [initial, setInitial] = useState<Shopping | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(storageKey).then(json => setInitial(restored(json)), () => setInitial(restored(null)));
+  }, []);
+  if (!initial || (!fontsLoaded && !fontError)) return <View style={styles.loading}><BrandMark /></View>;
+  return <Coffee initial={initial} />;
+}
 
-  const [screen, setScreen] =
-    useState<Screen>('locations');
-
-  const [
-    selectedLocation,
-    setSelectedLocation,
-  ] = useState(coffeeShops[0]);
-
-  const [
-    activeCategory,
-    setActiveCategory,
-  ] = useState<MenuCategory>('popular');
-
-  const [
-    selectedProduct,
-    setSelectedProduct,
-  ] = useState<Product | null>(null);
-
-  const [selectedSize, setSelectedSize] =
-    useState(0);
-
-  const [altMilk, setAltMilk] =
-    useState(false);
-
-  const [syrup, setSyrup] =
-    useState(false);
-
-  const [cart, setCart] =
-    useState<CartItem[]>([]);
-
-  const [pickupTime, setPickupTime] =
-    useState(DEFAULT_PICKUP_TIME);
-
-  const [activeOrder, setActiveOrder] =
-    useState<ActiveOrder | null>(null);
-
-  const [
-    orderSheetOpen,
-    setOrderSheetOpen,
-  ] = useState(false);
-
-  const [
-    nextOrderNumber,
-    setNextOrderNumber,
-  ] = useState(FIRST_DEMO_ORDER);
-
-  const cartSummary = useMemo(
-    () => ({
-      quantity: cart.reduce(
-        (sum, item) =>
-          sum + item.quantity,
-        0,
-      ),
-
-      total: cart.reduce(
-        (sum, item) =>
-          sum +
-          item.unitPrice *
-            item.quantity,
-        0,
-      ),
-    }),
-    [cart],
-  );
+function Coffee({ initial }: { initial: Shopping }) {
+  const [screen, setScreen] = useState<Screen>('menu');
+  const [from, setFrom] = useState<'cart' | 'menu'>('menu');
+  const [product, open] = useState<Product | null>(null);
+  const [shopping, setShopping] = useState(initial);
+  const [pickupTime, setPickupTime] = useState(initialTime);
+  const { cart, favorites, locationId } = shopping;
+  const location = coffeeShops.find(s => s.id === locationId)!;
+  const back = () => {
+    if (product) open(null);
+    else if (screen === 'locations') setScreen(from);
+    else if (screen === 'success') setScreen('checkout');
+    else if (screen === 'checkout') setScreen('cart');
+    else if (screen === 'cart') setScreen('menu');
+    else return false;
+    return true;
+  };
 
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (shopping === initial) return;
+    // Private browsing may disable storage. Keep the in-memory order usable.
+    AsyncStorage.setItem(storageKey, JSON.stringify(shopping)).catch(() => {});
+  }, [shopping, initial]);
 
-    const resetScroll = () => {
-      (
-        document.activeElement as
-          | HTMLElement
-          | null
-      )?.blur();
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      const listener = BackHandler.addEventListener('hardwareBackPress', back);
+      return () => listener.remove();
+    }
+    if (Platform.OS === 'web') {
+      const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && !product) back(); };
+      document.addEventListener('keydown', escape);
+      return () => document.removeEventListener('keydown', escape);
+    }
+  }, [screen, product, from]);
 
-      window.scrollTo({
-        top: 0,
-        behavior:
-          'instant' as ScrollBehavior,
-      });
-    };
-
-    resetScroll();
-
-    const timer = setTimeout(
-      resetScroll,
-      180,
-    );
-
-    return () => clearTimeout(timer);
-  }, [screen]);
-
-  if (!fontsLoaded) {
-    return (
-      <View style={styles.loading} />
-    );
-  }
-
-  const openProduct = (
-    product: Product,
-  ) => {
-    setSelectedProduct(product);
-    setSelectedSize(0);
-    setAltMilk(false);
-    setSyrup(false);
+  const toggle = (id: string) => setShopping(s => ({...s, favorites: s.favorites.includes(id)
+    ? s.favorites.filter(item => item !== id) : [...s.favorites, id]}));
+  const selectShop = () => {
+    setFrom(screen === 'cart' ? 'cart' : 'menu');
+    setScreen('locations');
   };
-
-  const closeProduct = () => {
-    setSelectedProduct(null);
-  };
-
-  const addSelectedProduct = () => {
-    if (!selectedProduct) return;
-
-    const size =
-      selectedProduct.sizes[
-        selectedSize
-      ];
-
-    const extras = [
-      altMilk
-        ? 'альтернативное молоко'
-        : '',
-      syrup ? 'сироп' : '',
-    ].filter(Boolean);
-
-    const key = [
-      selectedProduct.id,
-      selectedSize,
-      altMilk,
-      syrup,
-    ].join('-');
-
-    const unitPrice =
-      size.price +
-      (altMilk ? 90 : 0) +
-      (syrup ? 30 : 0);
-
-    setCart((current) => {
-      const existing =
-        current.find(
-          (item) => item.key === key,
-        );
-
-      if (existing) {
-        return current.map((item) =>
-          item.key === key
-            ? {
-                ...item,
-                quantity:
-                  item.quantity + 1,
-              }
-            : item,
-        );
-      }
-
-      return [
-        ...current,
-        {
-          key,
-          productId:
-            selectedProduct.id,
-          name: selectedProduct.name,
-          details: [
-            size.label,
-            ...extras,
-          ].join(' · '),
-          unitPrice,
-          quantity: 1,
-        },
-      ];
-    });
-
-    closeProduct();
-  };
-
-  const changeQuantity = (
-    key: string,
-    delta: number,
-  ) => {
-    setCart((current) =>
-      current
-        .map((item) =>
-          item.key === key
-            ? {
-                ...item,
-                quantity:
-                  item.quantity +
-                  delta,
-              }
-            : item,
-        )
-        .filter(
-          (item) =>
-            item.quantity > 0,
-        ),
-    );
-  };
-
-  const createOrder = () => {
-    const id = `ST-${String(
-      nextOrderNumber,
-    ).padStart(3, '0')}`;
-
-    setActiveOrder({
-      id,
-      status: 'готовится',
-      items: cart.map((item) => ({
-        ...item,
-      })),
-      quantity: cartSummary.quantity,
-      total: cartSummary.total,
-      address:
-        selectedLocation.address,
-      pickupTime,
-    });
-
-    setNextOrderNumber(
-      (value) => value + 1,
-    );
-
-    setScreen('success');
-  };
-
-  const returnToMenu = () => {
-    setCart([]);
-    setScreen('menu');
-  };
-
-  let content;
-
-  switch (screen) {
-    case 'locations':
-      content = (
-        <LocationsScreen
-          selected={selectedLocation}
-          onSelect={
-            setSelectedLocation
-          }
-          onContinue={() =>
-            setScreen('menu')
-          }
-        />
-      );
-      break;
-
-    case 'menu':
-      content = (
-        <MenuScreen
-          selectedLocation={
-            selectedLocation
-          }
-          activeCategory={
-            activeCategory
-          }
-          onCategoryChange={
-            setActiveCategory
-          }
-          onLocations={() =>
-            setScreen('locations')
-          }
-          onOpenProduct={openProduct}
-          onCart={() =>
-            setScreen('cart')
-          }
-          cartSummary={cartSummary}
-          activeOrder={activeOrder}
-          onOpenOrder={() =>
-            setOrderSheetOpen(true)
-          }
-        />
-      );
-      break;
-
-    case 'cart':
-      content = (
-        <CartScreen
-          items={cart}
-          summary={cartSummary}
-          location={selectedLocation}
-          onBack={() =>
-            setScreen('menu')
-          }
-          onLocations={() =>
-            setScreen('locations')
-          }
-          onQuantityChange={
-            changeQuantity
-          }
-          onCheckout={() =>
-            setScreen('checkout')
-          }
-        />
-      );
-      break;
-
-    case 'checkout':
-      content = (
-        <CheckoutScreen
-          location={selectedLocation}
-          summary={cartSummary}
-          pickupTime={pickupTime}
-          onTimeChange={
-            setPickupTime
-          }
-          onBack={() =>
-            setScreen('cart')
-          }
-          onPay={createOrder}
-        />
-      );
-      break;
-
-    case 'success':
-      content = (
-        <SuccessScreen
-          location={selectedLocation}
-          pickupTime={pickupTime}
-          orderId={
-            activeOrder?.id ??
-            'ST-104'
-          }
-          onNewOrder={returnToMenu}
-        />
-      );
-      break;
-  }
+  const updateCart = (item: CartItem, delta: number) =>
+    setShopping(s => ({...s, cart: change(s.cart, item, delta)}));
 
   return (
     <SafeAreaProvider>
       <View style={styles.root}>
         <StatusBar style="dark" />
-
-        <AmbientBackground />
-
         <View style={styles.appShell}>
-          {content}
+          <View style={{ flex: 1, display: screen === 'menu' ? 'flex' : 'none' }}>
+            <MenuScreen location={location} onLocations={selectShop} onOpen={open} onCart={() => setScreen('cart')}
+              summary={summarize(cart)} favorites={favorites} toggle={toggle} />
+          </View>
+          {screen === 'locations' && <LocationsScreen selected={location} onBack={back}
+            onSelect={shop => {
+              setShopping(s => ({...s, locationId: shop.id}));
+              setScreen(from);
+            }} />}
+          {screen === 'cart' && <CartScreen items={cart} location={location} onBack={back}
+            onLocations={selectShop} onChange={updateCart} onCheckout={() => setScreen('checkout')} />}
+          {screen === 'checkout' && <CheckoutScreen items={cart} location={location} onBack={back}
+            pickupTime={pickupTime} onTimeChange={setPickupTime} onConfirm={() => setScreen('success')} />}
+          {screen === 'success' && <SuccessScreen items={cart} location={location} pickupTime={pickupTime}
+            onBack={back} onNewOrder={() => {
+              setShopping(s => ({...s, cart: []}));
+              setPickupTime(initialTime);
+              setScreen('menu');
+            }} />}
         </View>
-
-        <ProductSheet
-          product={selectedProduct}
-          selectedSize={selectedSize}
-          altMilk={altMilk}
-          syrup={syrup}
-          onSizeChange={setSelectedSize}
-          onAltMilkChange={() =>
-            setAltMilk(
-              (current) => !current,
-            )
-          }
-          onSyrupChange={() =>
-            setSyrup(
-              (current) => !current,
-            )
-          }
-          onClose={closeProduct}
-          onAdd={addSelectedProduct}
-        />
-
-        <OrderSheet
-          order={activeOrder}
-          visible={orderSheetOpen}
-          onClose={() =>
-            setOrderSheetOpen(false)
-          }
-        />
+        {product && <ProductSheet product={product} saved={favorites.includes(product.id)}
+          toggle={() => toggle(product.id)} onClose={() => open(null)}
+          onAdd={item => { updateCart(item, item.quantity); open(null); }} />}
       </View>
     </SafeAreaProvider>
   );

@@ -4,7 +4,7 @@
     "slug": "small-talk-coffee",
     "version": "2.2.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
     },
