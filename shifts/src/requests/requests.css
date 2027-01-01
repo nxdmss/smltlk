@@ -8,7 +8,6 @@ main.rq-page {
   font-size:var(--rq-size);
   padding: .8em 0 max(2em,env(safe-area-inset-bottom));
 }
-.rq-page :is(button,input,select), .rq-modal :is(button,input,select), dialog:has(.rq-modal) {border-radius:0}
 .rq-page :is(h1,h2,h3,b), .rq-modal h3 {letter-spacing:-.035em}
 .rq-page h1 {font-size:1.95em;letter-spacing:-.05em}
 .rq-page h2 {font-size:1.35em}
@@ -512,7 +511,7 @@ dialog:has(.rq-correction) {width:min(96vw,610px)}
 .buy-messages section>p {font-size:.89em;color:var(--mute);margin-top:.3em}
 .buy-messages pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;background:var(--paper);padding:1em;margin-block:1em}
 .buy-messages small {margin-bottom:.8em}
-.buy-messages .rq-actions :is(a,button) {border-radius:0;text-decoration:none;padding-inline:.35em;font-size:1em}
+.buy-messages .rq-actions :is(a,button) {text-decoration:none;padding-inline:.35em;font-size:1em}
 .buy-mark {width:100%;text-align:center;font-size:.91em;font-weight:590;margin-top:.7em;min-height:42px}
 .buy-done {border-top:4px solid var(--aqua)!important}
 .buy-done button {width:100%}

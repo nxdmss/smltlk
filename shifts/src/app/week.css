@@ -157,7 +157,6 @@
 }
 .day-label {
   background: var(--soft);
-  border-radius: 4px;
   min-height: 44px;
   padding: 4px 10px;
   gap: 10px;
@@ -203,7 +202,6 @@
   min-width: 0;
   min-height: max(39px, var(--row-height));
   padding: 4px var(--tile-pad);
-  border-radius: 4px;
   font-size: 0.96rem;
   font-weight: 570;
   line-height: 1.18;
@@ -412,7 +410,6 @@
 }
 .light-days button,
 .light-days button[aria-pressed="true"] {
-  border-radius: 0;
   color: var(--mute);
   background: var(--surface);
   gap: 2px;
@@ -474,7 +471,6 @@ dialog:has(.name-grid) {
   background: var(--soft);
   color: var(--ink);
   padding: 6px 3px;
-  border-radius: 4px;
   font-size: 0.96rem;
   font-weight: 580;
   line-height: 1.16;
@@ -742,10 +738,6 @@ dialog:has(.name-grid) {
 }
 
 /* Use the tea recipe card's caption for gaps in a draft. */
-dialog:has(.publish-reminder),
-.release-actions button {
-  border-radius: 0;
-}
 .publish-reminder {
   --band: var(--tea);
   --caption: var(--on-color);
@@ -833,7 +825,6 @@ dialog:has(.publish-reminder),
   .week-spot,
   .day-label {
     font-size: .98em;
-    border-radius: 0;
   }
   .day-label strong {
     font-size: 1.34em;
@@ -860,10 +851,6 @@ html:has(.wk-toolbar) {
   display: flex;
   flex-direction: column;
   min-height: calc(100dvh - var(--header-height, 68px) - var(--week-top) - var(--week-bottom));
-}
-.wk-toolbar .view-switch,
-.wk-toolbar .view-switch button {
-  border-radius: 0;
 }
 .wk-toolbar .view-switch button {
   font-size: .87em;
@@ -927,7 +914,6 @@ html:has(.wk-toolbar) {
   justify-content: center;
   gap: 4px;
   padding: 2px;
-  border-radius: 0;
   font-size: clamp(.75rem, .9vw, 1.5rem);
 }
 .week-matrix .day-label strong {
@@ -942,7 +928,6 @@ html:has(.wk-toolbar) {
   font-size: clamp(.78rem, 1.06vw, min(1.7rem, 1.93dvh));
   gap: .22em;
   padding-block: 2px;
-  border-radius: 0;
 }
 .week-matrix .week-spot .staff-status {
   font-size: max(.67rem, .77em);

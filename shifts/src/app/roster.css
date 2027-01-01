@@ -80,7 +80,6 @@
 }
 .pin-pad button {
   height: clamp(62px, 8vh, 78px);
-  border-radius: 5px;
   display: grid;
   place-items: center;
   background: var(--paper);
@@ -170,7 +169,6 @@
 }
 .own-month {
   border: 1px solid var(--outline);
-  border-radius: var(--radius);
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 1px;
@@ -307,7 +305,6 @@
   gap: 10px;
   background: var(--paper);
   margin: 0 0 16px;
-  border-radius: var(--radius);
 }
 .brush span {
   font-size: 0.9rem;
@@ -334,7 +331,6 @@
   min-width: 40px;
   padding: 8px 11px;
   background: var(--paper);
-  border-radius: 4px;
   font-size: 0.89rem;
 }
 .mark-pick button[aria-pressed="true"] {
@@ -391,7 +387,6 @@
   position: relative;
   max-height: clamp(460px, 66vh, 850px);
   border: 1px solid var(--outline);
-  border-radius: var(--radius);
   scrollbar-width: thin;
 }
 .roster-table {
@@ -960,17 +955,9 @@
   padding-top: 22px;
 }
 .staff-overview {
-  --radius: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(375px, 1fr);
   column-gap: 16px;
-}
-.staff-overview :is(button, select, .view-switch, .sheet-scroll) {
-  border-radius: var(--radius);
-}
-.staff-overview button {
-  -webkit-appearance: none;
-  appearance: none;
 }
 .staff-overview > :is(.staff-controls, .own-month, .board) {
   grid-column: 1 / -1;
@@ -982,7 +969,6 @@
   min-width: 0;
   padding: 20px 24px;
   text-align: left;
-  border-radius: var(--radius);
 }
 .next-duty {
   background: var(--orange-fill);
@@ -1417,7 +1403,6 @@
   padding: 4px 14px;
   margin: 12px 0;
   background: var(--paper);
-  border-radius: var(--radius);
 }
 .pay-detail .detail-row {
   border: 0;
@@ -1478,7 +1463,6 @@
 .swap-details .swap-brief,
 .swap-options > .swap-brief {
   padding: 12px 10px;
-  border-radius: 4px;
   background: var(--soft);
 }
 .swap-details .swap-brief:last-child {

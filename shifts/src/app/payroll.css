@@ -86,13 +86,11 @@
   text-align: right;
 }
 .pay-table thead th:first-child {
-  border-top-left-radius: 5px;
   width: 21%;
   text-align: left;
 }
 .pay-table thead th:last-child {
   width: 23%;
-  border-top-right-radius: 5px;
   padding-right: calc(var(--edge) + 22px);
 }
 .pay-table thead th:nth-child(2) {

@@ -9,7 +9,6 @@
 .shifts-head .account{gap:16px}
 .shifts-head .who{display:block}
 .shifts-head .who b{font-size:1rem}
-.shifts-head button{border-radius:0}
 @media(max-width:960px){
  .shifts-head .head{gap:25px}
 }
@@ -63,7 +62,6 @@ main.workspace[hidden],main.library[hidden]{display:none}
 
 /* The recipe sheet is a single level. Every cell opens one recipe. */
 main.frame.library {
-  --radius: 0;
   --paper-line: var(--rule-subtle, #d7d9d6);
   --quiet: var(--secondary-text, #5a6064);
   --sheet-gap: 16px;
@@ -71,7 +69,6 @@ main.frame.library {
   --cols: 4;
   padding: 6px 0 max(42px, env(safe-area-inset-bottom));
 }
-.library button {border-radius:0}
 .library button:focus-visible {outline:2px solid var(--blue-text, #006476);outline-offset:2px}
 .library[data-cover] > * {opacity:0;pointer-events:none}
 .library[data-cover]::before {
@@ -128,7 +125,6 @@ main.frame.library {
   background:transparent;
   appearance:none;
   border:0;
-  border-radius:0;
   outline:0;
 }
 .sheet-search input::-webkit-search-cancel-button {display:none}

@@ -40,7 +40,6 @@
   --full-day: var(--ink);
   --mine: #000;
   --backdrop: rgb(10 12 13 / 42%);
-  --radius: 6px;
   --gap: 32px;
 }
 :root[data-theme="dark"] {
@@ -131,7 +130,17 @@ a.primary {
   -webkit-user-select: none;
   user-select: none;
 }
+/* Keep native controls square on mobile as well as desktop. */
+button,
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea,
+dialog {
+  border-radius: 0;
+}
 button {
+  -webkit-appearance: none;
+  appearance: none;
   border: none;
   background: none;
   cursor: pointer;
@@ -267,7 +276,6 @@ nav button,
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 4px;
 }
 .icon {
   width: 38px;
@@ -452,7 +460,6 @@ nav button.active:after {
   flex-shrink: 0;
   width: 42px;
   height: 42px;
-  border-radius: 50%;
 }
 .avatar {
   font-size: 0.96rem;
@@ -508,7 +515,6 @@ nav button.active:after {
 .switch i {
   height: 20px;
   width: 34px;
-  border-radius: 15px;
   background: var(--rule-subtle, #d8d9d7);
   padding: 3px;
   transition: background 0.17s;
@@ -518,7 +524,6 @@ nav button.active:after {
   display: block;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
   background: var(--surface);
   transition: transform 0.17s;
 }
@@ -624,7 +629,6 @@ nav button.active:after {
 }
 .panel {
   border: 1px solid var(--outline);
-  border-radius: var(--radius);
   padding: 23px 26px;
   background: var(--surface);
 }
@@ -667,7 +671,6 @@ nav button.active:after {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
   transition: background 0.15s;
 }
 .month-grid .other {
@@ -765,7 +768,6 @@ nav button.active:after {
   width: 100%;
   max-width: 38px;
   background: var(--aqua);
-  border-radius: 3px 3px 0 0;
 }
 .blank i {
   background: var(--outline);
@@ -783,7 +785,6 @@ nav button.active:after {
   text-align: center;
   gap: 12px;
   background: var(--paper);
-  border-radius: var(--radius);
   padding: 44px 18px;
   color: var(--mute);
   margin: 18px 0;
@@ -815,7 +816,6 @@ nav button.active:after {
   padding: 26px;
   display: grid;
   gap: 8px;
-  border-radius: var(--radius);
 }
 .hours-boxes > div:first-child {
   background: var(--ink);
@@ -873,12 +873,10 @@ nav button.active:after {
   padding: 4px;
   gap: 4px;
   background: var(--soft);
-  border-radius: var(--radius);
   width: max-content;
 }
 .segments button {
   min-height: 36px;
-  border-radius: 4px;
   font-size: 0.92rem;
   font-weight: 540;
   justify-content: center;
@@ -899,13 +897,11 @@ nav button.active:after {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
   margin-top: 10px;
-  border-radius: 0;
 }
 .theme-setting .segments button {
   padding: 0;
   min-height: 42px;
   font-size: clamp(.78rem, 3.8vw, .95rem);
-  border-radius: 0;
 }
 .pwa-install {
   display: grid;
@@ -924,9 +920,6 @@ nav button.active:after {
 .access-form .pwa-install {
   margin-top: 0;
 }
-dialog:has(.theme-setting) {
-  border-radius: 0;
-}
 .search {
   position: relative;
   margin-left: auto;
@@ -943,7 +936,6 @@ dialog:has(.theme-setting) {
 .select select,
 input:not([type="checkbox"]) {
   background: var(--surface);
-  border-radius: 4px;
   border: 1px solid var(--outline);
   padding: 0 12px;
   width: 100%;
@@ -1012,7 +1004,6 @@ input:not([type="checkbox"]) {
 .planner {
   overflow: auto;
   border: 1px solid var(--outline);
-  border-radius: var(--radius);
 }
 .planner table {
   border-spacing: 0;
@@ -1075,7 +1066,6 @@ input:not([type="checkbox"]) {
 }
 .slot,
 .cell-add {
-  border-radius: 4px;
   padding: 8px 3px;
   text-align: center;
   min-height: 56px;
@@ -1155,7 +1145,6 @@ dialog {
   color: var(--ink);
   padding: 0;
   border: 0;
-  border-radius: 10px;
   background: var(--surface);
   width: min(500px, calc(100vw - 32px));
   max-width: none;
@@ -1188,7 +1177,6 @@ dialog.narrow {
 .detail-head,
 .soft {
   background: var(--paper);
-  border-radius: 5px;
   padding: 18px;
   margin: 16px 0;
 }
@@ -1263,7 +1251,6 @@ dialog.narrow {
   padding: 13px 16px;
   gap: 15px;
   border: 1px solid var(--outline);
-  border-radius: 5px;
   text-align: left;
   width: 100%;
 }
@@ -1351,7 +1338,6 @@ input[type="time"]::-webkit-date-and-time-value {
   font-size: 0.88rem;
   background: var(--paper);
   padding: 8px 1px;
-  border-radius: 4px;
 }
 .pick-days b {
   font-size: 1rem;
@@ -1373,7 +1359,6 @@ input[type="time"]::-webkit-date-and-time-value {
   color: var(--warm-text, #a72905);
   background: var(--warm-tint, #fff0eb);
   padding: 11px 14px;
-  border-radius: 4px;
   font-size: 0.92rem;
   margin: 14px 0;
   line-height: 1.52;
@@ -1391,7 +1376,6 @@ input[type="time"]::-webkit-date-and-time-value {
   padding: 15px 25px;
   background: var(--ink);
   color: var(--surface);
-  border-radius: 5px;
   font-size: 0.96rem;
   z-index: 10;
   text-align: center;
@@ -1685,7 +1669,6 @@ input[type="time"]::-webkit-date-and-time-value {
     place-items: center;
     gap: 4px;
     padding: 8px 0 12px;
-    border-radius: 4px;
     background: var(--paper);
     font-size: 0.81rem;
     position: relative;
@@ -2030,7 +2013,6 @@ input[type="time"]::-webkit-date-and-time-value {
     width: 100%;
     max-height: 94dvh;
     margin: auto 0 0;
-    border-radius: 12px 12px 0 0;
   }
   .sheet {
     padding: 19px 18px calc(24px + env(safe-area-inset-bottom));
@@ -2245,7 +2227,6 @@ dialog.push-welcome {
   width: 100%;
   height: 100dvh;
   max-height: 100dvh;
-  border-radius: 0;
 }
 .push-welcome-inner {
   width: min(91%, 1200px);
@@ -2274,7 +2255,7 @@ dialog.push-welcome {
 .push-welcome th { width: 28%; padding-right: 14px; letter-spacing: -.025em; font-weight: 690; }
 .push-welcome td { color: var(--secondary-text, #44474b); }
 .push-welcome .primary {
-  width: 100%; margin-top: 32px; border-radius: 0; min-height: 60px;
+  width: 100%; margin-top: 32px; min-height: 60px;
   font-size: 1.15rem; font-weight: 680;
 }
 @media (max-width: 860px) {
