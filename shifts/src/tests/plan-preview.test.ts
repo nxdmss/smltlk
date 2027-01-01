@@ -49,6 +49,26 @@ test("A new day off repairs a saved January, keeps the protected dates and avoid
   assert.equal(monthOptions(data, month, month).text, name + " вых 9");
 });
 
+test("A tight rotation can trade days off without redrawing hundreds of appointments", () => {
+  const data = roster();
+  const places = [1, 1, 3, 2, 1, 2, 2, 3, 0, 1, 3, 0, 3, 0, 3, 3, 0, 1, 1, 2, 1, 3];
+  const flexible = new Set([4, 5, 6, 8, 9, 12, 15, 19, 21]);
+  data.people = data.people.slice(0, places.length);
+  for (const [i, p] of data.people.entries()) {
+    p.planPreference = { shop: places[i], priority: i < 3 ? "only" : flexible.has(i) ? "prefer" : "primary" };
+    if (i >= 19) p.skill = "cashier";
+  }
+  const first = previewPlan(data, now, initial(data));
+  assert.ok(first.assignments.some(s => s.day === ninth && s.who === "p8"));
+  applyChange(data, first.change, "", true, now);
+  const plan = previewPlan(data, now, { ...monthOptions(data, month, month), text: "Бариста09 вых 9" });
+  assert.deepEqual(plan.errors, []);
+  assert.equal(plan.assignments.length, 448);
+  assert.ok(!plan.assignments.some(s => s.day === ninth && s.who === "p8"));
+  assert.ok(planDifferences(data, plan).length < 50);
+  applyChange(data, plan.change, "", true, now);
+});
+
 test("Changing a saved preference applies on the next preview, even to a previous away shift", () => {
   const data = roster();
   data.people[2].badge = "senior";

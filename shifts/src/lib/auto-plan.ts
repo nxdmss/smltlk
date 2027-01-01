@@ -41,6 +41,33 @@ type Member = {
   phase: number;
 };
 
+// In a dense 3/1 cycle, covering just one day off may put the replacement
+// on a fourth consecutive day later. Try exchanging rest days with a peer,
+// keeping dates when both already work. These are hints, not assignments.
+function* exchangeDays(previous: Previous, team: Map<string, Member>, off: PlanRule) {
+  const day = previous.get(off.day)!;
+  const duty = day.get(off.who)!;
+  const owner = team.get(off.who)!;
+  const peers = [...team.values()].filter(m => !m.person.planPreference?.onRequest &&
+    !day.has(m.person.id) && m.person.skill === owner.person.skill &&
+    !m.work.has(off.day) && m.requests.get(off.day)?.kind !== "off");
+  const cost = (m: Member) => locationCost(m.person, duty.shop, false);
+  peers.sort((a, b) => cost(a) - cost(b));
+  // Bound the extra work per keystroke on mobile.
+  for (const { person: { id } } of peers.slice(0, 5)) {
+    const swapped = new Map(previous);
+    for (const [date, rows] of previous) {
+      if (rows.has(off.who) === rows.has(id)) continue;
+      const [from, to] = rows.has(id) ? [id, off.who] : [off.who, id];
+      const next = new Map(rows);
+      next.set(to, rows.get(from)!);
+      next.delete(from);
+      swapped.set(date, next);
+    }
+    yield swapped;
+  }
+}
+
 // Rectangular minimum-cost matching (Hungarian algorithm). Each row is a vacant
 // position. Extra columns represent unfilled positions when nobody is eligible.
 function match(costs: number[][], miss: number[]) {
@@ -387,14 +414,14 @@ export function propose(data: Data, now: string, options: Options, removed: Shif
     day.set(row.who, row);
     previous.set(row.day, day);
   }
-  function run(offset: number, preserveCycle = false, repair = false) {
-    const result = trial(members, dates, open, data, allowFull, offset, preserveCycle, repair ? previous : undefined);
+  function run(offset: number, preserveCycle = false, hint?: Previous) {
+    const result = trial(members, dates, open, data, allowFull, offset, preserveCycle, hint);
     const missing = required.filter(r => !result.assignments.some(a => a.who === r.who && a.day === r.day && fits(r, a)));
     const unchanged = previous.size ? result.assignments.filter(a => {
       const old = previous.get(a.day)?.get(a.who);
       return old && old.start === a.start && old.end === a.end && old.shop === a.shop && old.mark === a.mark;
     }).length : 0;
-    return { ...result, missing, score: result.score + missing.length * 100000000 - unchanged * 100 };
+    return { ...result, missing, unchanged, score: result.score + missing.length * 100000000 - unchanged * 100 };
   }
   let best = run(0);
   for (let i = 1; i < Math.min(4, members.length); i++) {
@@ -412,8 +439,15 @@ export function propose(data: Data, now: string, options: Options, removed: Shif
   }
   if (previous.size) {
     for (let i = 0; i < Math.min(4, members.length); i++) {
-      const next = run(Math.floor(i * members.length / 4), false, true);
+      const next = run(Math.floor(i * members.length / 4), false, previous);
       if (next.score < best.score) best = next;
+    }
+    const off = rules.find(r => r.kind === "off" && previous.get(r.day)?.has(r.who));
+    if (off && (removed.length - best.unchanged > dates.length / 2 || best.assignments.some(a => a.part === 2))) {
+      for (const swapped of exchangeDays(previous, team, off)) {
+        const next = run(0, false, swapped);
+        if (next.score < best.score) best = next;
+      }
     }
   }
   const { assignments, vacancies, missing } = best;
