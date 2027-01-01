@@ -53,7 +53,10 @@ self.addEventListener("notificationclick", event => {
   const { day = "", inbox = false } = event.notification.data ?? {};
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
+    const existing = windows.find(client => {
+      const url = new URL(client.url);
+      return url.origin === self.location.origin && url.pathname === "/";
+    });
     if (existing) {
       try {
         if (!existing.focused) await existing.focus();

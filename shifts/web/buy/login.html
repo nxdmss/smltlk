@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Small Talk Buy</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Small Talk Buy">
+  <link rel="icon" href="/buy/icon-192.png">
+  <link rel="apple-touch-icon" href="/buy/icon-192.png">
+  <link rel="manifest" href="/buy/manifest.webmanifest">
+  <link rel="stylesheet" href="/app.css?v=58">
+  <script defer src="/buy/boot.js"></script>
+</head>
+<body>
+  <main class="pin-screen">
+    <div class="pin-art">
+      <span class="brand"><svg viewBox="0 0 100 72" aria-hidden="true">
+        <path d="M0 0H44V17.5C44 47.5 29.5 67 0 72V52.6C15.4 51.7 24.4 41.8 25.3 24H0V0Z"/>
+        <path d="M53 0H97V17.5C97 47.5 82.5 67 53 72V52.6C68.4 51.7 77.4 41.8 78.3 24H53V0Z"/>
+      </svg></span>
+      <h1>Small Talk Buy</h1>
+    </div>
+    <div class="pin-panel">
+      <form class="access-form" method="post" action="/api/buy-login" id="buy-access">
+        <h2>Вход в меню</h2>
+        <label>Код входа<input name="pin" inputmode="numeric" pattern="[0-9]{3}" maxlength="3"
+          autocomplete="username" required placeholder="3 цифры"></label>
+        <label>Пароль<input name="password" type="password" autocomplete="current-password"
+          autocapitalize="none" spellcheck="false" required></label>
+        <button type="submit" class="primary">Войти</button>
+        <small>Введите код и пароль администратора графика.</small>
+        <small class="access-error" role="alert" hidden></small>
+        <noscript>Включите JavaScript для входа в Buy.</noscript>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

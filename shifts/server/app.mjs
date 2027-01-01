@@ -13,11 +13,14 @@ import {
 } from "./store.mjs";
 import { Invalid } from "./domain.mjs";
 import { relayReady } from "./web-push.mjs";
+import { serveBuy } from "./buy.mjs";
 
-const cookieName = (secure) =>
-  secure ? "__Host-st-shifts" : "st-shifts-local";
-function browserSession(req, secure) {
-  const name = cookieName(secure) + "=";
+const cookieName = (secure, buy) => {
+  const app = buy ? "buy" : "shifts";
+  return secure ? "__Host-st-" + app : "st-" + app + "-local";
+};
+function browserSession(req, secure, buy = false) {
+  const name = cookieName(secure, buy) + "=";
   const token = (req.headers.cookie || "")
     .split(";")
     .map((c) => c.trim())
@@ -25,11 +28,11 @@ function browserSession(req, secure) {
     ?.slice(name.length);
   return /^[\w-]{43}$/.test(token || "") ? token : "";
 }
-function setSession(res, secure, value) {
-  const attributes = secure ? "Path=/; Secure" : "Path=/api";
+function setSession(res, secure, value, buy = false) {
+  const attributes = secure ? "Path=/; Secure" : buy ? "Path=/" : "Path=/api";
   res.setHeader(
     "Set-Cookie",
-    cookieName(secure) +
+    cookieName(secure, buy) +
       "=" +
       value +
       "; " +
@@ -181,7 +184,12 @@ export function application(db, pushReady = () => false) {
           !req.headers["x-forwarded-proto"];
         if (!local && !isPublic)
           throw new Refused(421, "Неверный адрес сайта.");
+        const origin = isPublic ? PUBLIC : LOCAL;
         if (req.method === "GET" || req.method === "HEAD") {
+          if (secure && /^\/buy(?:\/|$)/i.test(path)) {
+            const allowed = () => db.canOpenBuy(browserSession(req, isPublic, true), origin);
+            return serveBuy(req, res, path, allowed);
+          }
           if (path === "/menu.json") {
             res.setHeader("Cache-Control", "public, max-age=60");
             return json(res, 200, db.guestMenu());
@@ -198,10 +206,10 @@ export function application(db, pushReady = () => false) {
           res.end(req.method === "HEAD" ? undefined : path === "/" ? home : file.bytes);
           return;
         }
-        const op = /^\/api\/(login|resume|view|options|change|logout|push|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|recipe-release)$/.exec(path)?.[1];
-        if (req.method !== "POST" || !op || (secure && op === "recipe-release") || (!secure && op.endsWith("-password")))
+        const op = /^\/api\/(login|buy-login|buy-logout|resume|view|options|change|logout|push|staff-code|issue-password|manager-password|staff-password|buyer-password|buyer-access|supplies|recipes|recipe-release)$/.exec(path)?.[1];
+        if (req.method !== "POST" || !op || (secure && op === "recipe-release") ||
+          (!secure && (op.endsWith("-password") || op.startsWith("buy-"))))
           throw new Refused(404, "Нет такого запроса.");
-        const origin = isPublic ? PUBLIC : LOCAL;
         if (
           req.headers.origin !== origin ||
           (req.headers["sec-fetch-site"] &&
@@ -209,6 +217,17 @@ export function application(db, pushReady = () => false) {
         )
           throw new Refused(403, "Неверный источник запроса.");
         const body = await readJson(req);
+        if (op === "buy-login" || op === "buy-logout") {
+          const previous = browserSession(req, isPublic, true);
+          if (op === "buy-login") {
+            const signed = await guard(req, isPublic, () => db.passwordLogin(body, origin, previous, true));
+            setSession(res, isPublic, signed.session, true);
+          } else {
+            if (previous) db.perform({ session: previous, origin: origin + "/buy/" }, "logout", {});
+            setSession(res, isPublic, "", true);
+          }
+          return json(res, 200, { ok: true });
+        }
         if (op === "recipe-release") return json(res, 200, db.installRecipes(body));
         const session = browserSession(req, isPublic);
         if (op === "login") {

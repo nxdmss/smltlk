@@ -572,7 +572,15 @@ export default function App() {
         )}
       </Workspace>
       {push.invite}
-      {settings && <ThemeDialog {...theme} onClose={() => setSettings(false)}>{install}</ThemeDialog>}
+      {settings && <ThemeDialog {...theme} onClose={() => setSettings(false)}>
+        {install}
+        {admin && document.documentElement.dataset.access === "password" && (
+          <section className="pwa-install">
+            <a className="primary" href="/buy/" target="_blank" rel="noopener noreferrer">Открыть Small Talk Buy</a>
+            <p>Меню и корзина для проверки. Вход по коду и паролю администратора.</p>
+          </section>
+        )}
+      </ThemeDialog>}
       {view.admin && passwordOpen && <PasswordDialog onClose={() => setPasswordOpen(false)}
         onSaved={() => { lock(); setPasswordChanged(true); }} />}
       {report !== undefined && <ReportDialog id={report} canEdit={view.admin || view.buyer}

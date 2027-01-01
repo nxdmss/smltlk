@@ -390,7 +390,7 @@ export function store(
       return grant(found[0], pin, origin, previous);
     });
   }
-  async function passwordLogin({ pin, password }, origin, previous = "") {
+  async function passwordLogin({ pin, password }, origin, previous = "", forBuy = false) {
     const denied = "Проверьте код и пароль.";
     requireValue(origin === LOCAL || origin === PUBLIC, 403, "Неверный адрес.");
     requireValue(typeof pin === "string" && /^\d{3}$/.test(pin), 400, msgPin);
@@ -410,6 +410,15 @@ export function store(
       // Another request may have reset this code or password during the asynchronous work.
       requireValue(first("SELECT 1 FROM accounts a JOIN access_keys k ON k.uid=a.uid WHERE a.uid=? AND a.salt=? AND k.tag=?",
         account.uid, account.salt, account.tag), 403, denied);
+      if (forBuy) {
+        requireValue(account.uid === "manager", 403, denied);
+        // A Buy session cannot unlock the staff API, even with a renamed cookie.
+        const scope = origin + "/buy/";
+        const session = randomToken();
+        if (previous) run("DELETE FROM pin_sessions WHERE hash=? AND scope=?", digest(previous), scope);
+        run("INSERT INTO pin_sessions VALUES(?,?,?,0)", digest(session), account.uid, scope);
+        return { session };
+      }
       return grant(account, pin, origin, previous);
     });
   }
@@ -437,6 +446,15 @@ export function store(
     );
     requireValue(row, 401, "Войдите снова.");
     return row.uid;
+  }
+  function canOpenBuy(session, origin) {
+    if (!session) return false;
+    try {
+      return identity({ session, origin: origin + "/buy/" }) === "manager";
+    } catch (error) {
+      if (error instanceof Refused && error.status === 401) return false;
+      throw error;
+    }
   }
   async function setPassword(auth, path, body) {
     const self = path === "manager-password";
@@ -730,6 +748,7 @@ export function store(
     enroll,
     login,
     passwordLogin,
+    canOpenBuy,
     setPassword,
     perform,
     recipeCount,
