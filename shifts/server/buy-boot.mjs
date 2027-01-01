@@ -2,6 +2,12 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("/buy/sw.js", { scope: "/buy/", updateViaCache: "none" }).catch(() => {});
 }
 
+// Keep a direct drink link across sign-in, inside Buy's own install scope.
+function reopenBuy() {
+  if (/^#drink\/[a-z0-9-]+$/.test(location.hash)) location.reload();
+  else location.replace("/buy/");
+}
+
 const form = document.getElementById("buy-access");
 if (form) {
   const button = form.querySelector("button");
@@ -25,7 +31,7 @@ if (form) {
       const data = await response.json();
       if (response.ok && data.ok) {
         form.reset();
-        location.replace("/buy/");
+        reopenBuy();
         return;
       }
       message.textContent = data.error || "Проверьте код и пароль.";
@@ -46,7 +52,7 @@ async function checkSession() {
   try {
     const response = await fetch("/buy/", { method: "HEAD", cache: "no-store" });
     const access = response.headers.get("X-Buy-Access");
-    if (access && access !== (form ? "login" : "menu")) location.replace("/buy/");
+    if (access && access !== (form ? "login" : "menu")) reopenBuy();
   } catch { /* Recheck when connectivity returns. */ }
 }
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
