@@ -106,14 +106,42 @@ export function sheetPeople(people: Person[]) {
     }
     return {who:[...ids][0],issue:""};
   }
-  function pairedNames(names:string[]) {
+  function pairedNames(entries: {name:string; fill?:string}[]) {
     const paired=new Set<string>();
-    for (const raw of names) {
+    const colored=new Map<string,Set<string>>();
+    for (const {name:raw,fill} of entries) {
       if (raw.length>128) continue;
       const name=key(raw);
-      if (name.endsWith(" стажер")) paired.add(name.slice(0,-7));
+      if (!name.endsWith(" стажер")) continue;
+      paired.add(name.slice(0,-7));
+      if (fill && sheetNameColors.some(rule=>rule.fill===fill && key(rule.name)+" стажер"===name)) {
+        if (!colored.has(name)) colored.set(name,new Set());
+        colored.get(name)!.add(fill);
+      }
     }
-    return (raw:string,fill?:string)=>resolve(raw,fill,raw.length<=128 && paired.has(key(raw)));
+    return (raw:string,fill?:string):Match=>{
+      if (raw.length>128) return resolve(raw);
+      const name=key(raw);
+      const match=resolve(raw,fill,paired.has(name));
+      if (match.who || match.outside) return match;
+      // The uncoloured historical trainee spelling can inherit a unanimous
+      // binding from the same workbook. Never infer the plain name by colour.
+      const fills=colored.get(name);
+      if (fills?.size===1 && (!fill || fill==="#FFFFFF")) {
+        const {who,issue,outside}=resolve(raw,[...fills][0]);
+        return {who,issue,outside};
+      }
+      // Two distinct profiles in this workbook. The cashier can also appear
+      // alongside the barista on the till, so never infer identity from К.
+      if ((name==="мухаммад" || name==="мухаммад стажер") && paired.has("мухаммад")) {
+        const group=groups.get("мухаммад");
+        if (group?.length===2 && group.some(p=>p.skill==="cashier") && group.some(p=>p.skill==="barista")) {
+          const employee=group.find(p=>p.skill===(name==="мухаммад" ? "barista" : "cashier"))!;
+          return employee.archived ? archived : {who:employee.id,issue:""};
+        }
+      }
+      return match;
+    };
   }
   return {staff,labels,resolve,pairedNames};
 }

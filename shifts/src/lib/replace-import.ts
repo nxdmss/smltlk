@@ -5,6 +5,7 @@ import {
   shops, started, startOfMonth, validDay, parseTime, endTime,
 } from "./schedule";
 import { hoursFor, patternChanges, sameHours } from "./weekly";
+import { validSheetId } from "./sheet-source";
 
 type Replacement = Extract<Change, { type:"replaceImport" }>;
 const locked = (s:Shift) => !!(s.actual || s.absent);
@@ -154,6 +155,7 @@ export function replacementPlan(data:Data, days:string[], items:ImportItem[], no
 
 export function applyReplacement(data:Data, c:Replacement, now:string, uid:()=>string) {
   const {days,people,slots,confirmed}=c;
+  if (c.sourceId!==undefined) check(validSheetId(c.sourceId),"Проверьте ссылку на таблицу.");
   check(Array.isArray(days) && days.length>0 && days.length<=3660 && days.every(validDay) &&
     new Set(days).size===days.length,"Проверьте даты замены.");
   check(c.preserve===undefined || (Array.isArray(c.preserve) && c.preserve.length===days.length &&
@@ -191,4 +193,5 @@ export function applyReplacement(data:Data, c:Replacement, now:string, uid:()=>s
     else drafts[w]=rows.map(s=>s.id ? s : {...s,id:uid()}).sort(byDate);
   }
   data.drafts=drafts;
+  if (c.sourceId!==undefined) data.sheetSource=c.sourceId;
 }

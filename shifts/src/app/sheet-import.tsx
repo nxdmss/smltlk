@@ -4,7 +4,7 @@ import { readXlsx } from "@/lib/sheet-xlsx";
 import { delimitedSheet, schedules, wholeBook, type SheetSchedule } from "@/lib/sheet-roster";
 import { totalChanges } from "@/lib/replace-import";
 import { sheetPeople, sheetNameColors } from "@/lib/sheet-people";
-import { sheetPreview, type SheetEdit } from "@/lib/sheet-preview";
+import { prepareSheet, sheetPreview, type SheetEdit } from "@/lib/sheet-preview";
 import { fetchSheet, googleSheetId, maxSheetBytes, sheetLink } from "@/lib/sheet-source";
 import { Modal, Message } from "./ui";
 import type { Mutate } from "./page";
@@ -12,7 +12,7 @@ import type { Mutate } from "./page";
 type Props = {
   view:View; focus:string; busy:boolean; mutate:Mutate; close:()=>void; saved:(day:string)=>void;
 };
-type Source = {sheets:SheetSchedule[]; id?:string; name:string};
+type Source = {sheets:SheetSchedule[]; id?:string; name:string; bind?:boolean};
 const periods = ["Первая","Вторая","Полная"];
 const tabs = {check:"Проверить",ready:"К добавлению",other:"Пропуски"} as const;
 type Tab = keyof typeof tabs;
@@ -43,7 +43,9 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
   const preview=useMemo(()=>{
     const rows=!sheet ? [] : month ? sheet.months.get(month) ?? [] : [...sheet.months.values()].flat();
     const days=replace ? (sheet?.days ?? []).filter(day=>!month || startOfMonth(day)===month) : undefined;
-    return (changes:Map<string,SheetEdit>)=>sheetPreview(view,month,rows,changes,directory,days,aliases);
+    return (changes:Map<string,SheetEdit>)=>days
+      ? prepareSheet(view,month,rows,changes,directory,days,aliases)
+      : sheetPreview(view,month,rows,changes,directory,undefined,aliases);
   },[view,month,sheet,directory,replace,aliases]);
   const {review,change,issues,replacement,unknown}=useMemo(()=>preview(edits),[preview,edits]);
   const ignored=review.filter(row=>row.outside).length;
@@ -59,7 +61,8 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
   const active=tab && counts[tab] ? tab : issues ? "check" : ready ? "ready" : "other";
   const visible=review.filter(row=>active==="other" ? !["check","ready"].includes(row.status) : row.status===active);
   const disabled=busy || loading;
-  const confirming=confirmation===view.version && !!replacement;
+  const confirming=confirmation===view.version && !!replacement && !issues && total>0;
+  const bindId=source?.bind && source.id!==view.sheetSource ? source.id : undefined;
   const nameOf=(id:string)=>directory.labels.get(id) ?? view.people.find(p=>p.id===id)?.name ?? "Сотрудник";
   const spreadsheetTitle=month ? monthTitle(month) : "Месяцев с правками · "+replacement?.monthly.size;
   const dateLabel=(day:string)=>fullDay(day)+" "+day.slice(0,4);
@@ -93,13 +96,8 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
   function skipProblems(skip:boolean) {
     const next=new Map(edits);
     if (skip) {
-      // Keeping a skipped position can reveal an overlap with another
-      // incoming assignment. Re-check the remaining positions per day.
-      let pending=review.filter(row=>row.status==="check");
-      for (let pass=0;pending.length && pass<16;pass++) {
-        for (const {entry:{ref}} of pending)
-          next.set(ref,{...next.get(ref),groupSkip:true,skip:true});
-        pending=preview(next).review.filter(row=>row.status==="check");
+      for (const {entry:{ref},status} of review) {
+        if (status==="check") next.set(ref,{...next.get(ref),groupSkip:true,skip:true});
       }
     } else {
       for (const {entry:{ref},groupSkip} of review) {
@@ -109,7 +107,7 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
     setEdits(next);
     setError("");setLimit(20);setTab(undefined);setEditing("");
   }
-  async function load(input?: File | string) {
+  async function load(input?: File | string, quick=false) {
     if (disabled || controller.current) return;
     const abort = new AbortController();
     controller.current = abort;
@@ -127,12 +125,16 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
       } else {
         const id=googleSheetId(link);
         const sheets=await readXlsx(await fetchSheet(id,abort.signal));
-        book={sheets:schedules(sheets),id,name:"Google Таблицы"};
+        book={sheets:schedules(sheets),id,name:"Google Таблицы",bind:quick};
       }
       if (!abort.signal.aborted) {
         setSource(book);setPaste(undefined);
         const index=book.sheets.findIndex(s=>s.months.has(startOfMonth(focus)));
-        choose(book,replace ? -1 : Math.max(index,0));
+        if (quick) {
+          setReplace(true);
+          choose(book,-1,true);
+          setConfirmation(view.version);
+        } else choose(book,replace ? -1 : Math.max(index,0));
       }
     } catch (e) {
       setError((e as Error).message || "Не удалось прочитать график.");
@@ -147,6 +149,7 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
     setError("");
     try {
       if (await mutate({type:"sheetSource",id},id ? "Ссылка сохранена" : "Ссылка удалена")) {
+        setSource(current=>current && {...current,bind:false});
         setLink(id ? sheetLink(id)+"/edit" : "");
       }
     } catch(e) {setError((e as Error).message);}
@@ -155,23 +158,28 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
     if (disabled || issues || !total || (replacement && (!confirming || (replacement.totals.historical && !acknowledged)))) return;
     setError("");
     try {
-      if (await mutate(change,"Черновик графика сохранён"))
-        saved(replacement?.firstDay || review.find(r=>r.status==="ready")!.entry.day);
+      const request=bindId && change.type==="replaceImport" ? {...change,sourceId:bindId} : change;
+      if (await mutate(request,bindId ? "Черновик и ссылка сохранены" : "Черновик графика сохранён")) {
+        const keepMonth=replacement?.monthly.has(startOfMonth(focus));
+        saved(keepMonth ? focus : replacement?.firstDay || review.find(r=>r.status==="ready")!.entry.day);
+      }
     } catch(e) {setError((e as Error).message);}
   }
   const forget=<button className="import-link" type="button" disabled={disabled} onClick={()=>void remember(null)}>Забыть ссылку</button>;
   return <Modal key={String(confirming)} title={confirming ? "Замена графика" : "Импорт графика"} onClose={close}>
     <div className="sheet-import">
       {!source || !sheet ? <>
-        <form onSubmit={e=>{e.preventDefault();void load();}}>
+        <form onSubmit={e=>{e.preventDefault();void load(undefined,true);}}>
           <label htmlFor="sheet-url">Ссылка на Google Таблицу</label>
           <div className="import-input">
             <input id="sheet-url" type="url" aria-label="Ссылка на Google Таблицу" value={link}
               placeholder="https://docs.google.com/…" maxLength={2048} autoComplete="off" disabled={disabled}
               onChange={e=>setLink(e.target.value)}/>
-            <button type="submit" className="primary" disabled={disabled || !link.trim()}>{loading ? "Загрузка…" : "Загрузить"}</button>
+            <button type="button" className="secondary" disabled={disabled || !link.trim()} onClick={()=>void load()}>Загрузить</button>
           </div>
           {view.sheetSource && <div className="spread"><small>Ссылка сохранена</small>{forget}</div>}
+          <button type="submit" className="primary" disabled={disabled || !link.trim()}>{loading ? "Сверяем смены…" : "Собрать черновик"}</button>
+          <p>Все месяцы и точки. Если сотрудник не найден или в ячейке стоит «?», место останется пустым. Перед сохранением покажем изменения.</p>
         </form>
         <p>Если для просмотра нужен вход в Google, скачайте таблицу в Excel и выберите файл. Менять доступ не нужно.</p>
         <div className="import-actions">
@@ -206,18 +214,27 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
         <Message error={error}/>
       </> : confirming && replacement ? <>
         <div className="spread"><b>{spreadsheetTitle}</b><small>{sheet.name}</small></div>
-        <div className="import-summary">
-          <b>Месяц</b><span>Новые</span><span>Замены</span><span>Убрать</span>
-          {[...replacement.monthly].sort(([a],[b])=>a.localeCompare(b)).map(([m,t])=>
-            <div key={m}><b>{monthTitle(m)}</b><span>{t.added}</span><span>{t.replaced}</span><span>{t.removed}</span></div>)}
-          <div><b>Всего</b><b>{replacement.totals.added}</b><b>{replacement.totals.replaced}</b><b>{replacement.totals.removed}</b></div>
+        {bindId && <p>{view.sheetSource ? "Заменим ссылку" : "Сохраним ссылку"} на Google Таблицу вместе с черновиком.</p>}
+        <div className="spread"><b>Назначений из таблицы</b><strong>{change.slots.length}</strong></div>
+        <div className="import-delta">
+          <span>Новые <b>{replacement.totals.added}</b></span>
+          <span>Замены <b>{replacement.totals.replaced}</b></span>
+          <span>Убрать <b>{replacement.totals.removed}</b></span>
         </div>
-        <p>Заменим назначения на всех точках за даты из таблицы. Пустые позиции освободятся. Правки в черновиках за эти даты тоже заменятся.</p>
+        <details className="import-help">
+          <summary>Изменения по месяцам</summary>
+          <div className="import-summary">
+            <b>Месяц</b><span>Новые</span><span>Замены</span><span>Убрать</span>
+            {[...replacement.monthly].sort(([a],[b])=>a.localeCompare(b)).map(([m,t])=>
+              <div key={m}><b>{monthTitle(m)}</b><span>{t.added}</span><span>{t.replaced}</span><span>{t.removed}</span></div>)}
+            <div><b>Всего</b><b>{replacement.totals.added}</b><b>{replacement.totals.replaced}</b><b>{replacement.totals.removed}</b></div>
+          </div>
+        </details>
+        <p>Заменим график и текущие черновики на всех точках за распознанные даты. Пустые ячейки, «?» и пропущенные записи освободят места.</p>
         {replacement.protectedCount>0 && <p>Сохраним смены с отметками часов или невыхода · {replacement.protectedCount}</p>}
         {ignored>0 && <p>Вне команды · {ignored}. Эти записи не попадут в график.</p>}
-        {skipped>0 && <p>Пропущено вручную · {skipped}</p>}
-        {replacement.preservedCount>0 && <p>Назначения на пропущенных позициях останутся без изменений · {replacement.preservedCount}</p>}
-        {warnings.length>0 && <p>Есть пропуски при чтении таблицы · {warnings.length}. Дни с нераспознанной разметкой останутся без изменений.</p>}
+        {skipped>0 && <p>Неоднозначные, повторные и пропущенные строки · {skipped}</p>}
+        {warnings.length>0 && <p>Дни с нераспознанной разметкой или ошибками в датах останутся без изменений.</p>}
         {replacement.totals.historical>0 && <label className="import-consent">
           <input type="checkbox" checked={acknowledged} disabled={disabled} onChange={e=>setAcknowledged(e.target.checked)}/>
           <span>Включить прошедшие и начавшиеся смены · {replacement.totals.historical}.
@@ -258,7 +275,7 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
             {months.map(m=><option key={m} value={m}>{monthTitle(m)}</option>)}
           </select>
         </div>
-        {replacement && <p>Все точки за даты из таблицы, включая прошлые смены. Пустые позиции освободятся.</p>}
+        {replacement && <p>Все точки за даты из таблицы, включая прошлые смены. Пустые и пропущенные позиции освободятся.</p>}
         <div className="spread import-total"><b>Записей в таблице</b><strong>{review.length}</strong></div>
         {byColor.some(x=>x.count>0) && <div className="import-matches" aria-label="Распознано по цвету ячейки">
           {byColor.map(x=><span key={x.fill} title={x.color}><i style={{backgroundColor:x.fill}}/>{x.name} {x.number} · {x.count}</span>)}
@@ -285,7 +302,7 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
         {repeats>0 && <p>Уже в графике · {repeats}. Повторно эти смены не добавятся.</p>}
         {(ignored>0 || aliases.size>0) && <details className="import-help">
           <summary>Вне команды · {ignored} · пропущено автоматически</summary>
-          <p>Другие смены этих дней сохранятся. Если в имени опечатка, выберите сотрудника для всех таких записей. Архивные карточки не используются.</p>
+          <p>Если в имени опечатка, выберите сотрудника для всех таких записей. Архивные карточки не используются.</p>
           <div className="import-rows">{unmatchedNames.map(([name,count])=>
             <label key={name} className="import-row">
               {name} · {count}
@@ -307,14 +324,14 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
         {active==="check" && <p>Уточните спорные записи или пропустите их. Остальные смены за эти дни останутся в расчёте.</p>}
         {active==="other" && <p>Эти записи не требуют изменений.</p>}
         <div className="import-rows" key={active+month+sheetIndex}>
-          {visible.slice(0,limit).map(({entry,who,mark,status,reason,start,end,previous,outside})=>{
+          {visible.slice(0,limit).map(({entry,who,mark,status,reason,start,end,previous,outside,repeated})=>{
             const {ref,day,period,shop,raw}=entry;
             const edit=status==="check" || editing===ref && status==="ready";
             return <div key={ref} className="import-row">
               <small>{dateLabel(day)} · {locationName(shop)} · {periods[period]} · {start}–{end} · {ref}</small>
               <div className="spread">
                 <b>{entry.fill && sheetNameColors.some(x=>x.fill===entry.fill) && <i className="import-fill" style={{backgroundColor:entry.fill}}/>}{edit || !who || !mark ? raw : (previous ? nameOf(previous.who)+" → " : "")+nameOf(who)+" · "+mark}</b>
-                {status==="skip" ? <button className="import-link" disabled={busy} onClick={()=>{
+                {repeated ? <small>Повтор строки</small> : status==="skip" ? <button className="import-link" disabled={busy} onClick={()=>{
                   revise(ref,{skip:false,groupSkip:false});
                   setTab(undefined);setLimit(20);
                 }}>{outside ? "Уточнить" : "Вернуть"}</button> :
@@ -343,7 +360,7 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
           {visible.length>limit && <button className="secondary" onClick={()=>setLimit(limit+20)}>Показать ещё</button>}
         </div>
         {warnings.length>0 && <details className="import-help import-issue">
-          <summary>Пропуски при чтении файла · {warnings.length}</summary>
+          <summary>Примечания к разметке · {warnings.length}</summary>
           {warnings.map((w,i)=><p key={i}>{w.text}</p>)}
         </details>}
         <Message error={error}/>

@@ -8,13 +8,14 @@ import { hoursFor } from "./weekly";
 export type SheetEdit = {who?:string;mark?:ImportItem["mark"] | "";skip?:boolean;groupSkip?:boolean};
 export function sheetPreview(
   view: View, month: string, rows: SheetEntry[], edits: Map<string,SheetEdit>, directory: ReturnType<typeof sheetPeople>,
-  replaceDays?:string[], aliases=new Map<string,string>(), omitted=new Set<string>(),
+  replaceDays?:string[], aliases=new Map<string,string>(), omitted=new Set<string>(), vacant=false,
 ) {
   const items:ImportItem[]=[];
   const excluded=new Set<string>();
   const included=new Set<string>();
   const unknown=new Map<string,number>();
-  const resolve=directory.pairedNames(rows.map(r=>r.name));
+  const resolve=directory.pairedNames(rows);
+  const seen=new Set<string>();
   const ignored=new Map<string,number>();
   const assigned=new Map<string,number>();
   const preview=rows.map(entry => {
@@ -29,24 +30,28 @@ export function sheetPreview(
     const start=pair[period===1 ? 1 : 0].start, end=pair[period===0 ? 0 : 1].end;
     const past=!replaceDays && day+"T"+start<=view.now;
     const outside=!who && !!person.outside && edit?.skip!==false;
-    const skip=outside || !!edit?.skip || omitted.has(day);
+    const identity=JSON.stringify([day,shop,period,who,mark]);
+    const repeated=vacant && !!who && !!mark && seen.has(identity);
+    const skip=outside || !!edit?.skip || omitted.has(day) || repeated;
     if (skip) {
       excluded.add(day);
-      ignored.set(day,(ignored.get(day) ?? 0) | positionMask(shop,period,mark));
+      if (!vacant) ignored.set(day,(ignored.get(day) ?? 0) | positionMask(shop,period,mark));
     } else {
       included.add(day);
-      if (who && mark) assigned.set(day,(assigned.get(day) ?? 0) | positionMask(shop,period,mark));
+      if (vacant) seen.add(identity);
+      else if (who && mark) assigned.set(day,(assigned.get(day) ?? 0) | positionMask(shop,period,mark));
     }
-    const issue=!who ? person.issue || "Выберите сотрудника" : !mark ? "Уточните позицию" : "";
+    const issue=repeated ? "Повтор строки" : !who ? person.issue || "Выберите сотрудника" : !mark ? "Уточните позицию" : "";
     const index=!skip && !past && who && mark ? items.push({day,shop,period,who,mark})-1 : -1;
     const matchedFill=who===person.who && !skip ? person.matchedFill : undefined;
-    return {entry,start,end,who,mark,issue,index,skip,past,matchedFill,outside,groupSkip:!!edit?.groupSkip};
+    return {entry,start,end,who,mark,issue,index,skip,past,matchedFill,outside,repeated,groupSkip:!!edit?.groupSkip};
   });
-  // Skipping every assignment on a date leaves it intact. An explicitly
-  // blank day in a populated calendar is different and clears that day.
+  // Only months containing identified employees may be replaced. In vacancy
+  // mode even a day of placeholders in such a month should be empty.
   const months=new Set([...included].map(startOfMonth));
   const days=[...new Set([...(replaceDays ?? []),...included])]
-    .filter(day=>months.has(startOfMonth(day)) && (!excluded.has(day) || included.has(day))).sort();
+    .filter(day=>months.has(startOfMonth(day)) && !omitted.has(day) &&
+      (vacant || !excluded.has(day) || included.has(day))).sort();
   // Where a skipped source cell shares a slot with an identified employee,
   // that explicit assignment wins. Other skipped slots are not deletions.
   const masks=days.map(day=>(ignored.get(day) ?? 0) & ~(assigned.get(day) ?? 0));
@@ -70,4 +75,23 @@ export function sheetPreview(
     slots:ready.map(row=>[num(row.day),row.shop,row.period,row.mark,people.indexOf(row.who)]),
   };
   return {review,change,replacement,unknown,issues:review.filter(r=>r.status==="check").length};
+}
+
+// Resolve against the live directory, then recalculate the exact removal
+// counts with only the confirmed identities. Never send a partial first pass.
+export function prepareSheet(
+  view: View, month:string, rows:SheetEntry[], edits:Map<string,SheetEdit>, directory:ReturnType<typeof sheetPeople>,
+  days:string[], aliases=new Map<string,string>(),
+) {
+  const preview=(changes:Map<string,SheetEdit>)=>sheetPreview(view,month,rows,changes,directory,days,aliases,new Set(),true);
+  const first=preview(edits);
+  if (!first.issues) return first;
+  const filtered=new Map(edits);
+  for (const {entry,status,repeated} of first.review) {
+    const edit=edits.get(entry.ref);
+    if (repeated) filtered.set(entry.ref,{...edit,skip:true});
+    else if (status==="check" && edit?.skip!==false)
+      filtered.set(entry.ref,{...edit,skip:true,groupSkip:true});
+  }
+  return preview(filtered);
 }

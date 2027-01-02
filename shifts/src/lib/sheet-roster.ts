@@ -85,6 +85,16 @@ function calendar(sheet:ImportSheet, warnings:Warning[], days:Set<string>) {
       warnings.push({months,text:"Строка "+(r+1)+" пропущена. Проверьте даты недели."});
       continue;
     }
+    // Infer only missing headers. Every non-empty heading on the same row
+    // must agree, with at least four explicit votes. On month boundaries
+    // the header row can extend beyond dated cells. Never infer a date.
+    const columns=dates.flatMap((day,c)=>day && c<26 ? [c] : []);
+    const headings=new Map<number,number>();
+    for (const offset of [1,6,11,16,17,18]) {
+      const votes=(rows[r+offset] ?? []).slice(0,26).map(clean).filter(Boolean).map(shopOf);
+      if (votes.length>=4 && votes[0]>=0 && votes.every(v=>v===votes[0])) headings.set(offset,votes[0]);
+    }
+    const hasRole=(offset:number,c:number)=>/\s(Э|К|касса|эспрессо)$/iu.test(cell(r+offset,c));
     let helpers=0;
     for (let c=0;c<dates.length;c++) {
       const day=dates[c];
@@ -95,22 +105,44 @@ function calendar(sheet:ImportSheet, warnings:Warning[], days:Set<string>) {
         continue;
       }
       const col=String.fromCharCode(65+c);
-      const fourth=[16,17,18].find(offset=>point(offset)===3);
-      // Legacy ST-3 has an extra П row at the end or on both sides.
-      // Accept only those layouts with four unambiguous work slots.
-      const extra=fourth===17 ? [16] : fourth===18 ? [12,17] : [];
-      const helper=(offset:number)=>/(?:^|\s)п$/iu.test(cell(r+offset,c));
-      if (c>=26 || point(1)!==0 || point(6)!==1 || point(11)!==2 || !fourth ||
-          [1,2,3,4].some(j=>dayOf(cell(r+fourth+j,c)) || point(fourth+j)>=0) ||
-          extra.some(offset=>cell(r+offset,c) && !helper(offset)) ||
-          (extra.length && !extra.some(helper)) ||
-          (extra.length && cell(r+fourth+5,c) && !helper(fourth+5) && !dayOf(cell(r+fourth+5,c)))) {
-        warnings.push({months:[startOfMonth(day)],text:"Строка "+(r+1)+" · "+day+". День пропущен. Проверьте точки ST-1…ST-4 и четыре строки смен."});
+      const header=(offset:number,shop:number)=>point(offset)===shop ||
+        (!cell(r+offset,c) && headings.get(offset)===shop);
+      const fourth=[16,17,18].find(offset=>header(offset,3));
+      const skip=()=>warnings.push({months:[startOfMonth(day)],text:"Строка "+(r+1)+" · "+day+". День пропущен. Проверьте точки ST-1…ST-4 и четыре строки смен."});
+      if (c>=26 || !header(1,0) || !header(6,1) || !header(11,2) || !fourth) {
+        skip();
         continue;
       }
-      if (extra.length) helpers+=extra.filter(helper).length+Number(helper(fourth+5));
-      days.add(day);
+      const headers=[1,6,11,fourth];
+      const inferred=headers.filter(offset=>!cell(r+offset,c));
       const starts=[2,7,fourth===18 ? 13 : 12,fourth+1];
+      // Legacy ST-3 has an extra П row at the end or on both sides.
+      // Some old dates have a name or a note in one of those extra rows.
+      // Confirm both ends of each four-slot block on four OTHER days.
+      const extra=fourth===17 ? [16] : fourth===18 ? [12,17] : [];
+      const helper=(offset:number)=>/(?:^|\s)п$/iu.test(cell(r+offset,c));
+      const extras=extra.length && !dayOf(cell(r+fourth+5,c)) ? [...extra,fourth+5] : extra;
+      const notes=extras.filter(offset=>cell(r+offset,c) && !helper(offset));
+      const unusual=notes.length>0 || (extra.length>0 && !extra.some(helper));
+      const sameLayout=(other:number)=>other!==c &&
+        headers.every((offset,shop)=>shopOf(cell(r+offset,other))===shop) &&
+        [starts[2],starts[3]].every(offset=>hasRole(offset,other) && hasRole(offset+3,other)) &&
+        extra.every(offset=>!hasRole(offset,other));
+      const slots=starts.map(offset=>[offset,offset+1,offset+2,offset+3]);
+      // Reconstructed blocks must contain real assignments. A missing
+      // heading or an isolated note cannot authorize a deletion.
+      if ([...slots.flat(),...extras].some(offset=>dayOf(cell(r+offset,c)) || point(offset)>=0) ||
+          (unusual && columns.filter(sameLayout).length<4) ||
+          slots.some((block,shop)=>(inferred.includes(headers[shop]) || (unusual && shop>=2)) &&
+            !block.some(offset=>hasRole(offset,c)))) {
+        skip();
+        continue;
+      }
+      const addresses=(offsets:number[])=>offsets.map(offset=>col+(r+offset+1)).join(", ");
+      if (inferred.length) warnings.push({months:[startOfMonth(day)],text:day+" · Точки определены по соседним столбцам. Проверьте "+addresses(inferred)+"."});
+      if (notes.length) warnings.push({months:[startOfMonth(day)],text:day+" · Дополнительные записи пропущены. Проверьте "+addresses(notes)+"."});
+      helpers+=extras.filter(helper).length;
+      days.add(day);
       for (let shop=0;shop<shops.length;shop++) for (let j=0;j<4;j++) {
         const row=r+starts[shop]+j, ref=col+(row+1);
         const raw=cell(row,c);

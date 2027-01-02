@@ -75,3 +75,52 @@ test("A whole week accidentally dated a year earlier cannot replace the wrong mo
   assert.deepEqual(book.days,["2027-01-04","2027-01-18"]);
   assert.match(book.warnings[0].text,/даты недели/);
 });
+
+const dates=[jan,"2027-01-02","2027-01-03","2027-01-04","2027-01-05","2027-01-06"];
+test("Only a unanimous row of four shop labels can restore an empty header with real shifts",()=>{
+  const sheet=grid("Январь",dates);
+  sheet.rows[6][4]="  ";
+  sheet.rows[6][5]="";
+  sheet.rows[8][4]="Умар Э";
+  sheet.merges=["E9:E10"];
+  const read=()=>schedules([sheet])[0];
+  const restored=read();
+  assert.deepEqual(restored.days,dates.slice(0,5));
+  assert.match(restored.warnings[0].text,/E7/);
+  const item=restored.months.get(jan)?.find(r=>r.day===dates[4]);
+  assert.deepEqual([item?.shop,item?.period,item?.ref],[1,2,"E9"]);
+  // A shift on a different shop cannot authorize wiping the unlabelled block.
+  sheet.rows[2][5]="Гаджи К";
+  assert.ok(!read().days?.includes(dates[5]));
+  sheet.rows[6][3]="";
+  assert.ok(!read().days?.includes(dates[4]));
+  sheet.rows[6][3]="ST-2";
+  sheet.rows[6][5]="ST-3";
+  assert.ok(!read().days?.includes(dates[4]));
+  assert.ok(!read().days?.includes(dates[5]));
+});
+
+test("The four ordinary positions survive notes outside matching blocks, but not uncertain layouts",()=>{
+  for (const leading of [false,true]) {
+    const sheet=grid("Архив",dates.slice(0,5));
+    const helper=()=>Array(5).fill("Помощник П");
+    for (const offset of [12,15,17,20]) sheet.rows[offset].fill("Умар Э");
+    sheet.rows.splice(16,0,helper());
+    if (leading) sheet.rows.splice(12,0,helper());
+    sheet.rows.push(helper());
+    const note=leading?17:16;
+    sheet.rows[note][4]="Дополнительная запись";
+    sheet.rows[note+6][4]="Ещё одна запись";
+    const read=()=>schedules([sheet])[0];
+    const book=read();
+    assert.deepEqual(book.days,dates.slice(0,5));
+    assert.deepEqual(book.months.get(jan)?.filter(e=>e.day===dates[4]).map(e=>[e.shop,e.period]),
+      [[2,0],[2,1],[3,0],[3,1]]);
+    assert.ok(book.warnings.some(w=>w.text.includes("E"+(note+1)+", E"+(note+7))));
+    sheet.rows[note+5][0]="";
+    assert.ok(!read().days?.includes(dates[4]));
+    sheet.rows[note+5][0]="Умар Э";
+    for (const i of [note-4,note-1,note+2,note+5]) sheet.rows[i][4]="";
+    assert.ok(!read().days?.includes(dates[4]));
+  }
+});

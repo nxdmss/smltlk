@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { type Data,type Shift,type Change,add,monday,presetHours,planned } from "../lib/schedule";
 import { applyChange,project,Invalid } from "../lib/roster";
 import { sheetPeople } from "../lib/sheet-people";
-import { sheetPreview,type SheetEdit } from "../lib/sheet-preview";
+import { prepareSheet,sheetPreview,type SheetEdit } from "../lib/sheet-preview";
 import { type SheetEntry } from "../lib/sheet-roster";
 import { totalChanges } from "../lib/replace-import";
 import { monthGrid } from "../lib/month-grid";
@@ -27,6 +27,86 @@ function preview(d:Data,rows:SheetEntry[],dates:string[]=[],edits=new Map<string
   assert.ok(p.replacement && p.change.type==="replaceImport");
   return {...p,plan:p.replacement,change:p.change};
 }
+
+function quick(d:Data,rows:SheetEntry[],dates=rows.map(s=>s.day),edits=new Map<string,SheetEdit>()) {
+  const view=project(d,true,"",true,3,now);
+  const p=prepareSheet(view,"",rows,edits,sheetPeople(view.people),dates);
+  assert.ok(p.replacement && p.change.type==="replaceImport");
+  return {...p,plan:p.replacement,change:p.change};
+}
+
+test("A quick replacement leaves vacancies instead of stale duties on mixed, placeholder-only and blank dates",()=>{
+  const next=add(jan,1), blank=add(jan,2);
+  const locked=row(jan,"worked","p4",{shop:2,actual:{start:"08:00",end:"15:00"}});
+  const absent=row(jan,"absent","p5",{shop:3,absent:true});
+  const d=roster(row(jan,"question","p1",{mark:"К"}),row(jan,"former","p2",{shop:1}),
+    row(next,"unknown"),row(blank,"blank"),locked,absent,row(feb,"another month"));
+  const rows=[entry(jan),entry(jan,1,{name:"??????",mark:""}),entry(jan,2,{name:"Хава",shop:1}),
+    entry(jan,3,{name:"Бариста04 (Ш)",shop:1,mark:"К"}),entry(next,0,{name:"?",mark:""}),
+    entry(feb,0,{name:"Нет в команде"})];
+  const dates=[jan,next,blank,feb];
+  const q=quick(d,rows,dates);
+  assert.equal(q.issues,0);
+  assert.deepEqual(q.change.days,[jan,next,blank]);
+  assert.equal(q.change.preserve,undefined);
+  assert.equal(q.change.slots.length,1);
+  assert.equal(q.plan.totals.removed,4);
+  assert.equal(q.plan.protectedCount,2);
+  const before=structuredClone(d);
+  applyChange(d,q.change,"",true,now);
+  assert.deepEqual(d.live,before.live);
+  assert.deepEqual(d.notices,before.notices);
+  assert.equal(d.drafts[feb],undefined);
+  assert.deepEqual(d.drafts[week].filter(s=>s.who!=="p0"),[locked,absent]);
+  assert.equal(totalChanges(quick(d,rows,dates).plan.totals),0);
+});
+
+test("Quick replacement skips incompatible assignments, deduplicates exact rows and allows manual corrections",()=>{
+  const d=roster();
+  const rows=[entry(jan),entry(jan,0,{ref:"copy"}),entry(jan,1,{shop:1}),
+    entry(jan,1,{ref:"other",shop:2}),entry(jan,1,{ref:"duplicate",shop:2}),
+    entry(jan,2,{shop:3,mark:""})];
+  const q=quick(d,rows);
+  assert.equal(q.issues,0);
+  assert.deepEqual(q.change.people,["p0"]);
+  assert.equal(q.change.slots.length,1);
+  const edits=new Map<string,SheetEdit>([[rows.at(-1)!.ref,{skip:false}]]);
+  assert.equal(quick(d,rows,[jan],edits).issues,1);
+  edits.set(rows.at(-1)!.ref,{skip:false,mark:"К"});
+  const corrected=quick(d,rows,[jan],edits);
+  assert.equal(corrected.issues,0);
+  assert.deepEqual(corrected.change.people,["p0","p2"]);
+});
+
+test("Trainee labels keep both Muhammads on the till and only inherit a consistent Murad fill",()=>{
+  const d=roster();
+  d.people[0].name=d.people[1].name="Мухаммад";
+  d.people[0].skill="cashier";
+  d.people[2].name=d.people[3].name="Мурад";
+  const rows=[entry(jan,0,{name:"Мухаммад",mark:"К"}),entry(jan,1,{name:"Мухаммад стажер",mark:"К",shop:1}),
+    entry(jan,2,{name:"Мурад стажер",shop:2,fill:"#E69138"}),entry(feb,3,{name:"Мурад стажёр",fill:"#FFFFFF"})];
+  const q=quick(d,rows);
+  assert.deepEqual(q.review.map(r=>r.who),["p1","p0","p3","p3"]);
+  d.people[0].skill="barista";
+  const ambiguous=quick(d,[...rows,entry(dec,4,{name:"Мурад стажер",fill:"#FFFF00"})]);
+  assert.equal(ambiguous.review.filter(r=>r.status==="skip").length,3);
+  assert.equal(ambiguous.review.find(r=>r.entry.day===feb)?.who,"");
+});
+
+test("An administrator can bind a validated Google Sheet in the same transaction as the draft",()=>{
+  const d=roster();
+  d.sheetSource="Previous-sheet-123456";
+  const change={...quick(d,[entry(jan)]).change,sourceId:"Test-suite-sheet-002"};
+  const before=structuredClone(d);
+  assert.throws(()=>applyChange(d,change,"p0",false,now),/администратор/);
+  assert.throws(()=>applyChange(d,{...change,sourceId:"https://bad.example"},"",true,now),/ссылку/);
+  assert.throws(()=>applyChange(d,{...change,confirmed:{...change.confirmed,removed:1}},"",true,now),/изменился/);
+  assert.deepEqual(d,before);
+  applyChange(d,change,"",true,now);
+  assert.equal(d.sheetSource,change.sourceId);
+  assert.equal(d.drafts[week].length,1);
+  assert.equal(project(d,false,"p0",false,4,now).sheetSource,undefined);
+});
 
 test("A single replacement swaps occupied roles, drops a missing position, and preserves neighbouring dates across years",()=>{
   const other=row(add(jan,1),"elsewhere");
