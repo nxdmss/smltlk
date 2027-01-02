@@ -62,7 +62,8 @@ test("Only staff can open the course and shelf guide. Neither the answer key nor
     assert.doesNotMatch(response.body, /"(correct|why)"\s*:/);
     const data = JSON.parse(response.body);
     if (action === "load") {
-      assert.deepEqual(data.courses.map(c => c.id), ["cash", "barista"]);
+      assert.deepEqual(data.courses.map(c => c.id), courses.map(c => c.id));
+      assert.equal(data.courses.length, 10);
       assert.deepEqual(data.courses[0].lessons[0].check.options, cash.lessons[0].check.options);
     } else assert.ok(data.cards.length);
   }
@@ -80,7 +81,7 @@ test("Only staff can open the course and shelf guide. Neither the answer key nor
 test("Progress is ordered, private and durable. Passing five of six opens the next level. Retries never take credit away", t => {
   const f = fixture(t), run = f.employee;
   const version = f.db.read().version;
-  const empty = { completed: [], passed: [] };
+  const empty = { completed: [], passed: [], practiced: [] };
   assert.deepEqual(run("load").progress, empty);
   assert.throws(() => run("load", { account: "manager" }), { status: 409 });
   assert.throws(() => run("lesson", correctLesson(cash.lessons[1])), { status: 409 });
@@ -113,7 +114,7 @@ test("Progress is ordered, private and durable. Passing five of six opens the ne
   }
   f.restart();
   assert.deepEqual(run("load").progress, {
-    completed: courses.flatMap(c => c.lessons.map(l => l.id)), passed: ["cash", "barista"],
+    completed: courses.flatMap(c => c.lessons.map(l => l.id)), passed: courses.map(c => c.id), practiced: [],
   });
   assert.deepEqual(f.admin("load").progress, empty);
   assert.equal(f.db.read().version, version);
@@ -161,6 +162,53 @@ test("Backup restores food edits and personal progress, including upgrade from a
   assert.deepEqual(f.admin("food"), edits);
   assert.deepEqual(f.employee("load").progress, progress);
   f.restore(before);
-  assert.deepEqual(f.employee("load").progress, { completed: [], passed: [] });
+  assert.deepEqual(f.employee("load").progress, { completed: [], passed: [], practiced: [] });
   assert.ok(f.employee("food").cards.length);
+});
+
+test("Each level has original questions, an observable demo and stable, distinct step IDs", () => {
+  const ids = new Set(), prompts = new Set();
+  for (const c of courses) {
+    for (const id of ["level-" + c.id, "exam-" + c.id, "demo-" + c.id, ...c.lessons.map(l => l.id)]) {
+      assert(!ids.has(id), id);
+      ids.add(id);
+    }
+    assert.ok(c.title && c.goal && c.demo.task);
+    assert.equal(c.demo.criteria.length, 3);
+    assert.ok(c.demo.criteria.every(Boolean));
+    assert.ok(c.lessons.length >= 5);
+    for (const l of c.lessons) {
+      assert.ok(l.title && l.intro && l.steps.length >= 3 && l.practice, l.id);
+      assert.ok(l.steps.every(s => s.title && s.text));
+    }
+    for (const q of [...c.lessons.map(l => l.check), ...c.exam]) {
+      assert.ok(q.prompt && q.why && !prompts.has(q.prompt), q.prompt);
+      prompts.add(q.prompt);
+      assert.ok(q.options.length >= 3 && new Set(q.options).size === q.options.length);
+      assert.ok(Number.isInteger(q.correct) && q.options[q.correct]);
+    }
+  }
+});
+
+test("Old exams still count. Practice requires the exam and all criteria, is personal and survives restore", t => {
+  const f = fixture(t), run = f.employee;
+  const demo = { id:"cash", checks:[true,true,true] };
+  assert.throws(() => run("practice", demo), {status:409});
+  assert.throws(() => run("practice", {...demo, id:"not-a-level"}), {status:400});
+  for (const c of [cash,barista]) {
+    for (const l of c.lessons) run("lesson",correctLesson(l));
+    run("exam",attempt(c));
+  }
+  assert.equal(run("lesson",correctLesson(courses[2].lessons[0])).result.passed,true);
+  for (const checks of [null, [], [true,true], [true,false,true], [1,true,true], [true,true,true,true]]) {
+    assert.throws(() => run("practice",{...demo, checks}),{status:400});
+  }
+  const done = run("practice",demo);
+  assert.deepEqual(done.practiced,["cash"]);
+  assert.deepEqual(run("practice",demo),done);
+  assert.deepEqual(f.admin("load").progress.practiced,[]);
+  const copy = f.backup();
+  run("practice",{...demo,id:"barista"});
+  f.restore(copy);
+  assert.deepEqual(f.employee("load").progress,done);
 });

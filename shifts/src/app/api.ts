@@ -1,6 +1,6 @@
 import type { Amounts, Catalog, ChangeProduct, HistoryPage, Receipt, Submission } from "../requests/model";
 import type { Correction, Daily, Directory, Supplier } from "../requests/purchasing";
-import type { Academy, Assessment, FoodBook, FoodEdit, TrainingSubmission } from "../recipes/academy";
+import type { Academy, Assessment, FoodBook, FoodEdit, Progress, TrainingSubmission } from "../recipes/academy";
 import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
 if (typeof location !== "undefined" && location.hash && !["#techcards", "#food", "#training", "#knowledge", "#requests", "#team", "#payroll", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
@@ -126,6 +126,8 @@ export const academyApi = {
   load: (account: string) => postWithTimeout<Academy>("academy", { action: "load", account }),
   submit: (account: string, work: TrainingSubmission) =>
     postWithTimeout<Assessment>("academy", { ...work, account }),
+  practice: (account: string, id: string, checks: boolean[]) =>
+    postWithTimeout<Progress>("academy", { action: "practice", account, id, checks }),
   food: (account: string) => postWithTimeout<FoodBook>("academy", { action: "food", account }),
   edit: (account: string, changes: FoodEdit) =>
     postWithTimeout<FoodBook>("academy", { action: "edit-food", account, ...changes }),

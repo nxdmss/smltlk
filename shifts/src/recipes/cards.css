@@ -351,7 +351,7 @@ main.frame.library {
 
 /* Training and the display guide share the recipe sheet's navigation and palette. */
 .book-nav, .book-nav button, .learn-start,
-.level-head, .level-head span, .learn-node, .learn-practice h3, .exam-head,
+.learn-node, .learn-practice h3, .exam-head,
 .answer-list button, .check-actions, .food-time {display:flex;align-items:center}
 .book-nav {gap:4px;margin:0 0 .65em}
 .book-nav button {
@@ -374,14 +374,68 @@ main.frame.library {
 .learn-cover .course-art {
   position:absolute;z-index:-1;right:5%;top:4%;width:40%;height:92%;stroke-width:3.6
 }
-.learn-route {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(1.75em,4vw,4em);
-  margin:1.65em 0 0
+.exam-head {justify-content:space-between;gap:.5em}
+.exam-head span {gap:.3em;color:var(--quiet);font-size:.92em;letter-spacing:-.025em}
+.school-search {display:grid;grid-template-columns:2fr 1fr;gap:.5em;margin-top:1em}
+.school-search select {min-width:0;background:var(--soft);padding:0 .7em;min-height:44px;font-weight:570}
+.school-stats,.school-stats span,.school-title,.school-row,.school-name,.school-checklist label,
+.school-reading a {display:flex;align-items:center}
+.school-stats {gap:4px;margin:.3em 0 1.65em}
+.school-stats span {
+  flex:1;background:var(--paper);min-height:3.1em;padding:.6em 1em;
+  justify-content:space-between;font-size:1em;font-weight:510;letter-spacing:-.025em;color:var(--quiet)
 }
-.level-head, .exam-head {justify-content:space-between;gap:.5em}
-.level-head h2 {font-size:1.62em}
-.level-head span, .exam-head span {gap:.3em;color:var(--quiet);font-size:.92em;letter-spacing:-.025em}
-.level-head span svg {height:1.1em;width:1.1em}
+.school-stats b {font-weight:710;color:var(--ink);font-variant-numeric:tabular-nums}
+.school-title {justify-content:space-between;margin-bottom:.6em}
+.school-title h2 {font-size:1.55em;letter-spacing:-.045em;font-weight:760}
+.school-title svg {width:1.35em;height:1.35em}
+.school-map {
+  list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-flow:column;grid-template-rows:repeat(5,auto);column-gap:3em
+}
+.school-map li {position:relative}
+.school-map li:not(:first-child):before {
+  content:"";position:absolute;top:-.7em;height:1.4em;left:1.32em;
+  width:2px;background:var(--line)
+}
+.school-row {
+  position:relative;text-align:left;width:100%;gap:1em;min-height:4.6em;
+  padding:.55em 0;letter-spacing:-.025em
+}
+.school-number {
+  display:grid;place-items:center;flex:none;height:2.7em;width:2.7em;
+  background:var(--soft);font-weight:710;font-variant-numeric:tabular-nums
+}
+.school-name {flex:1;align-items:flex-start;flex-direction:column;gap:.15em}
+.school-name b {font-weight:660;font-size:1.08em}
+.school-name small {font-size:.86em;color:var(--quiet);letter-spacing:-.01em}
+.school-row svg {width:1.15em;height:1.15em}
+.school-row > svg {color:var(--quiet);margin-right:.5em}
+.school-row[aria-current] .school-number {background:var(--orange-fill);color:var(--fill-ink,var(--ink))}
+.school-row[aria-current] .school-name small,.school-row[aria-current] > svg {color:var(--deeper);font-weight:600}
+.school-row[data-complete=true] .school-number {background:var(--aqua);color:var(--aqua-ink)}
+.school-goal {font-size:1.1em;margin:1em 0;line-height:1.4;letter-spacing:-.02em}
+.school-notice {background:var(--soft);padding:1em;line-height:1.45;margin:.8em 0 1em}
+.school-checklist label {
+  gap:.85em;border-block-start:1px solid var(--line);padding:.95em 0;line-height:1.4;
+  align-items:flex-start;cursor:pointer
+}
+.school-checklist input {accent-color:var(--red);margin-top:.1em;flex:none;width:1.25em;height:1.25em}
+.school-reading {margin:1.25em 0 0}
+.school-reading h3 {margin-bottom:.55em}
+.school-reading a {
+  justify-content:space-between;gap:12px;padding:.85em 0;border-top:1px solid var(--line);
+  font-size:.96em;letter-spacing:-.02em;color:var(--ink);text-decoration:none;font-weight:570
+}
+.school-reading small {display:block;margin-top:.25em;color:var(--quiet);font-size:.89em;font-weight:460}
+.school-reading svg {color:var(--deeper);width:1.2em;height:1.2em;flex:none}
+@media(min-width:741px) {
+  .school-map li:nth-child(6):before {display:none}
+  .learn-summary {max-width:62%}
+}
+@media(hover:hover) {
+  .school-row:hover .school-name b,.school-reading a:hover,.learn-node:enabled:not([aria-current]):hover b {color:var(--deeper)}
+}
 .level-track {display:flex;gap:.22em;margin:.78em 0 .9em}
 .level-track i {height:.32em;flex:1;background:var(--line)}
 .level-track i[data-done=true] {background:var(--band)}
@@ -396,7 +450,7 @@ main.frame.library {
   width:2.1em;height:2.1em;flex:none;display:grid;place-items:center;
   font-weight:640;font-variant-numeric:tabular-nums;background:var(--soft)
 }
-.learn-node b {flex:1;font-size:1.06em;font-weight:595}
+.learn-node b {flex:1;text-align:left;font-size:1.06em;font-weight:595}
 .learn-node > svg {width:1.1em;height:1.1em}
 .learn-node:disabled {opacity:1;color:var(--quiet)}
 .learn-node:disabled b {font-weight:500}
@@ -478,19 +532,29 @@ main.frame.library {
 @media(max-width:740px) {
   .book-nav {display:grid;grid-template-columns:1fr .63fr 1.1fr 1.28fr;gap:3px;margin-bottom:7px}
   .book-nav button {padding:0;font-size:clamp(.79rem,3.8vw,1rem);min-width:0;min-height:42px}
-  .learn-route {grid-template-columns:1fr;margin-top:1.32em}
+  .school-map {display:block}
+  .school-stats {margin-bottom:1.15em}
+  .school-stats span {
+    flex-direction:column;gap:.12em;align-items:flex-start;font-size:.86em;padding:.55em .78em
+  }
+  .school-stats b {font-size:1.17em}
+  .school-title h2 {font-size:1.35em}
+  .school-title {margin-bottom:.25em}
+  .school-row {min-height:4em;gap:.75em}
+  .school-name b {font-size:1.01em}
+  .school-name small {font-size:.8em}
+  .school-search {grid-template-columns:1fr}
+  .school-search .sheet-search input {min-height:44px}
+  .learn-summary {max-width:63%}
   .learn-cover .course-art {right:2%;width:38%}
   .learn-summary {padding:1.1em}
   .learn-summary p {font-size:.92em}
   .learn-summary h1 {font-size:clamp(1.75em,6.6vw,2.4em);margin:.23em 0 .53em}
   .learn-start {font-size:.94rem;gap:.75em;padding:.68em .9em}
-  .level-head h2 {font-size:1.42rem}
   .learn-check {padding:1em}
   .learn-manual > p {font-size:1.06em}
   .learn-node {min-height:3.62em}
   .learn-page .recipe-tools button {font-size:.9em}
-}
-@media(max-width:694px) {
 }
 @media(max-width:534px) {
   .learn-summary {max-width:64%}
@@ -500,14 +564,13 @@ main.frame.library {
 }
 @media(max-width:379px) {
   .learn-summary {padding:.9em .8em;max-width:68%}
-  .learn-summary p,.learn-start,.level-head span {font-size:.845em}
+  .learn-summary p,.learn-start {font-size:.845em}
   .learn-start {padding-inline:.7em}
   .learn-summary h1 {font-size:1.65em}
   .learn-cover .course-art {width:39%}
   .learn-check {padding:.8em}
   .learn-check :is(.primary,.secondary) {font-size:.9em}
   .learn-page .recipe-tools button {font-size:.83em}
-  .learn-route h2 {font-size:1.3rem}
 }
 
 .practice-box {border:1px solid var(--outline);padding:1em;margin-bottom:1em}
@@ -534,3 +597,9 @@ main.frame.library {
   .practice-box {padding:.75em}
   .practice-status {flex-wrap:wrap}
 }
+.school-values {display:flex;align-items:flex-end;gap:.45em;margin-top:1em}
+.school-values label {min-width:0;flex:1;font-size:.95em;font-weight:580}
+.school-values input,.school-values button {width:100%;min-height:44px;padding:.4em .6em;font-size:1rem}
+.school-values input {display:block;margin-top:.3em;background:var(--soft);border:1px solid var(--outline)}
+.school-values button {width:auto;max-width:60%;font-weight:620;background:var(--ink);color:var(--surface);text-align:center}
+.school-reading > p {font-size:.92em;line-height:1.4;margin-bottom:.6em;color:var(--quiet)}

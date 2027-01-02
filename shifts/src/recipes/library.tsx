@@ -22,6 +22,7 @@ function getSaved(prefKey: string, byId: Map<string, Card>): string[] {
 export type Area = "techcards" | "training" | "knowledge" | "food";
 export type IndexState = {
   area: Area;
+  level?: string;
   foodGroup?: FoodGroup;
   section: Section; q: string; id?: string; parent?: string; times: number; variant: number;
 };

@@ -20,8 +20,12 @@ export type Lesson = {
   practice: string;
   check: Question;
 };
-export type Course = { id: string; title: string; lessons: Lesson[]; exam: Question[] };
-export type Progress = { completed: string[]; passed: string[] };
+export type Course = {
+  id: string; title: string; goal: string;
+  demo: { task: string; criteria: string[] };
+  lessons: Lesson[]; exam: Question[];
+};
+export type Progress = { completed: string[]; passed: string[]; practiced: string[] };
 export type Academy = { courses: Course[]; progress: Progress };
 export type Assessment = {
   progress: Progress;
@@ -31,14 +35,17 @@ export type TrainingSubmission = { action: "lesson"; id: string; answer: number 
   | { action: "exam"; id: string; answers: number[] };
 
 export function courseMap({courses, progress}: Academy) {
+  let ready = true;
   return courses.map((course, index) => {
     const passed = progress.passed.includes(course.id);
-    const unlocked = !index || progress.passed.includes(courses[index - 1].id);
+    const unlocked = ready;
+    const practiced = passed && progress.practiced.includes(course.id);
+    ready = unlocked && passed;
     const stages = course.lessons.map(lesson => ({
       id:lesson.id, title:lesson.title, done:progress.completed.includes(lesson.id), lesson,
     }));
     const nodes = [...stages, {id:"exam-" + course.id, title:"Экзамен", done:passed, lesson:undefined}];
-    return { course, index, nodes, passed, current:unlocked ? nodes.find(node => !node.done) : undefined };
+    return { course, index, nodes, passed, practiced, unlocked, current:unlocked && !passed ? nodes.find(node => !node.done) : undefined };
   });
 }
 

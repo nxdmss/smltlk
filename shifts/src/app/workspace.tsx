@@ -120,7 +120,7 @@ export function Workspace({ account, role, name, job, suggestedShop, supplies, t
     if (scheduleJump && section !== "schedule") navigate({ section: "schedule", book }, true);
   }, [scheduleJump]);
   function change(next: IndexState, push = false) {
-    const same = book.area === next.area && book.foodGroup === next.foodGroup && book.id === next.id && book.section === next.section && book.q === next.q;
+    const same = book.area === next.area && book.level === next.level && book.foodGroup === next.foodGroup && book.id === next.id && book.section === next.section && book.q === next.q;
     navigate({ section: "book", book: next, canBack: push || (!!next.id && !!page.canBack), y: same ? window.scrollY : 0 }, push);
   }
   function list() {

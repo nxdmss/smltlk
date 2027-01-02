@@ -7,13 +7,11 @@ type Props = {
   account: string;
   course: Course;
   lesson?: Lesson;
-  final: boolean;
   update: (progress: Progress) => void;
   next: (progress: Progress) => void;
-  back: () => void;
 };
 
-export function KnowledgeCheck({account,course,lesson,update,final,next,back}: Props) {
+export function KnowledgeCheck({account,course,lesson,update,next}: Props) {
   const questions = lesson ? [lesson.check] : course.exam;
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
@@ -58,13 +56,12 @@ export function KnowledgeCheck({account,course,lesson,update,final,next,back}: P
           result.passed ? "Экзамен сдан" : "Пока не сдан"}</h2>
         {lesson ? <p>{result.feedback[0].why}</p> : <>
           <p>Верных ответов — {result.score} из {questions.length}.</p>
-          <p>{result.passed ? final ? "Ты прошёл оба уровня. Все материалы остаются в библиотеке." :
-            "Открыт следующий уровень «Бариста»." : "Для зачёта нужно 5. Посмотри разбор и повтори попытку."}</p>
+          <p>{result.passed ? "Покажи навыки наставнику и отметь практику на карте." : "Для зачёта нужно 5. Посмотри разбор и повтори попытку."}</p>
         </>}
       </div>
       {result.passed ?
-        <button className="primary learn-next" onClick={() => !lesson && final ? back() : next(graded.progress)}>
-          {!lesson && final ? "К карте" : !lesson ? "Начать уровень «Бариста»" : "Дальше"}<ArrowRight/>
+        <button className="primary learn-next" onClick={() => next(graded.progress)}>
+          {lesson ? "Дальше" : "К практике"}<ArrowRight/>
         </button> :
         <button className="primary exam-repeat" onClick={repeat}><RotateCcw/>{lesson ? "Ответить снова" : "Пересдать экзамен"}</button>}
       {!lesson && <div className="exam-review">

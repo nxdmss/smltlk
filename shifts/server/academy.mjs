@@ -4,8 +4,8 @@ import { foodCards } from "./food.mjs";
 // Reading is open to the team. Only the server sees the answer key and decides
 // which lesson or exam can count towards a person's progress.
 const question = ({ prompt, options }) => ({ prompt, options });
-const library = courses.map(({ id, title, lessons, exam }) => ({
-  id, title,
+const library = courses.map(({ id, title, goal, demo, lessons, exam }) => ({
+  id, title, goal, demo,
   lessons: lessons.map(lesson => ({ ...lesson, check: question(lesson.check) })),
   exam: exam.map(question),
 }));
@@ -34,7 +34,8 @@ export function academy(db, check, catalog) {
       if (saved.some(item => item.action === action && item.id === id))
         (action === "lesson" ? completed : passed).push(id);
     }
-    return { completed, passed };
+    const practiced = passed.filter(id => saved.some(row => row.action === "practice" && row.id === id));
+    return { completed, passed, practiced };
   }
 
   function grade(uid, body) {
@@ -84,6 +85,16 @@ export function academy(db, check, catalog) {
   function handle(uid, body) {
     check(body.account === uid, 409, "Аккаунт изменился. Откройте приложение заново.");
     if (body.action === "load") return { courses: library, progress: progress(uid) };
+    // Self-reported practical work is separate from tests and staffing permissions.
+    if (body.action === "practice") {
+      const course = courses.find(c => c.id === body.id);
+      check(course, 400, "Уровень не найден.");
+      check(progress(uid).passed.includes(course.id), 409, "Сначала сдай экзамен этого уровня.");
+      check(Array.isArray(body.checks) && body.checks.length === course.demo.criteria.length &&
+        body.checks.every(value => value === true), 400, "Проверь все пункты вместе с наставником.");
+      mark.run(uid, "practice", course.id);
+      return progress(uid);
+    }
     if (body.action === "food") return food();
     if (body.action === "edit-food") {
       check(uid === "manager", 403, "Только для администратора.");
