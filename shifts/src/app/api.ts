@@ -5,17 +5,30 @@ import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
 if (typeof location !== "undefined" && location.hash && !["#techcards", "#food", "#training", "#knowledge", "#regulations", "#requests", "#team", "#payroll", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
-async function post<T>(action: string, body: object, signal?: AbortSignal): Promise<T> {
+async function post<T>(action: string, body: object, signal?: AbortSignal, batch = false): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  let payload: string | Blob = JSON.stringify(body);
+  if (batch) {
+    // Keep the entire replacement in one versioned transaction under the
+    // 64 KB reverse proxy limit, including when names contain Cyrillic text.
+    const raw = new Blob([payload]);
+    if (raw.size > 1024 * 1024) throw new Error("Слишком много смен. Выберите меньше месяцев.");
+    if (raw.size > 32768) {
+      if (typeof CompressionStream === "undefined")
+        throw new Error("Для загрузки большого графика обновите браузер.");
+      payload = await new Response(raw.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+      if (payload.size > 64000) throw new Error("Слишком большой график. Выберите меньше месяцев.");
+      headers["Content-Encoding"] = "gzip";
+    }
+  }
   const response = await fetch("/api/" + action, {
     method: "POST",
     cache: "no-store",
     credentials: "same-origin",
     signal,
     keepalive: action === "logout",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
+    headers,
+    body: payload,
   });
   if (!response.headers.get("content-type")?.includes("application/json"))
     throw new Error("Сервис временно недоступен.");
@@ -80,7 +93,7 @@ export async function request(
     post<View>(change ? "change" : "view", {
       change,
       version: previous?.version,
-    }, signal);
+    }, signal, change?.type === "replaceImport");
   try {
     return await send();
   } catch (error) {

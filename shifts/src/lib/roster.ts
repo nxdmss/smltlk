@@ -39,6 +39,7 @@ import {
 import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validBadge, validSkill } from "./skills";
 import { effectiveRates, hourlyRate } from "./pay";
 import { applyPlan, cleanPlanPreference } from "./plan-draft";
+import { applyReplacement } from "./replace-import";
 import { validSheetId } from "./sheet-source";
 import { applyImportDraft } from "./import-draft";
 import { sheetColors, validSheetColor } from "./sheet-color";
@@ -354,7 +355,7 @@ export function applyChange(
     publishedDay = changeSchedule(d, c, profile, owner, now);
   }
   // Planning and importing must not affect published exchanges or inboxes.
-  if (c.type !== "sheetSource" && c.type !== "importDraft" && c.type !== "planDraft" && c.type !== "clearPlan" && c.type !== "planPriority")
+  if (c.type !== "replaceImport" && c.type !== "sheetSource" && c.type !== "importDraft" && c.type !== "planDraft" && c.type !== "clearPlan" && c.type !== "planPriority")
     removeInvalidSwaps(d, now);
   return publishedDay;
 }
@@ -380,6 +381,7 @@ function changeSchedule(
     }
     return;
   }
+  if (c.type === "replaceImport") return applyReplacement(d, c, now, uid);
   if (c.type === "importDraft") return applyImportDraft(d, c, now, uid);
   if (c.type === "planPriority") {
     const person = d.people.find(p => p.id === c.who);

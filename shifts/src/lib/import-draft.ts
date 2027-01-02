@@ -10,7 +10,7 @@ export type ImportItem = { day: string; shop: number; period: 0 | 1 | 2; mark: "
 type Draft = Extract<Change, { type: "importDraft" }>;
 const duplicate = "Уже в графике";
 
-function shiftFor(data: Data, { day, shop, period, mark, who }: ImportItem): Shift {
+export function shiftFor(data: Data, { day, shop, period, mark, who }: ImportItem): Shift {
   const [first, second] = hoursFor(data, monday(day), shop);
   return {
     id: "", day, shop, mark, who, note: "",

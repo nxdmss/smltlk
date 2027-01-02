@@ -6,6 +6,13 @@ function key(s: string) {
   return normalizeSearch(s).replace(/\s+/g," ").replace(/\s*[№#]?\s*(\d+)$/, " $1").trim();
 }
 
+// Exact solid colours from the Small Talk workbook. Never use a fill on its
+// own, or the employee's job/position, to identify an unrelated name.
+export const sheetNameColors = [
+  {name:"Мурад",number:1,fill:"#FFFF00",color:"жёлтый"},
+  {name:"Мурад",number:2,fill:"#E69138",color:"оранжевый"},
+];
+
 export function sheetPeople(people: Person[]) {
   const groups = new Map<string,Person[]>();
   const matches = new Map<string,Set<string>>();
@@ -36,8 +43,25 @@ export function sheetPeople(people: Person[]) {
     id:p.id, label:labels.get(p.id)!, status:p.job,
     numbered:labels.get(p.id) !== displayName(p.name),
   })).sort((a,b) => a.label.localeCompare(b.label,"ru",{numeric:true}));
-  function resolve(text:string) {
+  function resolve(text:string,fill?:string):{who:string;issue:string;matchedFill?:string} {
     if (text.length>128) return {who:"", issue:"Уточните имя сотрудника"};
+    if (fill) {
+      // Preserve a note such as «К опозд» for manual position review.
+      const raw=normalizeSearch(text).replace(/\s+(?:э|к)\s+опозд\.?$/u,"").replace(/\s+стажер$/u,"");
+      const name=key(raw);
+      for (const rule of sheetNameColors) {
+        if (fill!==rule.fill) continue;
+        const base=key(rule.name);
+        const numbered=name.replace(/ \d+$/u,"");
+        if (numbered!==base) continue;
+        if (name!==base && name!==base+" "+rule.number)
+          return {who:"",issue:"Цвет ячейки и номер сотрудника не совпадают."};
+        const employee=groups.get(base)?.[rule.number-1];
+        if (!employee || key(labels.get(employee.id) ?? "")!==base+" "+rule.number)
+          return {who:"",issue:"Проверьте номер сотрудника в команде."};
+        return {who:employee.id,issue:"",matchedFill:fill};
+      }
+    }
     const ids = matches.get(key(text));
     if (!ids || ids.size===0) return {who:"", issue:"Имя не найдено"};
     if (ids.size>1) return {who:"", issue:"Уточните, кто из тёзок"};

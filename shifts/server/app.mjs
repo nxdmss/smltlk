@@ -2,6 +2,7 @@ import http from "node:http";
 import { isIP } from "node:net";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 import {
   store,
   Refused,
@@ -93,17 +94,29 @@ const json = (response, status, obj) => {
   response.writeHead(status);
   response.end(JSON.stringify(obj));
 };
-async function readJson(req) {
+async function readJson(req, compressedImport) {
   if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || ""))
     throw new Refused(415, "Неверный формат запроса.");
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 32768) throw new Refused(413, "Слишком большой запрос.");
+    if (size > (compressedImport ? 64000 : 32768)) throw new Refused(413, "Слишком большой запрос.");
     chunks.push(chunk);
   }
-  const b = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  let bytes = Buffer.concat(chunks);
+  if (compressedImport) {
+    try {
+      bytes = gunzipSync(bytes, { maxOutputLength: 1024 * 1024 });
+    } catch (error) {
+      if (error.code === "ERR_BUFFER_TOO_LARGE")
+        throw new Refused(413, "Слишком большой график. Выберите меньше месяцев.");
+      throw new Refused(400, "Не удалось прочитать сжатый график.");
+    }
+  }
+  const b = JSON.parse(bytes.toString("utf8"));
+  if (compressedImport && b?.change?.type !== "replaceImport")
+    throw new Refused(415, "Сжатие доступно только для замены графика.");
   if (
     !b ||
     typeof b !== "object" ||
@@ -230,7 +243,18 @@ export function application(db, pushReady = () => false) {
             req.headers["sec-fetch-site"] !== "same-origin")
         )
           throw new Refused(403, "Неверный источник запроса.");
-        const body = await readJson(req);
+        const session = browserSession(req, isPublic);
+        const encoding = req.headers["content-encoding"]?.toLowerCase();
+        if (encoding && encoding !== "identity") {
+          if (encoding !== "gzip" || op !== "change")
+            throw new Refused(415, "Неверный формат запроса.");
+          // Authenticate before unpacking. The write still checks the session
+          // and the roster version again within the transaction.
+          if (!session) throw new Refused(401, "Войдите снова.");
+          if (!db.perform({ session, origin }, "view", {}).admin)
+            throw new Refused(403, "Только для администратора.");
+        }
+        const body = await readJson(req, encoding === "gzip");
         if (op === "buy-login" || op === "buy-logout") {
           const previous = browserSession(req, isPublic, true);
           if (op === "buy-login") {
@@ -243,7 +267,6 @@ export function application(db, pushReady = () => false) {
           return json(res, 200, { ok: true });
         }
         if (op === "recipe-release") return json(res, 200, db.installRecipes(body));
-        const session = browserSession(req, isPublic);
         if (op === "login") {
           const signed = await guard(req, isPublic, () =>
             secure ? db.passwordLogin(body, origin, session) : db.login(body, origin, session),

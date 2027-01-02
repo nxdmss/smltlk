@@ -117,3 +117,37 @@ test("Lists require a clear period, year, point and role. Missing roles must be 
     assert.throws(()=>parse(input.replace("вторая","утром и вечером")));
   }
 });
+
+test("Only the agreed Murad fills identify namesakes in calendars and Excel lists",()=>{
+  const d=roster();
+  const view=admin(d);
+  const directory=sheetPeople(view.people);
+  const yellow="#FFFF00", orange="#E69138";
+  const {resolve}=directory;
+  assert.equal(resolve("Мурад",yellow).who,"p0");
+  assert.equal(resolve("Мурад стажёр",orange).who,"p1");
+  assert.equal(resolve("Мурад К опозд",orange).who,"p1");
+  assert.equal(resolve("Мурад К с 11 до него Шамиль",orange).who,"");
+  assert.equal(resolve("Мурад",orange).who,"p1");
+  assert.equal(resolve("Мурад","#FFFFFF").who,"");
+  assert.equal(resolve("Мурад 1",orange).who,"");
+  assert.match(resolve("Мурад №2",yellow).issue,/не совпадают/);
+  assert.equal(resolve("Мурад 1",yellow).who,"p0");
+  assert.equal(resolve("Хаджимурад",yellow).who,"");
+  assert.equal(resolve("Умар",orange).who,"p2");
+  const calendar=grid();
+  calendar.rows[2]=["Мурад К","Мурад Э"];
+  calendar.fills=new Map([["A3",yellow],["B3",orange]]);
+  const rows=schedules([calendar])[0].months.get(month)!.filter(r=>r.ref.endsWith("3"));
+  assert.deepEqual(rows.map(r=>r.fill),[yellow,orange]);
+  const list=delimitedSheet("Имя;Смена;Точка;Позиция;Дата\nМурад;1;ST-1;Э;01.01.2027\nМурад;1;ST-1;К;01.01.2027");
+  list.fills=new Map([["A2",orange],["A3",yellow]]);
+  const assigned=schedules([list])[0].months.get(month)!;
+  const preview=sheetPreview(view,month,assigned,new Map(),directory,[]);
+  assert.equal(preview.issues,0);
+  assert.deepEqual(preview.change.people,["p1","p0"]);
+  applyChange(d,preview.change,"",true,now);
+  assert.deepEqual(d.drafts[monday(month)].map(s=>[s.who,s.mark]),[["p1","Э"],["p0","К"]]);
+  d.people[0].archived=true;
+  assert.equal(sheetPeople(admin(d).people).resolve("Мурад",yellow).who,"");
+});

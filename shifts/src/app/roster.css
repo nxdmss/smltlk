@@ -1879,3 +1879,21 @@ dialog:has(.sheet-import) {width:min(560px,100vw)}
   .sheet-import :is(.secondary,.primary) {padding-inline:9px;font-size:.89rem}
   .sheet-import {gap:10px}
 }
+.import-delta {display:flex;justify-content:space-between;font-size:.88rem;gap:6px}
+.import-delta b {margin-left:3px}
+.import-summary {display:grid;grid-template-columns:1fr repeat(3,auto);font-size:.87rem;align-items:center;text-align:center}
+.import-summary>div {display:contents}
+.import-summary :is(span,b) {border-bottom:1px solid var(--line);padding:10px 6px}
+.import-summary :first-child {text-align:left}
+.import-summary>div:last-child b {background:var(--soft)}
+.import-confirm .secondary {flex:0 0 25%}
+.sheet-import .import-consent {display:flex;align-items:flex-start;gap:10px;font-size:.91rem;line-height:1.4;padding:12px;background:var(--soft);cursor:pointer}
+.import-consent input {flex:none;width:19px;height:19px;margin:0;accent-color:var(--ink)}
+.sheet-import .spread>b, .sheet-import .spread>small, .sheet-import .import-row {min-width:0;overflow-wrap:anywhere}
+@media (max-width:380px) {
+  .import-summary :is(span,b) {padding:8px 3px;font-size:.8rem}
+  .import-delta {font-size:.8rem}
+}
+.sheet-import label.import-row {display:grid;gap:6px}
+.import-matches {display:flex;flex-wrap:wrap;gap:8px 20px;font-size:.86rem;font-weight:580}
+.import-matches i,.import-fill {display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:baseline}

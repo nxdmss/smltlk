@@ -1,6 +1,6 @@
-export type ImportSheet = { name: string; rows: string[][]; merges: string[] };
+export type ImportSheet = { name: string; rows: string[][]; merges: string[]; fills?: Map<string,string> };
 
-// Only read workbook metadata, shared strings and the referenced worksheets.
+// Only read workbook metadata, solid fills, shared strings and the referenced worksheets.
 // Never extract files, load links or evaluate formulas.
 const mb = 1024 * 1024;
 const invalid = "Не удалось прочитать XLSX. Скачайте таблицу заново в формате Microsoft Excel (.xlsx).";
@@ -110,6 +110,21 @@ function archive(bytes: ArrayBuffer) {
 const elements = (node: Document | Element, tag: string) => node.querySelectorAll(tag);
 const richText = (node: Element) => Array.from(elements(node, "t"), t => t.textContent).join("");
 
+// A cell stores an index into cellXfs, not a fill ID. Only trust explicit
+// solid RGB colours. A font, gradient or theme index does not identify staff.
+function styleFills(doc:Document) {
+  const fills=Array.from(elements(doc,"fills > fill"),fill=>{
+    const fg=fill.querySelector('patternFill[patternType="solid"] > fgColor');
+    const rgb=fg?.getAttribute("rgb") ?? "";
+    if (!/^(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(rgb) || Number(fg?.getAttribute("tint"))) return;
+    return "#"+rgb.slice(-6).toUpperCase();
+  });
+  return Array.from(elements(doc,"cellXfs > xf"),style=>{
+    const index=style.getAttribute("fillId");
+    if (index && /^\d+$/.test(index) && style.getAttribute("applyFill")!=="0") return fills[Number(index)];
+  });
+}
+
 export async function readXlsx(bytes: ArrayBuffer): Promise<ImportSheet[]> {
   try {
     const { xml, has } = archive(bytes);
@@ -125,6 +140,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<ImportSheet[]> {
       if (/^(?:\/xl\/)?worksheets\/[\w.-]+\.xml$/.test(target) && rel.getAttribute("TargetMode") !== "External")
         rels.set(rel.getAttribute("Id")!, target.startsWith("/") ? target.slice(1) : "xl/"+target);
     }
+    const styles=has("xl/styles.xml") ? styleFills(await xml("xl/styles.xml")) : [];
     const pool = "xl/sharedStrings.xml";
     const strings = has(pool) ? Array.from(elements(await xml(pool), "si"), richText) : [];
     const result: ImportSheet[] = [];
@@ -137,6 +153,7 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<ImportSheet[]> {
       const data = elements(doc, "sheetData")[0];
       check(data);
       const rows: string[][] = [];
+      const fills = new Map<string,string>();
       const cells = elements(data, "c");
       remainingCells -= cells.length;
       check(remainingCells >= 0, large);
@@ -164,11 +181,14 @@ export async function readXlsx(bytes: ArrayBuffer): Promise<ImportSheet[]> {
         check(remainingSlots >= 0, large);
         while (row.length < c) row.push("");
         row[c-1] = value;
+        const style=cell.getAttribute("s");
+        const fill=style && /^\d+$/.test(style) && styles[Number(style)];
+        if (value && fill) fills.set(address[0],fill);
       }
       const merges = Array.from(elements(doc, "mergeCell"), cell => cell.getAttribute("ref") || "");
       check(merges.length <= 10000, large);
       check(merges.every(ref => /^[A-Z]{1,3}[1-9]\d{0,6}:[A-Z]{1,3}[1-9]\d{0,6}$/.test(ref)));
-      result.push({ name, rows, merges });
+      result.push({ name, rows, merges, ...(fills.size ? {fills} : {}) });
     }
     return result;
   } catch (error) {

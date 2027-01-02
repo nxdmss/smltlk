@@ -99,6 +99,9 @@ export type RateUpdate = { id: string; from?: string; previous: number | null; a
 export type ProfileRate = { month: string; amount: number } | { month: string; entries: RateUpdate[] };
 // Slots use a day of month, shop, period (morning, evening, full), station and staff index.
 export type PlanSlot = [number, number, 0 | 1 | 2, "Э" | "К", number];
+// A replacement covers complete days in one transaction. Each slot indexes
+// days and people, so a schedule crossing years does not need separate saves.
+export type ImportTotals = { added: number; replaced: number; removed: number; historical: number };
 export type PlanReset = { from: string; scope: "auto" | "all"; count: number };
 export type PlanSettings = { from: string; allowFull: boolean; excluded: string[] };
 export type Change =
@@ -106,6 +109,7 @@ export type Change =
   | { type: "planPriority"; who: string; shop: number; priority: NonNullable<PlanPreference["priority"]> }
   | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[]; requestText?: string; reset?: PlanReset; settings?: PlanSettings }
   | { type: "importDraft"; month: string; people: string[]; slots: PlanSlot[] }
+  | { type: "replaceImport"; days: string[]; people: string[]; slots: PlanSlot[]; confirmed: ImportTotals }
   | { type: "clearPlan"; month: string; reset: PlanReset }
   | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }
