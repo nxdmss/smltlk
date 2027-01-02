@@ -179,6 +179,7 @@ export function Workspace({ account, role, name, job, suggestedShop, supplies, t
       </DraftContext.Provider>}
       <main ref={library} className="frame library" hidden={!open}>
         <Handbook account={account} admin={admin} active={open} state={book} change={change}
+          today={today} preferredZone={role === "barista" ? "barista" : "cashier"}
           version={supplies?.version} scrollY={page.y}
           back={() => page.canBack ? history.back() : list()} />
       </main>

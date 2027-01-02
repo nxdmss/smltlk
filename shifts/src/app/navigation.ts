@@ -22,7 +22,7 @@ export const primaryTabs: Record<Role, [Section | "training", string][]> = {
 };
 
 export function bookArea(value?: string | null): Area | undefined {
-  if (value === "techcards" || value === "food" || value === "training" || value === "knowledge") return value;
+  if (value === "techcards" || value === "food" || value === "training" || value === "knowledge" || value === "regulations") return value;
 }
 
 // A badge changes shortcuts only. The buyer and staff retain their own scopes.
@@ -41,7 +41,7 @@ export function sectionFor(role: Role, hash: string): Section {
 export function mainTab(role: Role, section: Section, area?: Area): Section | "training" {
   if (section === "payroll") return "team";
   if (section === "history" && (role === "barista" || role === "cashier")) return "requests";
-  if (section === "book" && role === "cashier" && (area === "training" || area === "knowledge")) return "training";
+  if (section === "book" && role === "cashier" && (area === "training" || area === "knowledge" || area === "regulations")) return "training";
   return section;
 }
 

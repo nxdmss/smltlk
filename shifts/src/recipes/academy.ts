@@ -11,6 +11,21 @@ export type FoodCard = {
 export type FoodBook = { cards: FoodCard[] };
 export type FoodEdit = Pick<FoodCard, "id" | "version" | "description" | "ingredients" | "shelf">;
 
+export type RegulationZone = {
+  id: string;
+  title: string;
+  sections: { title: string; items: string[]; note?: string }[];
+};
+export type Regulation = {
+  id: string;
+  version: number;
+  title: string;
+  timeline?: { time: string; label: string }[];
+  rule?: { title: string; paragraphs: string[] };
+  zones: RegulationZone[];
+};
+export type RegulationBook = { documents: Regulation[] };
+
 export type Question = { prompt: string; options: string[] };
 export type Lesson = {
   id: string;

@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { academyApi, getRecipes } from "../app/api";
 import { initialBook, Library, type IndexState } from "./library";
 import type { RecipeBook } from "./catalog";
-import type { Academy, FoodBook } from "./academy";
+import type { Academy, FoodBook, RegulationBook } from "./academy";
 import { Training } from "./training";
 import { Foods } from "./foods";
+import { Regulations } from "./regulations";
 
 export type Navigation = {
   account: string;
@@ -12,10 +13,12 @@ export type Navigation = {
   change: (next: IndexState, push?: boolean) => void;
   back: () => void;
 };
-type Props = Navigation & { active: boolean; admin: boolean; version?: number; scrollY?: number };
-const titles = { techcards:"Напитки", food:"Еда и десерты", training:"Обучение", knowledge:"Библиотека знаний" };
+type Props = Navigation & {
+  active: boolean; admin: boolean; version?: number; scrollY?: number; today: string; preferredZone: string;
+};
+const titles = { techcards:"Напитки", food:"Еда и десерты", regulations:"Регламент", training:"Обучение", knowledge:"Библиотека знаний" };
 
-export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
+export function Handbook({ active, admin, version, scrollY, today, preferredZone, ...nav }: Props) {
   const { account, state, change, back } = nav;
   const { area, id } = state;
   const groups = useRef<HTMLDivElement>(null);
@@ -23,11 +26,12 @@ export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
   const [book, setBook] = useState<RecipeBook>();
   const [school, setSchool] = useState<Academy>();
   const [food, setFood] = useState<FoodBook>();
+  const [regulations, setRegulations] = useState<RegulationBook>();
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   // A refresh launched before a successful grade or edit must not undo the newer result.
-  const mutation = useRef({training:0, food:0, techcards:0});
-  const ready = !!(section === "food" ? food : section === "training" ? school : book);
+  const mutation = useRef({training:0, food:0, techcards:0, regulations:0});
+  const ready = Boolean({food, training:school, techcards:book, regulations}[section]);
   const catalogVersion = section === "food" ? version : undefined;
   useEffect(() => {
     if (!active) return;
@@ -39,6 +43,9 @@ export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
       if (section === "food") {
         const value = await academyApi.food(account);
         if (current()) setFood(value);
+      } else if (section === "regulations") {
+        const value = await academyApi.regulations(account);
+        if (current()) setRegulations(value);
       } else if (section === "training") {
         const value = await academyApi.load(account);
         if (current()) setSchool(value);
@@ -91,7 +98,7 @@ export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
   if (!active && !ready) return null;
   return <div ref={groups}>
     {!id && <div className="book-nav" role="group" aria-label="База знаний">
-      {(["techcards","food","training","knowledge"] as const).map(key =>
+      {(["techcards","food","regulations","training","knowledge"] as const).map(key =>
         <button key={key} aria-pressed={area === key} aria-label={titles[key]}
           onClick={() => change(initialBook(key))}>
           {key === "food" ? "Еда" : key === "knowledge" ? "Библиотека" : titles[key]}
@@ -101,6 +108,8 @@ export function Handbook({ active, admin, version, scrollY, ...nav }: Props) {
       {error}<button className="secondary" onClick={() => setRetry(n => n + 1)}>Повторить</button>
     </div> : !ready ? <div className="book-status" role="status">Загружаем…</div> :
       section === "techcards" && book ? <Library {...nav} data={book} active={active}/> :
+      section === "regulations" && regulations ? <Regulations documents={regulations.documents}
+        account={account} today={today} preferredZone={preferredZone}/> :
       section === "food" && food ? <Foods {...nav} key={id} admin={admin} data={food} update={value => { mutation.current.food++; setFood(value); }} reload={() => setRetry(n => n+1)}/> :
       school && <Training {...nav} data={school} update={progress => { mutation.current.training++; setSchool(prev => prev && {...prev,progress}); }}/>}
   </div>;

@@ -19,7 +19,7 @@ function getSaved(prefKey: string, byId: Map<string, Card>): string[] {
   return [];
 }
 
-export type Area = "techcards" | "training" | "knowledge" | "food";
+export type Area = "techcards" | "training" | "knowledge" | "food" | "regulations";
 export type IndexState = {
   area: Area;
   level?: string;

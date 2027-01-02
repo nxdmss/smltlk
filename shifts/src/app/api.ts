@@ -1,9 +1,9 @@
 import type { Amounts, Catalog, ChangeProduct, HistoryPage, Receipt, Submission } from "../requests/model";
 import type { Correction, Daily, Directory, Supplier } from "../requests/purchasing";
-import type { Academy, Assessment, FoodBook, FoodEdit, Progress, TrainingSubmission } from "../recipes/academy";
+import type { Academy, Assessment, FoodBook, FoodEdit, Progress, RegulationBook, TrainingSubmission } from "../recipes/academy";
 import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
-if (typeof location !== "undefined" && location.hash && !["#techcards", "#food", "#training", "#knowledge", "#requests", "#team", "#payroll", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
+if (typeof location !== "undefined" && location.hash && !["#techcards", "#food", "#training", "#knowledge", "#regulations", "#requests", "#team", "#payroll", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
 async function post<T>(action: string, body: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/api/" + action, {
@@ -129,6 +129,7 @@ export const academyApi = {
   practice: (account: string, id: string, checks: boolean[]) =>
     postWithTimeout<Progress>("academy", { action: "practice", account, id, checks }),
   food: (account: string) => postWithTimeout<FoodBook>("academy", { action: "food", account }),
+  regulations: (account: string) => postWithTimeout<RegulationBook>("academy", { action: "regulations", account }),
   edit: (account: string, changes: FoodEdit) =>
     postWithTimeout<FoodBook>("academy", { action: "edit-food", account, ...changes }),
 };

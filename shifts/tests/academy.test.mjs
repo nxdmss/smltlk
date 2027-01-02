@@ -36,7 +36,7 @@ const attempt = (course, mistakes = 0) => ({
   id: course.id, answers: course.exam.map((q, i) => i < mistakes ? wrong(q) : q.correct),
 });
 
-test("Only staff can open the course and shelf guide. Neither the answer key nor explanations are sent upfront", async t => {
+test("Only staff can open the course, shelf guide and regulations. Answer keys stay private", async t => {
   const { db, staff } = fixture(t);
   const app = application(db);
   await new Promise(resolve => app.listen(0, "127.0.0.1", resolve));
@@ -54,7 +54,8 @@ test("Only staff can open the course and shelf guide. Neither the answer key nor
       }).on("error", reject).end(JSON.stringify({ account: "p0", action }));
     });
   }
-  for (const action of ["load", "food"]) {
+  const reads = ["load", "food", "regulations"];
+  for (const action of reads) {
     assert.equal((await post(action)).status, 401);
     const response = await post(action, staff.session);
     assert.equal(response.status, 200);
@@ -65,7 +66,8 @@ test("Only staff can open the course and shelf guide. Neither the answer key nor
       assert.deepEqual(data.courses.map(c => c.id), courses.map(c => c.id));
       assert.equal(data.courses.length, 10);
       assert.deepEqual(data.courses[0].lessons[0].check.options, cash.lessons[0].check.options);
-    } else assert.ok(data.cards.length);
+    } else if (action === "food") assert.ok(data.cards.length);
+    else assert.ok(data.documents.length);
   }
   const sign = async (pin, password) => ({
     session: (await db.passwordLogin({ pin, password }, LOCAL)).session, origin: LOCAL,
@@ -74,8 +76,28 @@ test("Only staff can open the course and shelf guide. Neither the answer key nor
   const password = "training-fixture";
   await db.setPassword(owner, "buyer-password", { pin: "703", password });
   const buyer = await sign("703", password);
-  for (const action of ["load", "food"])
+  for (const action of reads)
     assert.throws(() => db.perform(buyer, "academy", { action, account: "buyer" }), { status: 403 });
+});
+
+test("Morning opening is published once for both roles, independently of training progress", t => {
+  const f = fixture(t);
+  const response = f.employee("regulations");
+  assert.deepEqual(f.admin("regulations"), response);
+  assert.throws(() => f.employee("regulations", { account: "manager" }), { status: 409 });
+  const opening = response.documents.filter(doc => doc.id === "morning-opening");
+  assert.equal(opening.length, 1);
+  const [{ zones, rule, timeline }] = opening;
+  assert.deepEqual(timeline.map(step => step.time), ["7:30", "7:50", "8:00"]);
+  assert.deepEqual(zones.map(zone => zone.id), ["cashier", "barista"]);
+  assert.deepEqual(zones.map(zone => zone.sections.map(s => s.items.length)), [[7,9,1,4,8,3], [5,10,6,3,2]]);
+  assert.match(zones[0].sections[4].note, /сообщить об этом управляющему/);
+  assert.match(zones[1].sections[2].items[0], /до 7:50/);
+  assert.equal(rule.paragraphs.length, 5);
+  assert.match(rule.paragraphs[1], /в 8:00 обслуживание гостей начинается с 7:50/);
+  f.restart();
+  assert.deepEqual(f.employee("regulations"), response);
+  assert.deepEqual(f.employee("load").progress, { completed: [], passed: [], practiced: [] });
 });
 
 test("Progress is ordered, private and durable. Passing five of six opens the next level. Retries never take credit away", t => {
@@ -149,9 +171,12 @@ test("Only the manager can correct food cards, with version checks and no edits 
 
 test("Backup restores food edits and personal progress, including upgrade from a pre-training database", t => {
   const f = fixture(t);
+  const regulations = f.admin("regulations");
   const before = f.backup();
   const legacy = new DatabaseSync(before);
-  try { legacy.exec("DROP TABLE academy_progress; DROP TABLE academy_food;"); } finally { legacy.close(); }
+  try {
+    legacy.exec("DROP TABLE academy_progress; DROP TABLE academy_food; DROP TABLE academy_regulations;");
+  } finally { legacy.close(); }
   const card = f.admin("food").cards[0];
   const edits = f.admin("edit-food", { ...card, description: "Уточнённая карточка" });
   const { progress } = f.employee("lesson", correctLesson(cash.lessons[0]));
@@ -164,6 +189,7 @@ test("Backup restores food edits and personal progress, including upgrade from a
   f.restore(before);
   assert.deepEqual(f.employee("load").progress, { completed: [], passed: [], practiced: [] });
   assert.ok(f.employee("food").cards.length);
+  assert.deepEqual(f.employee("regulations"), regulations);
 });
 
 test("Each level has original questions, an observable demo and stable, distinct step IDs", () => {

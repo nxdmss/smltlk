@@ -1,5 +1,6 @@
 import { courses } from "./course.mjs";
 import { foodCards } from "./food.mjs";
+import { regulations } from "./regulations.mjs";
 
 // Reading is open to the team. Only the server sees the answer key and decides
 // which lesson or exam can count towards a person's progress.
@@ -24,7 +25,19 @@ export function academy(db, check, catalog) {
       id TEXT PRIMARY KEY, version INTEGER NOT NULL,
       description TEXT NOT NULL, ingredients TEXT NOT NULL, shelf TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS academy_regulations (
+      id TEXT PRIMARY KEY, version INTEGER NOT NULL, content TEXT NOT NULL
+    );
   `);
+  // Published documents stay current even when restoring an older staff backup.
+  const publish = db.prepare(`
+    INSERT INTO academy_regulations(id,version,content) VALUES(?,?,?)
+    ON CONFLICT(id) DO UPDATE SET version=excluded.version, content=excluded.content
+      WHERE excluded.version > academy_regulations.version
+  `);
+  for (const { id, version, ...content } of regulations)
+    publish.run(id, version, JSON.stringify(content));
+  const documents = db.prepare("SELECT id,version,content FROM academy_regulations ORDER BY id");
   const rows = db.prepare("SELECT action,id FROM academy_progress WHERE uid=?");
   const mark = db.prepare("INSERT OR IGNORE INTO academy_progress(uid,action,id) VALUES(?,?,?)");
   function progress(uid) {
@@ -85,6 +98,9 @@ export function academy(db, check, catalog) {
   function handle(uid, body) {
     check(body.account === uid, 409, "Аккаунт изменился. Откройте приложение заново.");
     if (body.action === "load") return { courses: library, progress: progress(uid) };
+    if (body.action === "regulations") {
+      return { documents: documents.all().map(({ id, version, content }) => ({ id, version, ...JSON.parse(content) })) };
+    }
     // Self-reported practical work is separate from tests and staffing permissions.
     if (body.action === "practice") {
       const course = courses.find(c => c.id === body.id);

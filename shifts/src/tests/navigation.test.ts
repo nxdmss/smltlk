@@ -43,13 +43,15 @@ test("Management label does not unlock payroll, staff settings or purchasing", (
 });
 
 test("Only known handbook sections can be restored", () => {
-  for (const hash of ["food", "knowledge", "techcards", "training"]) {
+  for (const hash of ["food", "knowledge", "techcards", "training", "regulations"]) {
     assert.equal(bookArea(hash), hash);
     assert.equal(sectionFor("admin", hash), "book");
   }
   assert.equal(bookArea("payroll"), undefined);
   assert.equal(bookArea(null), undefined);
   assert.equal(mainTab("cashier", "book", "training"), "training");
+  assert.equal(mainTab("cashier", "book", "regulations"), "training");
+  assert.equal(sectionFor("buyer", "regulations"), "requests");
   assert.equal(mainTab("cashier", "book", "food"), "book");
 });
 

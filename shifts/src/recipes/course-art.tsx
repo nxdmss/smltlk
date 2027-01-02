@@ -25,15 +25,32 @@ function Till() {
     </g>
   </>;
 }
-function Coffee() {
-  return <>
-    <g transform="rotate(-12 105 130)">
+function Cup() {
+  return <g transform="rotate(-12 105 130)">
       <path d="M43 69h121l-14 123H59Z" fill="#101214" transform="translate(9 5)"/>
       <path d="M43 66h121l-14 123H59Z" fill="#fffdf7"/>
       <path d="M29 70h148V56h-8l-7-15H43l-7 15h-7Z" fill="#131415"/>
       <path d="M45 55h94" stroke="#fdfcf8"/>
       <Mark x={78} y={113} size={.54}/>
+  </g>;
+}
+function Opening() {
+  return <>
+    <Cup/>
+    <g transform="translate(203 125)">
+      <circle cx="7" cy="7" r="73" fill="#101214"/>
+      <circle r="73" fill="#75d9e8"/>
+      <circle r="60" fill="#fffdf7"/>
+      {Array.from({length:12}, (_,i) =>
+        <path key={i} d="M0-54v8" transform={"rotate(" + i * 30 + ")"} strokeWidth="4"/>)}
+      <path d="M-34-20 0 0l-26 19" strokeWidth="7" fill="none"/>
+      <circle r="7" fill="#fa4713"/>
     </g>
+  </>;
+}
+function Coffee() {
+  return <>
+    <Cup/>
     <g transform="rotate(13 212 120)">
       <path d="M154 98h122l-58 72h-12Z" fill="#ff6023"/>
       <path d="M161 92l21-18 17 10 18-21 19 17 16-8 16 20" fill="#fffdf7"/>
@@ -99,7 +116,7 @@ function Skills() {
   </g>;
 }
 export function CourseArt({course}:{course:string}) {
-  const Art = course === "cash" ? Till : ["station-pro","espresso-pro","clean-pro"].includes(course) ? Station :
+  const Art = course === "morning-opening" ? Opening : course === "cash" ? Till : ["station-pro","espresso-pro","clean-pro"].includes(course) ? Station :
     ["milk-pro","sensory-pro"].includes(course) ? Milk : ["lead-pro","service-pro"].includes(course) ? Skills : Coffee;
   return <svg className="course-art" aria-hidden="true" viewBox="0 0 312 226" fill="none" stroke="#101214" strokeWidth="3.6">
     <Art/>
