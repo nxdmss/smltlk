@@ -13,6 +13,10 @@ export const sheetNameColors = [
   {name:"Мурад",number:2,fill:"#E69138",color:"оранжевый"},
 ];
 
+type Match = {who:string;issue:string;matchedFill?:string;outside?:"unknown"|"archived"};
+const archived:Match={who:"",issue:"Сотрудник в архиве",outside:"archived"};
+const ambiguous:Match={who:"",issue:"Уточните, кто из тёзок"};
+
 export function sheetPeople(people: Person[]) {
   const groups = new Map<string,Person[]>();
   const matches = new Map<string,Set<string>>();
@@ -36,6 +40,8 @@ export function sheetPeople(people: Person[]) {
       alias(name,p.id);
       alias(label,p.id);
       if (p.priorName) alias(p.priorName,p.id);
+      if (p.name!==name) alias(p.name,p.id);
+      if (group.length===1) alias(name+" стажёр",p.id);
       if (!p.archived) labels.set(p.id,label);
     });
   }
@@ -43,7 +49,7 @@ export function sheetPeople(people: Person[]) {
     id:p.id, label:labels.get(p.id)!, status:p.job,
     numbered:labels.get(p.id) !== displayName(p.name),
   })).sort((a,b) => a.label.localeCompare(b.label,"ru",{numeric:true}));
-  function resolve(text:string,fill?:string):{who:string;issue:string;matchedFill?:string} {
+  function resolve(text:string,fill?:string,paired=false):Match {
     if (text.length>128) return {who:"", issue:"Уточните имя сотрудника"};
     if (fill) {
       // Preserve a note such as «К опозд» for manual position review.
@@ -57,16 +63,42 @@ export function sheetPeople(people: Person[]) {
         if (name!==base && name!==base+" "+rule.number)
           return {who:"",issue:"Цвет ячейки и номер сотрудника не совпадают."};
         const employee=groups.get(base)?.[rule.number-1];
+        if (employee?.archived) return archived;
         if (!employee || key(labels.get(employee.id) ?? "")!==base+" "+rule.number)
           return {who:"",issue:"Проверьте номер сотрудника в команде."};
         return {who:employee.id,issue:"",matchedFill:fill};
       }
     }
-    const ids = matches.get(key(text));
-    if (!ids || ids.size===0) return {who:"", issue:"Имя не найдено"};
-    if (ids.size>1) return {who:"", issue:"Уточните, кто из тёзок"};
-    const [who] = ids;
-    return labels.has(who) ? {who,issue:""} : {who:"",issue:"Сотрудник в архиве"};
+    const k=key(text);
+    const ids=matches.get(k);
+    if (!ids?.size) {
+      // Bad numbers, notes and entries containing multiple people still need
+      // review. Never silently treat a malformed active name as a leaver.
+      const first=k.split(/[ /,(]/u,1)[0];
+      if (!k || groups.has(first)) return {who:"",issue:"Уточните имя сотрудника"};
+      return {who:"",issue:"Нет в команде",outside:"unknown"};
+    }
+    if (![...ids].some(id=>labels.has(id))) return archived;
+    if (ids.size>1) {
+      // A paired old roster explicitly distinguishes "Имя" and "Имя стажёр".
+      // Only resolve the pair if the staff card still carries that suffix.
+      const trainee=matches.get(k+" стажер");
+      if (paired && ids.size===2 && trainee?.size===1 && !sheetNameColors.some(rule=>key(rule.name)===k)) {
+        const who=[...ids].find(id=>!trainee.has(id));
+        if (who && [...trainee].every(id=>ids.has(id))) return labels.has(who) ? {who,issue:""} : archived;
+      }
+      return ambiguous;
+    }
+    return {who:[...ids][0],issue:""};
   }
-  return {staff,labels,resolve};
+  function pairedNames(names:string[]) {
+    const paired=new Set<string>();
+    for (const raw of names) {
+      if (raw.length>128) continue;
+      const name=key(raw);
+      if (name.endsWith(" стажер")) paired.add(name.slice(0,-7));
+    }
+    return (raw:string,fill?:string)=>resolve(raw,fill,raw.length<=128 && paired.has(key(raw)));
+  }
+  return {staff,labels,resolve,pairedNames};
 }

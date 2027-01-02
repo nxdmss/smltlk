@@ -140,3 +140,87 @@ test("Only unknown spellings can be linked in bulk, and excluding a day leaves e
   applyChange(d,filtered.change,"",true,now);
   assert.deepEqual(d.drafts[week].filter(s=>s.day===dec),d.live);
 });
+
+test("Outside and archived staff never block an active employee in the same day or clear a skipped position",()=>{
+  const existing=row(dec,"existing","p5",{mark:"К",note:"Ручная смена"});
+  const removed=row(dec,"really-empty","p6",{shop:2});
+  const allOutside=row(jan,"keep-entire-day","p7");
+  const inDraft=row(dec,"in-draft","p8",{mark:"К",shop:1});
+  const d=roster(existing,removed,allOutside);
+  d.people[3].archived=true;
+  d.drafts[week]=[existing,removed,inDraft,allOutside];
+  const rows=[
+    entry(dec,0),entry(dec,1,{name:"Хава",mark:"К"}),
+    entry(dec,3,{shop:1,mark:"К"}),entry(jan,1,{name:"Бика"}),entry(jan,2,{name:"Сания",mark:"К"}),
+  ];
+  const p=preview(d,rows,[dec,jan]);
+  assert.equal(p.issues,0);
+  assert.deepEqual(p.change.people,["p0"]);
+  assert.deepEqual(p.change.days,[dec]);
+  assert.equal(p.review.filter(r=>r.outside).length,4);
+  assert.equal(p.plan.preservedCount,2);
+  assert.deepEqual(p.plan.removed,[removed]);
+  const before=structuredClone(d);
+  applyChange(d,p.change,"",true,now);
+  assert.deepEqual({...d,drafts:{}},{...before,drafts:{}});
+  for (const original of [existing,inDraft,allOutside]) assert.deepEqual(d.drafts[week].find(s=>s.id===original.id),original);
+  assert.ok(d.drafts[week].some(s=>s.who==="p0" && s.day===dec));
+  assert.equal(totalChanges(preview(d,rows).plan.totals),0);
+});
+
+test("A skipped full day slot preserves both halves, with no exemptions for an invalid preserve mask",()=>{
+  const first=row(dec,"first","p1",{shop:3,mark:"К"});
+  const second=row(dec,"second","p2",{shop:3,mark:"К",...presetHours(3)[1]});
+  const d=roster(first,second);
+  const rows=[entry(dec,0),entry(dec,1,{name:"Сания",shop:3,period:2,mark:"К"})];
+  const {change,plan}=preview(d,rows);
+  assert.equal(plan.preservedCount,2);
+  const before=structuredClone(d);
+  for (const preserve of [[],[-1],[0.1],[65536],[0,0],[0]]) {
+    assert.throws(()=>applyChange(d,{...change,preserve},"",true,now),Invalid);
+    assert.deepEqual(d,before);
+  }
+  applyChange(d,change,"",true,now);
+  assert.equal(d.drafts[week].length,3);
+  assert.deepEqual(d.drafts[week].filter(s=>s.shop===3),[first,second]);
+});
+
+test("An active assignment wins over another entry with an unknown name in that position",()=>{
+  const d=roster(row(dec,"old"));
+  const p=preview(d,[entry(dec,1,{name:"Хава"}),entry(dec,0)]);
+  assert.equal(p.issues,0);
+  assert.equal(p.plan.totals.replaced,1);
+  assert.equal(p.plan.preservedCount,0);
+  applyChange(d,p.change,"",true,now);
+  assert.deepEqual(d.drafts[week].map(s=>s.who),["p0"]);
+});
+
+test("Current and historic name variants preserve identity and distinguish paired trainees from namesakes",()=>{
+  const d=roster();
+  ["Умар","Ислам","Ислам стажёр","Мурад","Мурад стажер"].forEach((name,i)=>{d.people[i].name=name});
+  const rows=[
+    entry(jan,0,{name:"УМАР стажер"}),
+    entry(jan,1,{name:"Ислам",shop:1}),
+    entry(jan,2,{name:"Ислам стажер",shop:1,mark:"К"}),
+    entry(jan,3,{name:"Мурад",shop:2}),
+    entry(jan,4,{name:"Мурад стажер",shop:2,mark:"К",fill:"#E69138"}),
+  ];
+  const p=preview(d,rows);
+  assert.deepEqual(p.review.map(r=>r.who),["p0","p1","p2","","p4"]);
+  assert.equal(p.issues,1);
+  assert.equal(p.review[3].outside,false);
+  d.people[5].name="Умар";
+  assert.equal(preview(d,rows).review[0].status,"check");
+});
+
+test("Additive import also ignores names outside the roster and allows a typo to be corrected",()=>{
+  const d=roster();
+  const view=project(d,true,"",true,1,now);
+  const rows=[entry(feb,0),entry(feb,1,{name:"Хава",mark:"К"})];
+  const check=(edits=new Map<string,SheetEdit>())=>sheetPreview(view,feb,rows,edits,sheetPeople(view.people));
+  assert.equal(check().issues,0);
+  assert.equal(check().review[1].status,"skip");
+  assert.deepEqual(check().change.people,["p0"]);
+  assert.equal(check(new Map([[rows[1].ref,{skip:false}]])).issues,1);
+  assert.deepEqual(check(new Map([[rows[1].ref,{skip:false,who:"p1"}]])).change.people,["p0","p1"]);
+});

@@ -109,7 +109,7 @@ export type Change =
   | { type: "planPriority"; who: string; shop: number; priority: NonNullable<PlanPreference["priority"]> }
   | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[]; requestText?: string; reset?: PlanReset; settings?: PlanSettings }
   | { type: "importDraft"; month: string; people: string[]; slots: PlanSlot[] }
-  | { type: "replaceImport"; days: string[]; people: string[]; slots: PlanSlot[]; confirmed: ImportTotals }
+  | { type: "replaceImport"; days: string[]; preserve?: number[]; people: string[]; slots: PlanSlot[]; confirmed: ImportTotals }
   | { type: "clearPlan"; month: string; reset: PlanReset }
   | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }

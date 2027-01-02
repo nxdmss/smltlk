@@ -2,9 +2,9 @@ import { check } from "./events";
 import { type ImportItem, shiftFor, validateImport } from "./import-draft";
 import {
   type Change, type Data, type ImportTotals, type Shift, byDate, different, monday,
-  shops, started, startOfMonth, validDay,
+  shops, started, startOfMonth, validDay, parseTime, endTime,
 } from "./schedule";
-import { patternChanges, sameHours } from "./weekly";
+import { hoursFor, patternChanges, sameHours } from "./weekly";
 
 type Replacement = Extract<Change, { type:"replaceImport" }>;
 const locked = (s:Shift) => !!(s.actual || s.absent);
@@ -29,14 +29,29 @@ function byWeek(data:Data, days:Set<string>) {
   return {live,current};
 }
 
+// Four bits per shop (morning/evening × espresso/cashier). A skipped row
+// isn't a vacant slot, so keep its existing assignment during replacement.
+export function positionMask(shop:number,period:0|1|2,mark:string) {
+  const role=mark==="Э" ? 1 : mark==="К" ? 2 : 3;
+  return ((period===2 ? role | (role<<2) : role<<(period*2)) << (4*shop));
+}
+function retainedByMask(data:Data,w:string,s:Shift,mask:number) {
+  if (!mask) return false;
+  return hoursFor(data,w,s.shop).some((part,i)=>
+    parseTime(part.start)<endTime(s) && parseTime(s.start)<endTime(part) &&
+    (mask & positionMask(s.shop,i===0 ? 0 : 1,s.mark ?? ""))!==0);
+}
+
 // Both the browser and the server compare against the admin's current draft.
 // Occupied slots are intentionally vacated before validating incoming rows.
 // Corrected hours and absences are always retained.
-export function replacementPlan(data:Data, days:string[], items:ImportItem[], now:string) {
+export function replacementPlan(data:Data, days:string[], items:ImportItem[], now:string, preserve?:number[]) {
+  const masks=new Map(days.map((day,i)=>[day,preserve?.[i] ?? 0]));
   const scope=new Set(days);
   const {live,current}=byWeek(data,scope);
   const existing=new Map(days.map(day=>[day,[] as Shift[]]));
   const fixed:Data["drafts"]={};
+  let protectedCount=0, preservedCount=0;
   const fixedIds=new Set<string>();
   const carried=new Set<string>();
   const weeks=new Map<string,Shift[]>();
@@ -48,7 +63,9 @@ export function replacementPlan(data:Data, days:string[], items:ImportItem[], no
       if (!scope.has(s.day)) {
         next.push(s);
         carried.add(s.id);
-      } else if (locked(s) || fixedIds.has(s.id)) {
+      } else if (locked(s) || fixedIds.has(s.id) || retainedByMask(data,w,s,masks.get(s.day)!)) {
+        if (locked(s) || fixedIds.has(s.id)) protectedCount++;
+        else preservedCount++;
         fixed[w].push(s);
         next.push(s);
         carried.add(s.id);
@@ -88,7 +105,8 @@ export function replacementPlan(data:Data, days:string[], items:ImportItem[], no
       const issue=problems[j];
       if (issue==="Уже в графике") same.add(i);
       else if (issue==="Позиция уже занята." || issue==="У сотрудника уже есть смена в этот день.")
-        errors[i]="Есть отметка часов или невыход. Проверьте назначение.";
+        errors[i]=masks.get(items[i].day) ? "Пересечение с сохранённой сменой. Проверьте назначение." :
+          "Есть отметка часов или невыход. Проверьте назначение.";
       else errors[i]=issue;
     });
   }
@@ -126,13 +144,15 @@ export function replacementPlan(data:Data, days:string[], items:ImportItem[], no
       }
     }
   }
-  return {errors,same,previous,removed,totals,monthly,firstDay,weeks,live,protectedCount:Object.values(fixed).flat().length};
+  return {errors,same,previous,removed,totals,monthly,firstDay,weeks,live,protectedCount,preservedCount};
 }
 
 export function applyReplacement(data:Data, c:Replacement, now:string, uid:()=>string) {
   const {days,people,slots,confirmed}=c;
   check(Array.isArray(days) && days.length>0 && days.length<=3660 && days.every(validDay) &&
     new Set(days).size===days.length,"Проверьте даты замены.");
+  check(c.preserve===undefined || (Array.isArray(c.preserve) && c.preserve.length===days.length &&
+    c.preserve.every(n=>Number.isInteger(n) && n>=0 && n<2**(shops.length*4))),"Проверьте пропущенные позиции.");
   const staff=new Set(data.people.filter(p=>!p.archived).map(p=>p.id));
   check(Array.isArray(people) && people.length>0 && people.length<=staff.size && people.every(id=>staff.has(id)) &&
     new Set(people).size===people.length,"Проверьте список сотрудников.");
@@ -152,7 +172,7 @@ export function applyReplacement(data:Data, c:Replacement, now:string, uid:()=>s
     return {day,shop,period,mark,who:people[index]};
   });
   check(!months.size,"В месяце для замены нет назначений.");
-  const plan=replacementPlan(data,days,items,now);
+  const plan=replacementPlan(data,days,items,now,c.preserve);
   const problem=plan.errors.find(Boolean);
   check(!problem,problem ?? "");
   check(confirmed && (Object.keys(plan.totals) as (keyof ImportTotals)[]).every(k=>confirmed[k]===plan.totals[k]),

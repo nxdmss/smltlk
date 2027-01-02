@@ -27,7 +27,6 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
   const [month,setMonth] = useState("");
   const [edits,setEdits] = useState(new Map<string,SheetEdit>());
   const [aliases,setAliases] = useState(new Map<string,string>());
-  const [omitted,setOmitted] = useState(new Set<string>());
   const [tab,setTab] = useState<Tab>();
   const [limit,setLimit] = useState(20);
   const [loading,setLoading] = useState(false);
@@ -41,14 +40,16 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
   const numbers=directory.staff.filter(p=>p.numbered);
   const sheet=useMemo(()=>source && (sheetIndex<0 ? wholeBook(source.sheets) : source.sheets[sheetIndex]),[source,sheetIndex]);
   const months=sheet ? [...sheet.months.keys()].sort().reverse() : [];
-  const {review,change,issues,replacement,unknown}=useMemo(()=>{
+  const preview=useMemo(()=>{
     const rows=!sheet ? [] : month ? sheet.months.get(month) ?? [] : [...sheet.months.values()].flat();
     const days=replace ? (sheet?.days ?? []).filter(day=>!month || startOfMonth(day)===month) : undefined;
-    return sheetPreview(view,month,rows,edits,directory,days,aliases,omitted);
-  },[view,month,sheet,edits,directory,replace,aliases,omitted]);
-  const problemDays=new Set(review.filter(r=>r.status==="check").map(r=>r.entry.day));
-  const omittedHere=[...omitted].filter(d=>!month || startOfMonth(d)===month);
-  const repeatedNames=[...unknown].filter(([,n])=>n>1).sort((a,b)=>b[1]-a[1]);
+    return (changes:Map<string,SheetEdit>)=>sheetPreview(view,month,rows,changes,directory,days,aliases);
+  },[view,month,sheet,directory,replace,aliases]);
+  const {review,change,issues,replacement,unknown}=useMemo(()=>preview(edits),[preview,edits]);
+  const ignored=review.filter(row=>row.outside).length;
+  const groupSkipped=review.filter(row=>row.groupSkip).length;
+  const skipped=review.filter(row=>row.status==="skip" && !row.outside).length;
+  const unmatchedNames=[...unknown].sort((a,b)=>b[1]-a[1]);
   const warnings=sheet?.warnings.filter(w=>!month || !w.months.length || w.months.includes(month)) ?? [];
   const repeats=review.filter(row=>row.status==="same").length;
   const byColor=sheetNameColors.map(rule=>({...rule,count:review.filter(r=>r.matchedFill===rule.fill).length}));
@@ -69,7 +70,6 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
     if (clear) {
       setEdits(new Map());
       setAliases(new Map());
-      setOmitted(new Set());
     }
   }
   function choose(book:Source,index:number,overwrite=replace) {
@@ -90,11 +90,24 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
     setEdits(current=>new Map(current).set(ref,{...current.get(ref),...patch}));
   }
 
-  function restoreDays(days:string[]) {
-    const next=new Set(omitted);
-    for (const day of days) next.delete(day);
-    setOmitted(next);
-    setTab(undefined);
+  function skipProblems(skip:boolean) {
+    const next=new Map(edits);
+    if (skip) {
+      // Keeping a skipped position can reveal an overlap with another
+      // incoming assignment. Re-check the remaining positions per day.
+      let pending=review.filter(row=>row.status==="check");
+      for (let pass=0;pending.length && pass<16;pass++) {
+        for (const {entry:{ref}} of pending)
+          next.set(ref,{...next.get(ref),groupSkip:true,skip:true});
+        pending=preview(next).review.filter(row=>row.status==="check");
+      }
+    } else {
+      for (const {entry:{ref},groupSkip} of review) {
+        if (groupSkip) next.set(ref,{...next.get(ref),groupSkip:false,skip:false});
+      }
+    }
+    setEdits(next);
+    setError("");setLimit(20);setTab(undefined);setEditing("");
   }
   async function load(input?: File | string) {
     if (disabled || controller.current) return;
@@ -199,7 +212,9 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
         </div>
         <p>Заменим назначения на всех точках за даты из таблицы. Пустые позиции освободятся. Правки в черновиках за эти даты тоже заменятся.</p>
         {replacement.protectedCount>0 && <p>Сохраним смены с отметками часов или невыхода · {replacement.protectedCount}</p>}
-        {omittedHere.length>0 && <p>Дни, которые вы пропустили, останутся без изменений · {omittedHere.length}</p>}
+        {ignored>0 && <p>Вне команды · {ignored}. Эти записи не попадут в график.</p>}
+        {skipped>0 && <p>Пропущено вручную · {skipped}</p>}
+        {replacement.preservedCount>0 && <p>Назначения на пропущенных позициях останутся без изменений · {replacement.preservedCount}</p>}
         {warnings.length>0 && <p>Есть пропуски при чтении таблицы · {warnings.length}. Дни с нераспознанной разметкой останутся без изменений.</p>}
         {replacement.totals.historical>0 && <label className="import-consent">
           <input type="checkbox" checked={acknowledged} disabled={disabled} onChange={e=>setAcknowledged(e.target.checked)}/>
@@ -266,10 +281,10 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
             </div>)}</div>
         </details>}
         {repeats>0 && <p>Уже в графике · {repeats}. Повторно эти смены не добавятся.</p>}
-        {replace && repeatedNames.length>0 && <details className="import-help">
-          <summary>Сопоставить повторяющиеся имена · {repeatedNames.length}</summary>
-          <p>Выберите сотрудника один раз для всех записей с таким написанием на выбранных листах. Тёзок без номера уточните отдельно.</p>
-          <div className="import-rows">{repeatedNames.map(([name,count])=>
+        {(ignored>0 || aliases.size>0) && <details className="import-help">
+          <summary>Вне команды · {ignored} · пропущено автоматически</summary>
+          <p>Другие смены этих дней сохранятся. Если в имени опечатка, выберите сотрудника для всех таких записей. Архивные карточки не используются.</p>
+          <div className="import-rows">{unmatchedNames.map(([name,count])=>
             <label key={name} className="import-row">
               {name} · {count}
               <select value={aliases.get(name) ?? ""} disabled={disabled} onChange={e=>{
@@ -278,36 +293,35 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
                 else next.delete(name);
                 setAliases(next);
               }}>
-                <option value="">Не выбрано</option>
+                <option value="">Не учитывать</option>
                 {directory.staff.map(p=><option key={p.id} value={p.id}>{p.label} · {p.status}</option>)}
               </select>
             </label>)}</div>
         </details>}
-        {replace && active==="check" && issues>1 && <button className="import-link" type="button" disabled={disabled}
-          onClick={()=>{setOmitted(new Set([...omitted,...problemDays]));setTab(undefined);setEditing("");}}>
-          Пропустить спорные дни целиком · {problemDays.size}
-        </button>}
-        {omittedHere.length>0 && <div className="spread">
-          <small>Пропущено дней целиком · {omittedHere.length}</small>
-          <button type="button" className="import-link" disabled={disabled} onClick={()=>restoreDays(omittedHere)}>Вернуть дни</button>
+        {groupSkipped>0 && <div className="spread">
+          <small>Пропущено спорных строк · {groupSkipped}</small>
+          <button type="button" className="import-link" disabled={disabled} onClick={()=>skipProblems(false)}>Вернуть строки</button>
         </div>}
-        {active==="check" && <p>Уточните сотрудника и позицию.{replace ? " Пропущенная строка не войдёт в новый график." : ""}</p>}
+        {active==="check" && <p>Уточните спорные записи или пропустите их. Остальные смены за эти дни останутся в расчёте.</p>}
         {active==="other" && <p>Эти записи не требуют изменений.</p>}
         <div className="import-rows" key={active+month+sheetIndex}>
-          {visible.slice(0,limit).map(({entry,who,mark,status,reason,start,end,previous})=>{
+          {visible.slice(0,limit).map(({entry,who,mark,status,reason,start,end,previous,outside})=>{
             const {ref,day,period,shop,raw}=entry;
             const edit=status==="check" || editing===ref && status==="ready";
             return <div key={ref} className="import-row">
               <small>{dateLabel(day)} · {locationName(shop)} · {periods[period]} · {start}–{end} · {ref}</small>
               <div className="spread">
                 <b>{entry.fill && sheetNameColors.some(x=>x.fill===entry.fill) && <i className="import-fill" style={{backgroundColor:entry.fill}}/>}{edit || !who || !mark ? raw : (previous ? nameOf(previous.who)+" → " : "")+nameOf(who)+" · "+mark}</b>
-                {omitted.has(day) ? <button className="import-link" disabled={busy} onClick={()=>restoreDays([day])}>Вернуть день</button> :
-                  status==="skip" ? <button className="import-link" disabled={busy} onClick={()=>revise(ref,{skip:false})}>Вернуть</button> :
+                {status==="skip" ? <button className="import-link" disabled={busy} onClick={()=>{
+                  revise(ref,{skip:false,groupSkip:false});
+                  setTab(undefined);setLimit(20);
+                }}>{outside ? "Уточнить" : "Вернуть"}</button> :
                   status==="past" ? <small>Уже началась</small> : status==="same" ? <small>Уже в графике</small> :
                   <button className="import-link" disabled={busy} onClick={()=>{
                     if (edit) {revise(ref,{skip:true});setEditing("");} else setEditing(ref);
                   }}>{edit ? "Пропустить" : "Изменить"}</button>}
               </div>
+              {outside && <small>{reason}</small>}
               {edit && <>
                 {reason && <span className="import-issue">{reason}</span>}
                 <div className="import-pick">
@@ -332,12 +346,14 @@ export function SheetImport({ view,focus,busy,mutate,close,saved }:Props) {
         </details>}
         <Message error={error}/>
         <div className="import-footer">
-          {!total && !issues ? <p>Нет изменений для сохранения.</p> :
+          {!total && !issues ? <p>{ignored===review.length && ignored>0 ? "В этих строках нет сотрудников из команды. Проверьте имена или выберите другой месяц." : "Нет изменений для сохранения."}</p> :
             !replace && <p>Добавим только новые смены. Сотрудники увидят их после публикации.</p>}
-          <button className="primary" type="button" disabled={disabled || !!issues || !total}
+          {issues>0 ? <button className="primary" type="button" disabled={disabled} onClick={()=>skipProblems(true)}>
+            Пропустить спорные строки · {issues}
+          </button> : <button className="primary" type="button" disabled={disabled || !total}
             onClick={()=>{ if (replace) {setConfirmation(view.version);setAcknowledged(false);} else void save(); }}>
-            {replace ? "К замене" : "Сохранить черновик"}{total && !issues ? " · "+total : ""}
-          </button>
+            {replace ? "К замене" : "Сохранить черновик"}{total ? " · "+total : ""}
+          </button>}
         </div>
       </>}
     </div>
