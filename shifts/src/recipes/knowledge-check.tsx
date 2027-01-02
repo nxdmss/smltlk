@@ -52,11 +52,11 @@ export function KnowledgeCheck({account,course,lesson,update,next}: Props) {
   return <section className="learn-check" ref={root} tabIndex={-1} aria-label={lesson ? "Проверка знаний" : "Экзамен"}>
     {result && graded ? <>
       <div className="check-result" data-passed={result.passed} role="status">
-        <h2>{lesson ? result.passed ? "Урок пройден" : "Попробуй ещё раз" :
-          result.passed ? "Экзамен сдан" : "Пока не сдан"}</h2>
+        <h2>{lesson ? result.passed ? "Урок пройден" : "Ответ неверный" :
+          result.passed ? "Экзамен сдан" : "Экзамен не сдан"}</h2>
         {lesson ? <p>{result.feedback[0].why}</p> : <>
           <p>Верных ответов — {result.score} из {questions.length}.</p>
-          <p>{result.passed ? "Покажи навыки наставнику и отметь практику на карте." : "Для зачёта нужно 5. Посмотри разбор и повтори попытку."}</p>
+          <p>{result.passed ? "Покажи навыки наставнику и отметь выполнение задания." : "Для зачёта нужно 5. Посмотри разбор и повтори попытку."}</p>
         </>}
       </div>
       {result.passed ?
@@ -74,14 +74,11 @@ export function KnowledgeCheck({account,course,lesson,update,next}: Props) {
           </details>)}
       </div>}
     </> : <>
-      {!lesson && <>
-        <div className="exam-head">
+      {!lesson && <div className="exam-head">
           <b>Вопрос {index + 1} из {questions.length}</b>
           <span>Для зачёта — 5 из {questions.length}</span>
-        </div>
-        <div className="level-track" aria-hidden="true">{questions.map((_,i) => <i key={i} data-done={i<=index}/>)}</div>
-      </>}
-      {lesson && <p className="check-caption">Проверь себя</p>}
+      </div>}
+      {lesson && <p className="check-caption">Проверка знаний</p>}
       <h2 aria-live="polite" id="learn-question">{question.prompt}</h2>
       <div className="answer-list" role="group" aria-labelledby="learn-question">
         {question.options.map((option,i) =>
@@ -89,7 +86,7 @@ export function KnowledgeCheck({account,course,lesson,update,next}: Props) {
             const values = answers.slice();
             values[index] = i;
             setAnswers(values);
-          }}><span>{"АБВГ"[i]}</span>{option}</button>)}
+          }}><span>{"АБВГ"[i]}.</span>{option}{answers[index]===i && <Check aria-hidden="true"/>}</button>)}
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="check-actions">

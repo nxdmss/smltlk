@@ -18,7 +18,7 @@ export const primaryTabs: Record<Role, [Section | "training", string][]> = {
   buyer: [["requests", "Отчёты"], ["history", "История"], ["schedule", "График"]],
   management: [["schedule", "График"], ["team", "Команда"], ["history", "Отчёты"]],
   cashier: [["schedule", "График"], ["requests", "Заявки"], ["training", "Обучение"]],
-  barista: [["schedule", "График"], ["book", "Техкарты"], ["requests", "Заявки"]],
+  barista: [["schedule", "График"], ["book", "Библиотека"], ["requests", "Заявки"]],
 };
 
 export function bookArea(value?: string | null): Area | undefined {

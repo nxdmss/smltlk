@@ -130,7 +130,7 @@ export function Library({account, data, active, state, change, back}: Props) {
           onChange={e => find(e.target.value)} />
         {q && <button type="button" aria-label="Очистить поиск" onClick={() => {find(""); input.current?.focus();}}><X /></button>}
       </div>
-      <div className="sheet-groups" role="group" aria-label="Разделы техкарт">
+      <div className="sheet-groups" role="group" aria-label="Категории напитков">
         {tabs.map(key => <button key={key} type="button" aria-pressed={!searching && section === key}
           onClick={() => filter(key)} aria-label={key === "all" ? "Все" : groups[key]}>
           {key === "all" ? "Все" : compact[key]}
@@ -144,7 +144,7 @@ export function Library({account, data, active, state, change, back}: Props) {
     {!sections.length && <div className="sheet-empty">
       <h2>{searching ? "Ничего не найдено" : "Избранное пусто"}</h2>
       <p>{searching ? "Проверьте название или попробуйте другой ингредиент." : "Откройте рецепт и нажмите «В избранное»."}</p>
-      <button type="button" onClick={() => filter("all")}>Все техкарты</button>
+      <button type="button" onClick={() => filter("all")}>Все напитки</button>
     </div>}
     {sections.map(({group,entries}) => <section key={group} className="menu-sheet" data-group={group}
       aria-labelledby={"group-" + group}>

@@ -13,7 +13,7 @@ type DailyLink = { day: string; key: string };
 type Page = { section: Section; daily?: DailyLink; book: IndexState; y?: number; canBack?: boolean };
 const titles = {
   schedule: "Смены", team: "Команда", payroll: "Зарплаты", requests: "Заявки",
-  history: "История", settings: "Товары и поставщики", book: "База знаний",
+  history: "История", settings: "Товары и поставщики", book: "Библиотека",
 };
 const bookKey = (account: string) => "st-book-area." + account;
 function fromURL(role: Role, account: string): Page {
@@ -179,7 +179,7 @@ export function Workspace({ account, role, name, job, suggestedShop, supplies, t
       </DraftContext.Provider>}
       <main ref={library} className="frame library" hidden={!open}>
         <Handbook account={account} admin={admin} active={open} state={book} change={change}
-          today={today} preferredZone={role === "barista" ? "barista" : "cashier"}
+          preferredZone={role === "barista" ? "barista" : "cashier"}
           version={supplies?.version} scrollY={page.y}
           back={() => page.canBack ? history.back() : list()} />
       </main>

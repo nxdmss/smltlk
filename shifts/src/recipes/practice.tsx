@@ -10,7 +10,7 @@ function CashPractice() {
   const target = bill - total;
   const done = amount === target;
   return <section className="practice-box">
-    <h3>Собери сдачу</h3>
+    <h3>Расчёт сдачи</h3>
     <p>Заказ на {total} ₽. Гость даёт {bill} ₽. Нажимай на номиналы, пока не наберёшь нужную сумму.</p>
     <div className="drill-keys">
       {[500,200,100,50,10].map(n => <button key={n} disabled={amount >= target} onClick={() => setAmount(amount+n)}>{n} ₽</button>)}
@@ -33,7 +33,7 @@ function DisplayPractice() {
     "Сегодня 12 мая. На витрине три партии одного печенья. Какую уберёшь с продажи до проверки?",
     "Какую из оставшихся партий поставишь ближе к гостю?",
     "Выбери партию для заднего ряда.",
-    "Готово! Партия без даты снята. Впереди печенье с ближайшим сроком, за ним — с более поздним.",
+    "Партия без даты снята. Впереди печенье с ближайшим сроком, за ним — с более поздним.",
   ];
   function select(index:number) {
     if (order[step] !== index) {
@@ -44,7 +44,7 @@ function DisplayPractice() {
     setHint("");
   }
   return <section className="practice-box">
-    <h3>Расставь партии</h3>
+    <h3>Ротация на витрине</h3>
     <p aria-live="polite">{tasks[step]}</p>
     <div className="drill-keys">
       {lots.map((label,i) => {
@@ -65,7 +65,7 @@ function DisplayPractice() {
 const shots = [
   [17,"Очень быстро. Водянистая чашка с резкой кислотностью."],
   [22,"Пока быстро. Чашке не хватает плотности."],
-  [27,"Баланс! Повтори пролив и проверь вкус ещё раз."],
+  [27,"Вкус сбалансирован. Повтори пролив и проверь вкус ещё раз."],
   [32,"Немного медленно. В послевкусии появилась сухость."],
   [37,"Очень медленно. Горечь перебивает сладость."],
 ] as const;
@@ -73,7 +73,7 @@ function GrindPractice() {
   const [index,setIndex] = useState(0);
   const [seconds,taste] = shots[index];
   return <section className="practice-box">
-    <h3>Настрой пролив</h3>
+    <h3>Настройка пролива</h3>
     <p>Учебная цель — 25–30 секунд. Доза и выход постоянны. Измени помол и сравни чашки.</p>
     <div className="trial-shot" role="status">
       <b>{seconds} с</b><span>{taste}</span>
@@ -83,7 +83,7 @@ function GrindPractice() {
       <button disabled={index === shots.length-1} onClick={() => setIndex(index+1)}>Мельче</button>
     </div>
     <div className="practice-status">
-      {index === 2 ? <b><Check/>В цель</b> : <span>На баре сверяйся с рецептом зерна.</span>}
+      {index === 2 ? <b><Check/>В пределах нормы</b> : <span>На баре сверяйся с рецептом зерна.</span>}
       <button onClick={() => setIndex(index < 3 ? 4 : 0)}><RotateCcw/>Другая проба</button>
     </div>
   </section>;
@@ -135,7 +135,7 @@ function RecipeDrill({filter}:{filter:boolean}) {
       {correct ? <button onClick={() => {cycle((round+1)%cases.length);check(false);set("");}}>Ещё пример</button>
         : <button disabled={!answer} onClick={() => check(true)}>Проверить расчёт</button>}
     </div>
-    {tested && <p role="status">{correct ? "Верно! " + showNumber(target) + " г." : filter ?
+    {tested && <p role="status">{correct ? "Верно, " + showNumber(target) + " г." : filter ?
       "Умножь норму на объём в миллилитрах и раздели на 1000." : "Умножь дозу на второе число в соотношении."}</p>}
   </section>;
 }

@@ -14,11 +14,11 @@ export type Navigation = {
   back: () => void;
 };
 type Props = Navigation & {
-  active: boolean; admin: boolean; version?: number; scrollY?: number; today: string; preferredZone: string;
+  active: boolean; admin: boolean; version?: number; scrollY?: number; preferredZone: string;
 };
-const titles = { techcards:"Напитки", food:"Еда и десерты", regulations:"Регламент", training:"Обучение", knowledge:"Библиотека знаний" };
+const titles = { techcards:"Напитки", food:"Еда и десерты", regulations:"Регламент", training:"Обучение", knowledge:"Материалы" };
 
-export function Handbook({ active, admin, version, scrollY, today, preferredZone, ...nav }: Props) {
+export function Handbook({ active, admin, version, scrollY, preferredZone, ...nav }: Props) {
   const { account, state, change, back } = nav;
   const { area, id } = state;
   const groups = useRef<HTMLDivElement>(null);
@@ -66,7 +66,7 @@ export function Handbook({ active, admin, version, scrollY, today, preferredZone
     const name = area === "techcards" ? book?.cards.find(c => c.id === id)?.name :
       area === "food" ? food?.cards.find(c => c.id === id)?.name :
       school?.courses.flatMap(c => c.lessons).find(l => l.id === id)?.title;
-    document.title = (name ? name + " · " : "") + (area === "techcards" ? "Техкарты" : titles[area]) + " · Small Talk";
+    document.title = (name ? name + " · " : "") + titles[area] + " · Библиотека · Small Talk";
   }, [active, area, id, book, food, school]);
   useLayoutEffect(() => {
     if (active && ready && scrollY) window.scrollTo(0,scrollY);
@@ -97,19 +97,18 @@ export function Handbook({ active, admin, version, scrollY, today, preferredZone
 
   if (!active && !ready) return null;
   return <div ref={groups}>
-    {!id && <div className="book-nav" role="group" aria-label="База знаний">
+    {!id && <div className="book-nav" role="group" aria-label="Библиотека">
       {(["techcards","food","regulations","training","knowledge"] as const).map(key =>
         <button key={key} aria-pressed={area === key} aria-label={titles[key]}
           onClick={() => change(initialBook(key))}>
-          {key === "food" ? "Еда" : key === "knowledge" ? "Библиотека" : titles[key]}
+          {key === "food" ? "Еда" : titles[key]}
         </button>)}
     </div>}
     {error ? <div className="book-status" role="alert">
       {error}<button className="secondary" onClick={() => setRetry(n => n + 1)}>Повторить</button>
     </div> : !ready ? <div className="book-status" role="status">Загружаем…</div> :
       section === "techcards" && book ? <Library {...nav} data={book} active={active}/> :
-      section === "regulations" && regulations ? <Regulations documents={regulations.documents}
-        account={account} today={today} preferredZone={preferredZone}/> :
+      section === "regulations" && regulations ? <Regulations documents={regulations.documents} preferredZone={preferredZone}/> :
       section === "food" && food ? <Foods {...nav} key={id} admin={admin} data={food} update={value => { mutation.current.food++; setFood(value); }} reload={() => setRetry(n => n+1)}/> :
       school && <Training {...nav} data={school} update={progress => { mutation.current.training++; setSchool(prev => prev && {...prev,progress}); }}/>}
   </div>;
