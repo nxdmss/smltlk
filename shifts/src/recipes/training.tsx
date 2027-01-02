@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { academyApi } from "../app/api";
 import { courseMap, matches, type Academy, type Progress } from "./academy";
-import { LessonReader, SubjectIcon } from "./lesson-reader";
+import { LessonReader } from "./lesson-reader";
+import { TrainingMap } from "./training-map";
 import { KnowledgeCheck } from "./knowledge-check";
 import type { Navigation } from "./handbook";
 import { initialBook, Lookup } from "./library";
@@ -41,80 +42,6 @@ function Knowledge({data, state, change}: Props) {
   </>;
 }
 
-function Program({levels,open,library}: { levels:Level[]; open:Open; library:()=>void }) {
-  const next = levels.find(l => l.current)?.current;
-  const practice = levels.find(l => !l.practiced);
-  const lessons = levels.flatMap(l => l.nodes.filter(n => n.lesson));
-  const finished = lessons.filter(n => n.done).length;
-  return <section className="school-program">
-    <div className="school-title">
-      <h1>Программа обучения</h1>
-      {next ? <button className="primary" onClick={() => open(next.id)}>
-        {!next.lesson ? "К экзамену" : finished ? "Продолжить" : "Начать обучение"}<ArrowRight/>
-      </button> : practice ? <button className="primary" onClick={() => open("demo-"+practice.course.id)}>
-        К практике<ArrowRight/>
-      </button> : <button className="primary" onClick={library}>К материалам<ArrowRight/></button>}
-    </div>
-    <div className="school-stats">
-      <span>Уроки <b>{finished}/{lessons.length}</b></span>
-      <span>Экзамены <b>{levels.filter(l => l.passed).length}/{levels.length}</b></span>
-      <span>Практика <b>{levels.filter(l => l.practiced).length}/{levels.length}</b></span>
-    </div>
-    <ol className="school-list">{levels.map(l => {
-      const current = next ? l.current === next : l === practice;
-      const done = l.nodes.filter(n => n.lesson && n.done).length;
-      return <li key={l.course.id}>
-        <button className="school-row" onClick={() => open("level-" + l.course.id)}
-          aria-current={current ? "step" : undefined} data-complete={l.practiced}>
-          <span className="subject-icon">{l.practiced ? <Check aria-hidden="true"/> : <SubjectIcon course={l.course.id}/>}</span>
-          <span className="school-name"><b>{l.course.title}</b>
-            {current && <span>{next?.title ?? "Практика с наставником"}</span>}
-          </span>
-          <small>{l.practiced ? "Пройдено" : l.passed ? "Осталась практика"
-            : l.current && !l.current.lesson ? "К экзамену"
-            : done ? done+" из "+l.course.lessons.length : l.course.lessons.length+" уроков"}</small>
-          <ChevronRight aria-hidden="true"/>
-        </button>
-      </li>;
-    })}</ol>
-  </section>;
-}
-
-function LevelPage({level,previous,open,back}: {level:Level; previous?:Level; open:Open; back:()=>void}) {
-  const {course,index,nodes,current,passed,practiced,unlocked} = level;
-  return <article className="learn-page">
-    <div className="recipe-tools"><button onClick={back}><ChevronLeft/>К программе</button></div>
-    <div className="learn-heading">
-      <p>Раздел {index+1}</p><h1>{course.title}</h1>
-    </div>
-    <p className="school-goal">{course.goal}</p>
-    {!unlocked && previous && <p className="school-notice">Уроки доступны для чтения. Для зачёта сначала сдай экзамен «{previous.course.title}».</p>}
-    <ol className="learn-stops">
-      {nodes.map(({id, title, done, lesson}, i) => {
-        const here = current?.id === id;
-        const locked = !done && !here && !lesson;
-        return <li key={id}>
-          <button className="learn-node" disabled={locked}
-            onClick={() => open(id)} aria-current={here ? "step" : undefined}>
-            <span className="list-index">{done ? <Check aria-hidden="true"/> : i+1}</span>
-            <b>{title}</b>
-            {done ? <small>{lesson ? "Пройдено" : "Сдан"}</small> :
-              here ? <small>{lesson ? "Текущий урок" : "Сдать"}</small> :
-              locked && <small>После уроков</small>}
-            {!locked && <ChevronRight aria-hidden="true"/>}
-          </button>
-        </li>;
-      })}
-      <li><button className="learn-node" aria-current={passed && !practiced ? "step" : undefined}
-        onClick={() => open("demo-"+course.id)}>
-        <span className="list-index">{practiced ? <Check aria-hidden="true"/> : nodes.length+1}</span>
-        <b>Практика с наставником</b>
-        {practiced && <small>Пройдено</small>}<ChevronRight aria-hidden="true"/>
-      </button></li>
-    </ol>
-  </article>;
-}
-
 function Demonstration({level,account,update,back,home}: Pick<Props,"account"|"update"|"back"> & {level:Level;home:()=>void}) {
   const {course,passed,practiced} = level;
   const { task, criteria } = course.demo;
@@ -140,28 +67,29 @@ function Demonstration({level,account,update,back,home}: Pick<Props,"account"|"u
     </div>
     {!passed ? <p className="school-notice">Задание доступно для подготовки. Отметить результат можно после экзамена.</p> :
       practiced ? <><p className="school-notice" role="status">Практика отмечена. Должность и допуск к сменам определяет администратор.</p>
-        <button className="primary" onClick={home}>К программе<ArrowRight/></button></> :
+        <button className="primary" onClick={home}>К карте<ArrowRight/></button></> :
       <><p className="school-notice">Отметь, что показал наставнику. Это твоя личная отметка о практике.</p>
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={!checks.every(Boolean) || busy} onClick={save}>
-          {busy ? "Сохраняем…" : "Отметить практику"}<Check/>
+          {busy ? "Сохраняем…" : "Отметить практику"}
         </button></>}
   </article>;
 }
 
 export function Training(props: Props) {
   const {data,state,change,back,account,update} = props;
+  const markerPosition = useRef<number | null>(null);
   const reading = state.area === "knowledge";
-  const levels = courseMap(data);
   const home = () => change(initialBook("training"));
   const open:Open = (id,push=true) => change({...state,id},push);
   const id = state.id;
   if (!id) return reading ? <Knowledge {...props}/> :
-    <Program levels={levels} open={open} library={() => change(initialBook("knowledge"))}/>;
-  const level = levels.find(l => id === "level-"+l.course.id || id === "demo-"+l.course.id || l.nodes.some(n => n.id===id));
-  if (!level) return <button className="secondary" onClick={back}>К программе</button>;
+    <TrainingMap data={data} selected={state.level} select={level => change({...state,level})} open={open}
+      markerPosition={markerPosition}/>;
+  const levels = courseMap(data);
+  const level = levels.find(l => id === "demo-"+l.course.id || l.nodes.some(n => n.id===id));
+  if (!level) return <button className="secondary" onClick={back}>К карте</button>;
   const {course,index} = level;
-  if (id === "level-"+course.id) return <LevelPage {...{level,back,open}} previous={levels[index-1]}/>;
   if (id === "demo-"+course.id) return <Demonstration key={id} {...{level,account,update,back,home}}/>;
   const node = level.nodes.find(n => n.id === id);
   const preview = reading || (!node?.done && level.current !== node);
@@ -178,7 +106,7 @@ export function Training(props: Props) {
   return <article className="learn-page" data-lesson={lesson && !reading}>
     <div className="recipe-tools">
       <button onClick={back}><ChevronLeft/>{reading ? "К материалам" : "Назад"}</button>
-      <button onClick={home}>К программе<ArrowRight/></button>
+      <button onClick={home}>К карте<ArrowRight/></button>
     </div>
     <div className="learn-heading">
       <p>{course.title}{lesson && " · Урок " + (course.lessons.indexOf(lesson)+1) + " из " + course.lessons.length}</p>
@@ -186,7 +114,7 @@ export function Training(props: Props) {
     </div>
     {preview && !reading && <p className="school-notice">Предпросмотр. Для зачёта пройди предыдущие этапы.</p>}
     <div className="learn-body" key={node.id}>
-      {lesson ? <LessonReader {...{lesson,reading,back}} course={course.id} check={preview ? undefined : check}/> : check()}
+      {lesson ? <LessonReader {...{lesson,reading,back}} check={preview ? undefined : check}/> : check()}
     </div>
   </article>;
 }

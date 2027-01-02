@@ -53,7 +53,7 @@ export function KnowledgeCheck({account,course,lesson,update,next,previous}: Pro
   return <section className="learn-check" ref={root} tabIndex={-1} aria-label={lesson ? "Проверка знаний" : "Экзамен"}>
     {result && graded ? <>
       <div className="check-result" data-passed={result.passed} role="status">
-        <h2>{result.passed && <Check aria-hidden="true"/>}{lesson ? result.passed ? "Урок пройден" : "Ответ неверный" :
+        <h2>{lesson ? result.passed ? "Урок пройден" : "Ответ неверный" :
           result.passed ? "Экзамен сдан" : "Экзамен не сдан"}</h2>
         {lesson ? <p>{result.feedback[0].why}</p> : <>
           <p>Верных ответов — {result.score} из {questions.length}.</p>

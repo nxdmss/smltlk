@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { courseMap, lessonPages, matches, type Course, type Progress } from "../recipes/academy";
+import { courseMap, trainingRoute, lessonPages, matches, type Course, type Progress } from "../recipes/academy";
 
 function course(id: string, ids: string[]): Course {
   const check = { prompt:"?", options:["a","b","c"] };
@@ -8,6 +8,34 @@ function course(id: string, ids: string[]): Course {
   return { id, title:id, goal:"", demo:{ task:"", criteria:[] }, lessons, exam:[check] };
 }
 const courses = [course("cash",["register","display"]),course("barista",["milk"])];
+
+test("The board previews a future level without changing the saved stop or unlocking its exam", () => {
+  const progress = { completed:["register"], passed:[], practiced:[] };
+  const preview = trainingRoute({courses,progress},"barista");
+  assert.equal(preview.level.course.id,"barista");
+  assert.equal(preview.level.unlocked,false);
+  assert.equal(preview.active?.current?.id,"display");
+  assert.equal(preview.finished,1);
+  assert.equal(preview.lessonCount,3);
+  assert.equal(trainingRoute({courses,progress},"old-level").level.course.id,"cash");
+  assert.deepEqual(progress,{ completed:["register"], passed:[], practiced:[] });
+});
+
+test("The map advances to the exam, next chapter, outstanding practice, then the finish", () => {
+  const progress:Progress = {completed:["register","display"],passed:[],practiced:[]};
+  const board = () => trainingRoute({courses,progress});
+  assert.equal(board().level.current?.id,"exam-cash");
+  progress.passed.push("cash");
+  assert.equal(board().level.current?.id,"milk");
+  progress.completed.push("milk");
+  progress.passed.push("barista");
+  progress.practiced.push("barista");
+  assert.equal(board().active?.course.id,"cash");
+  progress.practiced.push("cash");
+  assert.equal(board().active,undefined);
+  assert.equal(board().level.course.id,"barista");
+  assert.equal(board().practiced,2);
+});
 
 test("Lesson pages keep the instructions in order, place a scene after step two and omit grading in preview", () => {
   const steps = ["One","Two","Three","Four"].map(title => ({title, text:title}));

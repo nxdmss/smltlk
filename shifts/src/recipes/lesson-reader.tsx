@@ -1,29 +1,15 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowLeft, ArrowRight, Bean, Check, Coffee, Funnel, Gauge, List, ListOrdered, MessagesSquare,
-  Milk, ReceiptText, Settings2, Sparkles, SquareStack, UsersRound, type LucideIcon,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { lessonPages, type Lesson, type LessonCase } from "./academy";
 import { Practice } from "./practice";
 import { FurtherReading } from "./training-links";
-
-const subjects: Record<string, LucideIcon> = {
-  cash: ReceiptText, barista: Coffee, "station-pro": Settings2, "espresso-pro": Gauge,
-  "clean-pro": Sparkles, "sensory-pro": Bean, "milk-pro": Milk, "brew-pro": Funnel,
-  "service-pro": ListOrdered, "lead-pro": UsersRound,
-};
-
-export function SubjectIcon({course}: {course: string}) {
-  const Icon = subjects[course] ?? Coffee;
-  return <Icon aria-hidden="true"/>;
-}
 
 function ShiftCase({scenario}: {scenario: LessonCase}) {
   const [choice, select] = useState<number>();
   const outcome = choice === undefined ? undefined : scenario.options[choice];
   return <section className="lesson-case">
     <div className="case-scene">
-      <h2><MessagesSquare aria-hidden="true"/>На смене</h2>
+      <h2>На смене</h2>
       <p id="case-question">{scenario.prompt}</p>
     </div>
     <div className="case-options" role="group" aria-labelledby="case-question">
@@ -42,13 +28,12 @@ function ShiftCase({scenario}: {scenario: LessonCase}) {
 
 type Props = {
   lesson: Lesson;
-  course: string;
   reading: boolean;
   back: () => void;
   check?: (previous?: ReactNode) => ReactNode;
 };
 
-export function LessonReader({lesson,course,reading,back,check}: Props) {
+export function LessonReader({lesson,reading,back,check}: Props) {
   const [position, move] = useState(0);
   const [expanded, expand] = useState(false);
   const pages = lessonPages(lesson, Boolean(check));
@@ -82,7 +67,7 @@ export function LessonReader({lesson,course,reading,back,check}: Props) {
       <div className="lesson-mode-row">
         <b>{expanded ? "Весь урок" : "Шаг " + (index+1) + " из " + pages.length}</b>
         <button className="lesson-mode" onClick={() => expand(!expanded)}>
-          {expanded ? <><SquareStack/>По шагам</> : <><List/>Весь урок</>}
+          {expanded ? "По шагам" : "Весь урок"}
         </button>
       </div>
       {!expanded && <div className="step-track" role="group" aria-label="Шаги урока">
@@ -101,7 +86,7 @@ export function LessonReader({lesson,course,reading,back,check}: Props) {
       </> : page.kind === "step" && <section key={index} className="lesson-step">
         {index === 0 && <p className="step-intro">{lesson.intro}</p>}
         <div className="step-note">
-          <h2><SubjectIcon course={course}/>{page.title}</h2>
+          <h2>{page.title}</h2>
           <p>{page.text}</p>
         </div>
       </section>}

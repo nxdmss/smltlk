@@ -80,6 +80,21 @@ export function courseMap({courses, progress}: Academy) {
   });
 }
 
+// A visit to another level is just a preview. The next graded node always
+// comes from the employee's saved progress, including any outstanding practice.
+export function trainingRoute(data: Academy, selected?: string) {
+  const levels = courseMap(data);
+  const active = levels.find(l => l.current) ?? levels.find(l => !l.practiced);
+  const level = levels.find(l => l.course.id === selected) ?? active ?? levels[levels.length-1];
+  const lessons = levels.flatMap(l => l.nodes.filter(n => n.lesson));
+  return {
+    levels, active, level, lessonCount: lessons.length,
+    finished: lessons.filter(l => l.done).length,
+    passed: levels.filter(l => l.passed).length,
+    practiced: levels.filter(l => l.practiced).length,
+  };
+}
+
 // Keep searches local, including when a phone is offline after opening the library.
 const normalize = (s: string) => s.toLowerCase().replaceAll("ё", "е").replace(/[^a-zа-я0-9]+/g, " ").trim();
 export function matches(query: string, ...parts: string[]) {
