@@ -80,6 +80,24 @@ test("Only staff can open the course, shelf guide and regulations. Answer keys s
     assert.throws(() => db.perform(buyer, "academy", { action, account: "buyer" }), { status: 403 });
 });
 
+test("Each course opens with an ungraded shift situation and both choices explain the outcome", t => {
+  const { employee } = fixture(t);
+  const { courses: program, progress } = employee("load");
+  for (const { lessons, exam } of program) {
+    const scene = lessons[0].scenario;
+    assert.ok(scene?.prompt);
+    assert.ok(lessons.slice(1).every(l => !l.scenario));
+    assert.ok([...lessons.map(l => l.check), ...exam].every(q => q.prompt !== scene.prompt));
+    assert.equal(scene.options.length, 2);
+    assert.equal(scene.options.filter(option => option.ok).length, 1);
+    assert.ok(scene.options.every(option => option.label && option.feedback));
+    assert.notEqual(scene.options[0].label, scene.options[1].label);
+    assert.notEqual(scene.options[0].feedback, scene.options[1].feedback);
+  }
+  assert.throws(() => employee("lesson", { id:"case-opening", answer:0 }), { status:400 });
+  assert.deepEqual(employee("load").progress, progress);
+});
+
 test("Morning opening is published once for both roles, independently of training progress", t => {
   const f = fixture(t);
   const response = f.employee("regulations");

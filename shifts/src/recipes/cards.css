@@ -441,10 +441,21 @@ main.frame.library {
   width:100%;min-height:3.55em;padding:.75em 0;letter-spacing:-.02em;text-align:left;border-top:1px solid var(--line)
 }
 .school-list,.learn-stops,.material-section ul {border-bottom:1px solid var(--line)}
-.school-row b,.learn-node b,.material-row b {font-size:1.05em;line-height:1.3;font-weight:595;flex:1}
+.school-row b,.learn-node b,.material-row b {font-size:1.05em;line-height:1.3;font-weight:595}
+.school-name,.learn-node b {flex:1;min-width:0}
+.school-name>span {display:block;font-size:.9em;margin-top:.18em;color:var(--quiet);font-weight:460}
+.subject-icon,.learn-node .list-index {
+  display:grid;place-items:center;flex:none;margin-right:.82em;background:var(--soft);color:var(--quiet);
+  width:2.08em;height:2.08em
+}
+.school-row .subject-icon svg,.learn-node .list-index svg {margin:0;color:inherit;width:1.23em;height:1.23em}
+.school-row[data-complete=true] .subject-icon,.learn-node .list-index:has(svg) {background:var(--aqua);color:var(--aqua-ink)}
+.school-row[aria-current] .subject-icon,.learn-node[aria-current] .list-index {
+  background:var(--orange-fill);color:var(--fill-ink,var(--ink))
+}
 .school-row small,.learn-node small {font-size:.92em;letter-spacing:-.01em;flex:none;color:var(--quiet);margin-left:.6em}
 .school-row svg,.learn-node svg,.material-row svg {color:var(--quiet);width:1.1em;height:1.1em;margin-left:1em}
-:is(.school-row,.learn-node)[aria-current] :is(.list-index,small,svg) {color:var(--deeper);font-weight:600}
+:is(.school-row,.learn-node)[aria-current] > :is(small,svg) {color:var(--deeper);font-weight:600}
 :is(.school-row,.learn-node)[aria-current] b {font-weight:690}
 .learn-node:disabled {color:var(--quiet);opacity:1;padding-right:2.1em}
 .school-search {display:grid;grid-template-columns:2fr 1fr;gap:.5em;margin-top:1em}
@@ -476,7 +487,7 @@ main.frame.library {
 .learn-check {outline:none;border-top:1px solid var(--paper-line);padding:1.25em 0;scroll-margin:1em}
 .learn-check h2 {font-size:1.28em;line-height:1.27}
 .learn-check [role=alert],.food-editor [role=alert] {margin:.8em 0;color:var(--deeper)}
-.exam-head {margin-bottom:1.3em;font-size:.95em}
+.exam-head {font-size:.95em}
 .exam-head span {color:var(--quiet)}
 .answer-list {display:grid;margin:1.1em 0;border-bottom:1px solid var(--line)}
 .answer-list button {
@@ -484,12 +495,15 @@ main.frame.library {
   font-weight:455;line-height:1.4
 }
 .answer-list button span {font-weight:625;color:var(--quiet);width:1.1em;flex:none}
-.answer-list button[aria-pressed=true] {background:var(--paper);font-weight:600;box-shadow:inset 3px 0 var(--red)}
+.answer-list button[aria-pressed=true] {background:var(--peach);font-weight:600;box-shadow:inset 3px 0 var(--red)}
 .answer-list button[aria-pressed=true] span {color:var(--deeper)}
 .answer-list button>svg {margin-left:auto}
 .check-actions {gap:.5em;justify-content:flex-end}
 .learn-check :is(.primary,.secondary) {font-size:.97em;min-height:2.85em;padding:0 1em;white-space:normal}
-.check-result {margin-bottom:1.25em}
+.check-result {margin-bottom:1.1em;background:var(--peach);padding:1.1em}
+.check-result[data-passed=true] {background:var(--cold-tint,#dff5f8)}
+.check-result h2 {display:flex;align-items:center;gap:.45em}
+.check-result h2 svg {background:var(--aqua);color:var(--aqua-ink);padding:.16em;width:1.24em;height:1.24em}
 .check-result[data-passed=false] h2 {color:var(--deeper)}
 .exam-review {margin-top:1.5em}
 .exam-review h3 {margin-bottom:.6em}
@@ -528,7 +542,7 @@ main.frame.library {
 @media(hover:hover) {
   :is(.school-row,.learn-node,.material-row):enabled:hover b,.school-reading a:hover,
   .reg-rule summary:hover {color:var(--deeper)}
-  .answer-list button:enabled:hover {background:var(--paper)}
+  .answer-list button[aria-pressed=false]:enabled:hover {background:var(--paper)}
 }
 @media(max-width:740px) {
   .reg-layout,.school-program {margin-top:1.15em}
@@ -554,6 +568,8 @@ main.frame.library {
   .school-search .sheet-search input {min-height:44px}
   .material-row small {font-size:.88em}
   .learn-page .recipe-tools button {font-size:.93em}
+  .subject-icon,.learn-node .list-index {width:1.9em;height:1.9em;margin-right:.6em}
+  .school-name>span {font-size:.83em}
   .check-action {flex:1}
   .exam-head {font-size:.9em}
 }
@@ -564,4 +580,67 @@ main.frame.library {
   .learn-node small {max-width:5.7em;text-align:right}
   .learn-page .recipe-tools button {font-size:.86em}
   .learn-check :is(.primary,.secondary) {font-size:.92em}
+}
+
+/* Training only. The handbook keeps its continuous reading layout. */
+.learn-page[data-lesson=true] {max-width:42em}
+.lesson-controls {scroll-margin-top:1em}
+.lesson-mode-row,.lesson-mode,.step-track,.exam-track,.step-actions,.step-prev,.case-options button,
+.step-note h2,.case-scene h2 {display:flex;align-items:center}
+.lesson-mode-row {justify-content:space-between;font-size:.94em}
+.lesson-mode-row b {font-weight:620;font-variant-numeric:tabular-nums}
+.lesson-mode {gap:.4em;min-height:42px;font-weight:550;color:var(--quiet)}
+.lesson-mode svg,.case-scene svg {height:1.18em;width:1.18em}
+.step-track,.exam-track {margin:-.47em -.13em .48em}
+.step-track button,.exam-track span {flex:1;min-width:0;padding:0 .13em;min-height:2em}
+.step-track button::before,.exam-track span::before {content:"";display:block;width:100%;height:.31em;background:var(--outline)}
+.step-track [data-behind=true]::before,.exam-track [data-answered=true]::before {background:var(--aqua)}
+.step-track [aria-current]::before,.exam-track [data-current=true]::before {background:var(--red)}
+.exam-track {margin:.75em -.13em 1.15em}
+.exam-track span {min-height:0}
+.lesson-panel,.learn-manual {outline:0}
+.step-intro {line-height:1.48;color:var(--quiet);margin-bottom:1em}
+.step-note,.case-scene,.lesson-panel .learn-practice {
+  padding:clamp(1.05em,3.8vw,1.55em);background:var(--peach)
+}
+.step-note {min-height:11.2em}
+.step-note h2,.case-scene h2,.lesson-panel .learn-practice h3 {
+  font-size:1.29em;line-height:1.22;letter-spacing:-.03em;gap:.55em;font-weight:690
+}
+.step-note svg {width:1.23em;height:1.23em}
+.step-note p,.case-scene p,.lesson-panel .learn-practice p {
+  margin-top:.68em;font-size:1.09em;line-height:1.5;text-wrap:pretty
+}
+.step-actions {margin-top:.7em;gap:.45em}
+.step-actions .primary,.step-prev {min-height:3em;font-weight:605;font-size:1em}
+.step-actions .primary,.lesson-deck .learn-check .primary {
+  flex:1;justify-content:space-between;min-height:3em;font-size:1em;padding:0 1.25em
+}
+.step-prev {background:var(--soft);justify-content:center;min-width:3.3em;gap:.55em}
+.case-scene,.lesson-panel .learn-practice {background:var(--cold-tint,#dff5f8);border:none}
+.case-scene h2 {font-size:1.08em;color:var(--blue-text,#155461)}
+.case-options {margin-top:.48em;display:grid;gap:.38em}
+.case-options button {
+  min-height:3.15em;gap:.8em;padding:.7em .84em;text-align:left;background:var(--soft);font-weight:550;line-height:1.36
+}
+.case-options button span {color:var(--quiet);font-weight:660}
+.case-options [data-ok=true] {background:var(--cold-tint,#dff5f8);box-shadow:inset 3px 0 var(--aqua)}
+.case-options [data-ok=false] {background:var(--peach);box-shadow:inset 3px 0 var(--red)}
+.case-feedback {line-height:1.46;margin-top:.9em}
+.case-feedback b {color:var(--blue-text,#155461);display:block;margin-bottom:.17em}
+.case-feedback[data-ok=false] b {color:var(--deeper)}
+.learn-manual .lesson-case {margin:1em 0 1.4em}
+.lesson-panel .practice-box,.lesson-panel .learn-check {padding-top:0;border-top:none}
+.lesson-panel .learn-check {padding-bottom:0}
+.lesson-panel .school-reading {margin-top:1em}
+.lesson-panel .learn-practice+.school-reading {border:0}
+@media (hover:hover) {
+  .lesson-mode:hover,.step-prev:hover {color:var(--deeper)}
+  .step-track button:hover::before {background:var(--ink)}
+  .case-options button:hover {box-shadow:inset 3px 0 var(--ink)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .lesson-step,.case-feedback,.check-result,.lesson-panel>div:not([hidden]) {animation:show-step .17s ease-out}
+  .step-track button::before {transition:background .16s}
+  @keyframes show-step {from {transform:translateY(.28em);opacity:.5} to {transform:none;opacity:1}}
 }

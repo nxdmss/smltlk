@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { courseMap, matches, type Course, type Progress } from "../recipes/academy";
+import { courseMap, lessonPages, matches, type Course, type Progress } from "../recipes/academy";
 
 function course(id: string, ids: string[]): Course {
   const check = { prompt:"?", options:["a","b","c"] };
@@ -8,6 +8,18 @@ function course(id: string, ids: string[]): Course {
   return { id, title:id, goal:"", demo:{ task:"", criteria:[] }, lessons, exam:[check] };
 }
 const courses = [course("cash",["register","display"]),course("barista",["milk"])];
+
+test("Lesson pages keep the instructions in order, place a scene after step two and omit grading in preview", () => {
+  const steps = ["One","Two","Three","Four"].map(title => ({title, text:title}));
+  const lesson = { ...courses[0].lessons[0], steps };
+  const scenario = { prompt:"?", options:[{label:"A", feedback:"a", ok:true},{label:"B", feedback:"b", ok:false}] };
+  const preview = lessonPages({ ...lesson, scenario }, false);
+  assert.deepEqual(preview.map(p => p.kind), ["step","step","case","step","step","practice"]);
+  assert.deepEqual(preview.filter(p => p.kind === "step").map(p => p.text), steps.map(s => s.text));
+  assert.deepEqual(lessonPages({ ...lesson, scenario }, true).slice(0,-1), preview);
+  assert.deepEqual(lessonPages(lesson,true).map(p => p.kind), ["step","step","step","step","practice","check"]);
+});
+
 const current = (progress: Omit<Progress, "practiced">) => courseMap({courses,progress:{ ...progress, practiced:[] }}).flatMap(l => l.current ? [l.current.id] : []);
 
 test("The map highlights the next required step and keeps barista locked until cashier certification", () => {

@@ -1,4 +1,5 @@
 import { courses } from "./course.mjs";
+import { lessonCases } from "./lesson-cases.mjs";
 import { foodCards } from "./food.mjs";
 import { regulations } from "./regulations.mjs";
 
@@ -7,7 +8,8 @@ import { regulations } from "./regulations.mjs";
 const question = ({ prompt, options }) => ({ prompt, options });
 const library = courses.map(({ id, title, goal, demo, lessons, exam }) => ({
   id, title, goal, demo,
-  lessons: lessons.map(lesson => ({ ...lesson, check: question(lesson.check) })),
+  // Practice scenarios have local feedback and never enter the graded route.
+  lessons: lessons.map(lesson => ({ ...lesson, scenario: lessonCases[lesson.id], check: question(lesson.check) })),
   exam: exam.map(question),
 }));
 const route = courses.flatMap(course => [

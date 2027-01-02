@@ -27,14 +27,30 @@ export type Regulation = {
 export type RegulationBook = { documents: Regulation[] };
 
 export type Question = { prompt: string; options: string[] };
+export type LessonCase = {
+  prompt: string;
+  options: { label:string; feedback:string; ok:boolean }[];
+};
 export type Lesson = {
   id: string;
   title: string;
   intro: string;
   steps: { title: string; text: string }[];
+  scenario?: LessonCase;
   practice: string;
   check: Question;
 };
+type LessonPage =
+  | { kind: "step"; title: string; text: string }
+  | { kind: "case" | "practice" | "check"; title: string };
+
+export function lessonPages(lesson: Lesson, withCheck: boolean) {
+  const pages: LessonPage[] = lesson.steps.map(step => ({ ...step, kind: "step" }));
+  if (lesson.scenario) pages.splice(2, 0, { kind:"case", title:"На смене" });
+  pages.push({ kind:"practice", title:"Задание на смену" });
+  if (withCheck) pages.push({ kind:"check", title:"Проверка знаний" });
+  return pages;
+}
 export type Course = {
   id: string; title: string; goal: string;
   demo: { task: string; criteria: string[] };
