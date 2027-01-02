@@ -167,7 +167,7 @@ export function application(db, pushReady = () => false) {
       res.setHeader("X-Robots-Tag", "noindex, nofollow");
       res.setHeader(
         "Content-Security-Policy",
-        `default-src 'self'; frame-ancestors 'none'; script-src 'self' 'sha256-${reloadHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'`,
+        `default-src 'self'; frame-ancestors 'none'; script-src 'self' 'sha256-${reloadHash}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; connect-src 'self'${req.url.split('?')[0] === '/' ? ' https://docs.google.com/spreadsheets/ https://*.googleusercontent.com/export/' : ''}`,
       );
       res.setHeader(
         "Permissions-Policy",

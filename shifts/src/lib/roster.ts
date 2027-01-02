@@ -39,6 +39,8 @@ import {
 import { assignmentError, canStaff, sameAssignment, skillNames, staffLabels, validBadge, validSkill } from "./skills";
 import { effectiveRates, hourlyRate } from "./pay";
 import { applyPlan, cleanPlanPreference } from "./plan-draft";
+import { validSheetId } from "./sheet-source";
+import { applyImportDraft } from "./import-draft";
 import { sheetColors, validSheetColor } from "./sheet-color";
 import { Invalid, check, notify } from "./events";
 export { Invalid };
@@ -351,8 +353,9 @@ export function applyChange(
   } else {
     publishedDay = changeSchedule(d, c, profile, owner, now);
   }
-  // Planner operations must not affect published exchanges or inboxes.
-  if (c.type !== "planDraft" && c.type !== "clearPlan" && c.type !== "planPriority") removeInvalidSwaps(d, now);
+  // Planning and importing must not affect published exchanges or inboxes.
+  if (c.type !== "sheetSource" && c.type !== "importDraft" && c.type !== "planDraft" && c.type !== "clearPlan" && c.type !== "planPriority")
+    removeInvalidSwaps(d, now);
   return publishedDay;
 }
 
@@ -369,6 +372,15 @@ function changeSchedule(
     return;
   }
   check(owner, "Изменять график может только администратор.");
+  if (c.type === "sheetSource") {
+    if (c.id === null) delete d.sheetSource;
+    else {
+      check(validSheetId(c.id), "Проверьте ссылку на таблицу.");
+      d.sheetSource = c.id;
+    }
+    return;
+  }
+  if (c.type === "importDraft") return applyImportDraft(d, c, now, uid);
   if (c.type === "planPriority") {
     const person = d.people.find(p => p.id === c.who);
     check(

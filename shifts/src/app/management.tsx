@@ -13,6 +13,7 @@ import {
   Trash2,
   CalendarCheck2,
   Calculator,
+  FileInput,
   UserRoundSearch,
 } from "lucide-react";
 import {
@@ -40,6 +41,7 @@ import { type Duty } from "@/lib/full-shifts";
 import { patternChanges } from "@/lib/weekly";
 import { Arrows, Modal, Message } from "./ui";
 import { Edit, type Save } from "./shift-forms";
+import { SheetImport } from "./sheet-import";
 import { AutoPlan } from "./auto-plan";
 import { Team } from "./team";
 import { Assignee, WeekTime, WeekJump } from "./week-tools";
@@ -67,7 +69,7 @@ type Popup =
   | { type: "pick" | "shift"; s: Shift }
   | { type: "cover"; s: Duty }
   | { type: "hours"; shop: number }
-  | { type: "plan" }
+  | { type: "plan" | "import" }
   | { type: "publishMonth" }
   | { type: "publish" | "discard" | "copy" | "menu" | "jump" };
 
@@ -107,6 +109,11 @@ export function Management({ view, focus, setFocus, mutate, busy, team, payroll,
   useLayoutEffect(() => {
     if (shortcut?.to === "calculator") open({ type: "plan" });
   }, [shortcut]);
+  function showDraft(day: string) {
+    layout.select(true);
+    sheetPoint(-1);
+    jump(day);
+  }
   function stepPeriod(step: number) {
     if (!layout.table) return jump(add(focus, step * 7));
     const next = stepMonth(focus, step);
@@ -332,14 +339,10 @@ export function Management({ view, focus, setFocus, mutate, busy, team, payroll,
           )}
         </>
       )}
-      {pop?.type === "plan" ? (
-        <AutoPlan view={view} focus={focus} busy={busy} mutate={mutate}
-          close={() => open(null)}
-          saved={day => {
-            layout.select(true);
-            sheetPoint(-1);
-            jump(day);
-          }} />
+      {pop?.type === "import" ? (
+        <SheetImport {...{view, focus, busy, mutate}} close={() => open(null)} saved={showDraft}/>
+      ) : pop?.type === "plan" ? (
+        <AutoPlan {...{view, focus, busy, mutate}} close={() => open(null)} saved={showDraft}/>
       ) : pop && (
         <Modal
           key={pop.type}
@@ -406,6 +409,9 @@ export function Management({ view, focus, setFocus, mutate, busy, team, payroll,
                 )}
                 <button onClick={() => open({ type: "plan" })}>
                   <Calculator /> Рассчитать график
+                </button>
+                <button onClick={() => open({ type: "import" })}>
+                  <FileInput /> Импорт графика
                 </button>
                 {!layout.table && <>
                   {!draft && canCopy && (

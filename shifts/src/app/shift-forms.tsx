@@ -372,8 +372,9 @@ function ProfileLocation({ value = {}, onChange }: {
   );
 }
 
-export function Profile({ p, automatic, month, save, busy, error, setDirty }: FormProps & {
+export function Profile({ p, sheetName, automatic, month, save, busy, error, setDirty }: FormProps & {
   p: Person;
+  sheetName?: string;
   automatic: string;
   month: string;
   setDirty: (changed: boolean) => void;
@@ -460,6 +461,7 @@ export function Profile({ p, automatic, month, save, busy, error, setDirty }: Fo
             value={person.name}
             onChange={(e) => set({ ...person, name: e.target.value })}
           />
+          {sheetName && sheetName !== p.name && p.name === person.name && <small>В таблице · {sheetName}</small>}
           {p.priorName && <small>Раньше в графике · {p.priorName}</small>}
         </label>
         <SheetColor

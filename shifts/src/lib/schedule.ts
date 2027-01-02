@@ -46,6 +46,7 @@ export type PendingSwap = {
   seen: boolean;
 };
 export type Data = {
+  sheetSource?: string; // Saved Google Sheet ID, visible to the admin only.
   planSettings?: Record<string, PlanSettings & { rules: import("./plan-rules").PlanRule[] }>;
   swaps?: PendingSwap[];
   patterns?: Record<string, WeekPattern>;
@@ -101,8 +102,10 @@ export type PlanSlot = [number, number, 0 | 1 | 2, "Э" | "К", number];
 export type PlanReset = { from: string; scope: "auto" | "all"; count: number };
 export type PlanSettings = { from: string; allowFull: boolean; excluded: string[] };
 export type Change =
+  | { type: "sheetSource"; id: string | null }
   | { type: "planPriority"; who: string; shop: number; priority: NonNullable<PlanPreference["priority"]> }
   | { type: "planDraft"; month: string; people: string[]; slots: PlanSlot[]; requestText?: string; reset?: PlanReset; settings?: PlanSettings }
+  | { type: "importDraft"; month: string; people: string[]; slots: PlanSlot[] }
   | { type: "clearPlan"; month: string; reset: PlanReset }
   | { type: "publishMonth"; month: string }
   | { type: "save"; week: string; item: Shift; dates: string[] }

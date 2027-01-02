@@ -1837,3 +1837,45 @@
   .shifts-head nav {gap: 8px}
   .shifts-head .account > .icon svg {width: 20px; height: 20px}
 }
+
+/* Schedule import */
+dialog:has(.sheet-import) {width:min(560px,100vw)}
+.sheet-import {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.sheet-import :is(form,.import-paste) {display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.sheet-import label,.import-help summary {font-weight:620;font-size:.95rem}
+.sheet-import :is(p,small) {font-size:.87rem;line-height:1.42;color:var(--secondary-text,#575d62)}
+.sheet-import :is(input[type=url],select,textarea) {
+  display:block;width:100%;min-width:0;background:var(--paper);color:var(--ink);
+  height:46px;padding:0 10px;border:0;border-bottom:1px solid var(--outline);font-size:1rem
+}
+.sheet-import input[type=file] {display:none}
+.sheet-import textarea {height:auto;padding:10px;resize:vertical;font:inherit}
+.import-input,.import-pick {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.import-actions {display:flex;gap:6px}
+.import-actions>* {flex:1;min-width:0}
+.sheet-import :is(.primary,.secondary) {padding:0 13px;white-space:normal}
+.import-help {border-top:1px solid var(--line);padding-top:12px}
+.import-help summary {cursor:pointer}
+.import-help p,.import-help .spread {margin-top:8px}
+.import-help .spread {font-size:.87rem}
+.import-link {font-size:.87rem;font-weight:580;min-height:32px;color:var(--deeper);flex-shrink:0;text-decoration:underline;text-underline-offset:.2em}
+.import-total {border-top:1px solid var(--line);padding-top:12px}
+.import-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.import-tabs button {padding:9px 10px;font-size:.84rem;font-weight:540;line-height:1.2;background:var(--soft)}
+.import-tabs b {display:block;font-size:1.35rem;letter-spacing:-.03em;margin-bottom:4px}
+.import-tabs button[aria-pressed=true] {background:var(--ink);color:var(--surface)}
+.import-tabs button:first-child[aria-pressed=true] {background:var(--orange-fill);color:var(--fill-ink,var(--ink))}
+.import-tabs button:nth-child(2)[aria-pressed=true] {background:var(--aqua);color:var(--aqua-ink)}
+.import-rows {max-height:clamp(195px,36dvh,410px);overflow-y:auto;overscroll-behavior:contain}
+.import-row {border-top:1px solid var(--line);padding:10px 0}
+.import-row>small {display:block;font-size:.79rem}
+.import-row .spread {min-height:32px}
+.import-row .spread small {text-align:right}
+.import-issue {display:block;font-size:.87rem;color:var(--deeper);margin:2px 0 6px}
+.import-pick {grid-template-columns:minmax(0,1fr) 80px}
+.import-footer {display:grid;gap:10px}
+@media (max-width:520px) {
+  .import-tabs button {font-size:.78rem;padding:8px 5px}
+  .sheet-import :is(.secondary,.primary) {padding-inline:9px;font-size:.89rem}
+  .sheet-import {gap:10px}
+}
