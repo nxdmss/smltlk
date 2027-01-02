@@ -1,7 +1,7 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { academyApi } from "../app/api";
-import { courseMap, matches, type Academy, type Progress } from "./academy";
+import { courseMap, courseStops, matches, type Academy, type Progress } from "./academy";
 import { LessonReader } from "./lesson-reader";
 import { TrainingMap } from "./training-map";
 import { KnowledgeCheck } from "./knowledge-check";
@@ -78,14 +78,12 @@ function Demonstration({level,account,update,back,home}: Pick<Props,"account"|"u
 
 export function Training(props: Props) {
   const {data,state,change,back,account,update} = props;
-  const markerPosition = useRef<number | null>(null);
   const reading = state.area === "knowledge";
   const home = () => change(initialBook("training"));
   const open:Open = (id,push=true) => change({...state,id},push);
   const id = state.id;
   if (!id) return reading ? <Knowledge {...props}/> :
-    <TrainingMap data={data} selected={state.level} select={level => change({...state,level})} open={open}
-      markerPosition={markerPosition}/>;
+    <TrainingMap data={data} selected={state.level} select={level => change({...state,level})} open={open}/>;
   const levels = courseMap(data);
   const level = levels.find(l => id === "demo-"+l.course.id || l.nodes.some(n => n.id===id));
   if (!level) return <button className="secondary" onClick={back}>К карте</button>;
@@ -96,6 +94,8 @@ export function Training(props: Props) {
   if (!node || (preview && !node.lesson))
     return <div className="book-status">Этап пока закрыт.<button className="secondary" onClick={back}>Назад</button></div>;
   const {lesson} = node;
+  const stop = lesson && !reading ? courseStops(level).find(s => s.nodes.includes(node)) : undefined;
+  const lessons = stop?.nodes.flatMap(n => n.lesson ? [n.lesson] : []) ?? course.lessons;
   const check = (previous?: ReactNode) => <KnowledgeCheck {...{account,course,lesson,update,previous}}
     next={progress => {
       if (!lesson) return open("demo-"+course.id,false);
@@ -109,7 +109,7 @@ export function Training(props: Props) {
       <button onClick={home}>К карте<ArrowRight/></button>
     </div>
     <div className="learn-heading">
-      <p>{course.title}{lesson && " · Урок " + (course.lessons.indexOf(lesson)+1) + " из " + course.lessons.length}</p>
+      <p>{stop?.title ?? course.title}{lesson && " · Урок " + (lessons.indexOf(lesson)+1) + " из " + lessons.length}</p>
       <h1>{lesson?.title ?? "Экзамен"}</h1>
     </div>
     {preview && !reading && <p className="school-notice">Предпросмотр. Для зачёта пройди предыдущие этапы.</p>}

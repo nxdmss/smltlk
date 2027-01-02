@@ -80,15 +80,35 @@ export function courseMap({courses, progress}: Academy) {
   });
 }
 
-// A visit to another level is just a preview. The next graded node always
-// comes from the employee's saved progress, including any outstanding practice.
+// The register and display are separate stops but share one exam and practice.
+// Keep the course and lesson IDs (and the server's grading order) intact.
+export function courseStops(level: ReturnType<typeof courseMap>[number]) {
+  const { course, nodes, current } = level;
+  const split = course.id === "cash" ? nodes.findIndex(n => n.lesson?.id === "display") : -1;
+  const stop = (id: string, title: string, goal: string, group: typeof nodes) => {
+    const hasExam = group.some(n => !n.lesson);
+    return {
+      ...level, id, title, goal, nodes:group, hasExam,
+      current:current && group.includes(current) ? current : undefined,
+      complete:hasExam ? level.passed : group.every(n => n.done),
+    };
+  };
+  if (split <= 0) return [stop(course.id, course.title, course.goal, nodes)];
+  const register = stop("cash", "Касса", "Прими заказ, проверь оплату и разберись с возвратами.", nodes.slice(0,split));
+  const display = stop("cash-display", "Витрина десертов",
+    "Проверь маркировку, подготовь витрину и передай смену. В конце — общий экзамен по кассе и витрине.", nodes.slice(split));
+  return [register, {...display, unlocked:level.unlocked && register.complete}];
+}
+
+// Previewing a stop never changes the next graded node.
 export function trainingRoute(data: Academy, selected?: string) {
   const levels = courseMap(data);
-  const active = levels.find(l => l.current) ?? levels.find(l => !l.practiced);
-  const level = levels.find(l => l.course.id === selected) ?? active ?? levels[levels.length-1];
+  const stops = levels.flatMap(courseStops);
+  const active = stops.find(s => s.current) ?? stops.find(s => s.hasExam && !s.practiced);
+  const level = stops.find(s => s.id === selected) ?? active ?? stops[stops.length-1];
   const lessons = levels.flatMap(l => l.nodes.filter(n => n.lesson));
   return {
-    levels, active, level, lessonCount: lessons.length,
+    levels, stops, active, level, lessonCount: lessons.length,
     finished: lessons.filter(l => l.done).length,
     passed: levels.filter(l => l.passed).length,
     practiced: levels.filter(l => l.practiced).length,

@@ -1,107 +1,70 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useRef } from "react";
 import { ArrowRight } from "lucide-react";
-import { courseMap, trainingRoute, type Academy } from "./academy";
-import { alongTrail, station, locationOnMap, extraHeight, mapHeight, mapWidth } from "./map-path";
-import { CoffeeTown, Cup } from "./coffee-town";
+import { trainingRoute, type Academy } from "./academy";
+import { mapWidth, mapHeight, station, rail } from "./map-path";
+import { MapObject, itemFor } from "./map-objects";
 
-type Level = ReturnType<typeof courseMap>[number];
+type Stop = ReturnType<typeof trainingRoute>["stops"][number];
 type Props = {
   data: Academy;
   selected?: string;
   select: (id?: string) => void;
   open: (id: string) => void;
-  markerPosition: RefObject<number | null>;
 };
 
 const twoDigits = (n: number) => String(n).padStart(2, "0");
-function Board({levels,active,selected,choose,markerPosition}: Pick<Props,"markerPosition"> & {
-  levels:Level[]; active?:Level; selected:Level; choose:(level:Level)=>void;
+function Board({stops,active,selected,choose}: {
+  stops: Stop[]; active?: Stop; selected: Stop; choose: (stop: Stop) => void;
 }) {
-  const extra = extraHeight(levels.length);
-  const [night,setNight] = useState(() => document.documentElement.dataset.theme === "dark");
-  const [play,setPlay] = useState<"cat"|"duck">();
-  const timer = useRef<number | undefined>(undefined);
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    const sync = new MutationObserver(() => setNight(root.dataset.theme === "dark"));
-    sync.observe(root,{attributes:true,attributeFilter:["data-theme"]});
-    return () => {sync.disconnect();window.clearTimeout(timer.current);};
-  },[]);
-  function greet(who:"cat"|"duck") {
-    window.clearTimeout(timer.current);
-    setPlay(who);
-    timer.current=window.setTimeout(() => setPlay(undefined),2600);
-  }
-  const marker = useRef<HTMLDivElement>(null);
   const buttons = useRef<HTMLDivElement>(null);
-  function point(i:number) {
-    return locationOnMap(station(i),extra);
-  }
-
-  useLayoutEffect(() => {
-    const from = markerPosition.current, to = selected.index;
-    markerPosition.current = to;
-    const pawn = marker.current;
-    if (from == null || from === to || !pawn?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const frames:Keyframe[] = [];
-    const direction = Math.sign(to-from);
-    for (let i=from; i!==to; i+=direction) {
-      for(let step=0;step<8;step++){
-        const t=step/8;
-        const pos=direction>0 ? alongTrail(i,t) : alongTrail(i-1,1-t);
-        frames.push(locationOnMap({...pos,y:pos.y-3*Math.abs(Math.sin(t*Math.PI*2))},extra));
-      }
-    }
-    const jump = pawn.animate([...frames,point(to)], {
-      duration:Math.min(1050,200+Math.abs(to-from)*115), easing:"ease-in-out",
-    });
-    return () => jump.cancel();
-  },[selected.index,extra,markerPosition]);
-
-  return <div className="town-board" role="group" aria-label="Карта уровней" ref={buttons}
-    data-play={play} data-night={night} style={{aspectRatio:mapWidth+" / "+(mapHeight+extra)}}>
-    <CoffeeTown count={levels.length} passed={levels.filter(l=>l.passed).length}
-      night={night} toggle={()=>setNight(n=>!n)} play={greet}/>
-    {levels.map(level => {
-      const i=level.index;
-      const title=twoDigits(i+1)+" · "+level.course.title;
-      const here=level===selected;
-      return <button className="map-level" key={level.course.id} style={point(i)}
-        aria-label={title+(level.practiced ? ", пройдено" : level.passed ? ", осталась практика" : "")}
-        aria-controls="level-panel" aria-current={level===active ? "step" : undefined}
-        aria-pressed={here} data-passed={level.passed} title={title}
-        onClick={() => choose(level)}
+  const height = mapHeight(stops.length);
+  return <div className="town-board" role="group" aria-label="Карта этапов" ref={buttons}
+    style={{aspectRatio:mapWidth+" / "+height}}>
+    <svg className="map-rail" viewBox={`0 0 ${mapWidth} ${height}`} aria-hidden="true">
+      {stops.slice(0,-1).map((s,i) => <path key={s.id} data-complete={s.complete} d={rail(i)}/>)}
+    </svg>
+    {stops.map((stop,i) => {
+      const {x,y} = station(i);
+      const item = itemFor(stop.id);
+      const title = twoDigits(i+1)+" · "+stop.title;
+      const status = !stop.complete ? "" : stop.hasExam && !stop.practiced ? ", осталась практика" : ", пройдено";
+      return <button className="map-level" key={stop.id} style={{left:x/mapWidth*100+"%",top:y/height*100+"%"}}
+        aria-label={title+status} title={title} aria-controls="level-panel" data-item={item}
+        aria-current={stop===active ? "step" : undefined} aria-pressed={stop===selected} data-passed={stop.complete}
+        onClick={() => choose(stop)}
         onKeyDown={event => {
-          const delta=({ ArrowLeft:-1, ArrowDown:-1, ArrowUp:1, ArrowRight:1 } as Record<string,number>)[event.key];
+          const delta=({ ArrowLeft:-1, ArrowDown:1, ArrowUp:-1, ArrowRight:1 } as Record<string,number>)[event.key];
           if (!delta) return;
           event.preventDefault();
-          const target=levels[i+delta];
+          const target=stops[i+delta];
           if (!target) return;
           choose(target);
           buttons.current?.querySelectorAll<HTMLButtonElement>(".map-level")[i+delta]?.focus();
         }}>
-        <svg viewBox="0 0 36 32" aria-hidden="true">
-          <rect x="4" y="6" width="28" height="20" fill="var(--tile)" stroke="#212227" strokeWidth="1.7"/>
-          <text x="18" y="20" textAnchor="middle" fill="#141921">{twoDigits(i+1)}</text>
+        <svg viewBox="0 0 80 100" aria-hidden="true">
+          <g transform="translate(8 0)"><MapObject item={item}/></g>
+          <rect x="21" y="71" width="38" height="26" fill="var(--tile)"/>
+          <text x="40" y="90" textAnchor="middle" fill="var(--number)">{twoDigits(i+1)}</text>
         </svg>
       </button>;
     })}
-    <span role="status" className="map-whisper">{play==="cat" ? "Кот мурлычет" : play==="duck" ? "За уткой поплыли три утёнка" : ""}</span>
-    <div className="town-marker" ref={marker} style={point(selected.index)}><Cup/></div>
   </div>;
 }
 
-export function TrainingMap({data,selected,select,open,markerPosition}:Props) {
+export function TrainingMap({data,selected,select,open}:Props) {
   const panel = useRef<HTMLElement>(null);
-  const {levels,active,level,lessonCount,finished,passed,practiced} = trainingRoute(data,selected);
+  const {levels,stops,active,level,lessonCount,finished,passed,practiced} = trainingRoute(data,selected);
   if (!level) return <p className="book-status">Уроков пока нет.</p>;
-  const {course,index,nodes,current,unlocked} = level;
+  const {course,index,nodes,current,unlocked,hasExam} = level;
+  const step = stops.indexOf(level);
   const demo = "demo-"+course.id;
-  const suggested = current?.id ?? (level.passed && !level.practiced ? demo : nodes[0].id);
-  const action = level.practiced ? "Повторить" : level.passed ? "К практике" : !unlocked ? "Посмотреть урок" :
-    !current?.lesson ? "К экзамену" : finished ? "Продолжить" : "Начать обучение";
-  const home = active ?? levels[levels.length-1];
-  const count = course.lessons.length;
+  const needsPractice = hasExam && level.passed && !level.practiced;
+  const suggested = current?.id ?? (needsPractice ? demo : nodes[0].id);
+  const action = needsPractice ? "К практике" : level.complete ? "Повторить" :
+    !unlocked ? "Посмотреть урок" : !current?.lesson ? "К экзамену" :
+    finished ? "Продолжить" : "Начать обучение";
+  const home = active ?? stops[stops.length-1];
+  const count = nodes.filter(node => node.lesson).length;
   const done = nodes.filter(node => node.done && node.lesson).length;
   return <section className="school-program">
     <div className="school-title">
@@ -110,9 +73,9 @@ export function TrainingMap({data,selected,select,open,markerPosition}:Props) {
     </div>
     <div className="school-map">
       <div className="map-field">
-        <Board levels={levels} active={active} selected={level} markerPosition={markerPosition}
+        <Board stops={stops} active={active} selected={level}
           choose={choice => {
-            if (level !== choice) return select(choice === home ? undefined : choice.course.id);
+            if (level !== choice) return select(choice === home ? undefined : choice.id);
             panel.current?.querySelector<HTMLButtonElement>(".primary")?.focus({preventScroll:true});
             panel.current?.scrollIntoView({block:"nearest",
               behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
@@ -124,14 +87,16 @@ export function TrainingMap({data,selected,select,open,markerPosition}:Props) {
       </div>
       <section id="level-panel" ref={panel} className="level-panel" aria-labelledby="level-title">
         <div className="level-meta">
-          <span>Уровень {twoDigits(index+1)} / {twoDigits(levels.length)}</span>
-          {level !== home ? <button className="map-home" onClick={() => select()}>{active ? "К моему уровню" : "К финалу"}</button>
+          <span>Этап {twoDigits(step+1)} / {twoDigits(stops.length)}</span>
+          {level !== home ? <button className="map-home" onClick={() => select()}>{active ? "К моему этапу" : "К финалу"}</button>
             : <span>{level.practiced ? "Пройдено" : "Ты здесь"}</span>}
         </div>
-        <h2 id="level-title" aria-live="polite" aria-atomic="true">{course.title}</h2>
-        <p className="level-goal">{course.goal}</p>
+        <h2 id="level-title" aria-live="polite" aria-atomic="true">{level.title}</h2>
+        <p className="level-goal">{level.goal}</p>
         <button className="primary" onClick={() => open(suggested)}>{action}<ArrowRight/></button>
-        {!unlocked && <p className="school-notice">Уроки открыты для чтения. Для зачёта сначала сдай экзамен «{levels[index-1].course.title}».</p>}
+        {!unlocked && <p className="school-notice">Уроки открыты для чтения. {index === 0
+          ? "Для зачёта сначала пройди этап «Касса»."
+          : <>Для зачёта сначала сдай экзамен «{levels[index-1].course.title}».</>}</p>}
         <div className="level-caption">Уроки <b>{done} / {count}</b></div>
         <ol className="learn-stops">
           {nodes.map(({id,title,lesson,done},i) => {
@@ -148,11 +113,11 @@ export function TrainingMap({data,selected,select,open,markerPosition}:Props) {
               </button>
             </li>;
           })}
-          <li><button className="learn-node" aria-current={level.passed && !level.practiced ? "step" : undefined}
+          {hasExam && <li><button className="learn-node" aria-current={needsPractice ? "step" : undefined}
             data-done={level.practiced} onClick={() => open(demo)}>
             <span>П</span><b>Практика с наставником</b>
             {level.practiced && <small>Пройдено</small>}
-          </button></li>
+          </button></li>}
         </ol>
       </section>
     </div>

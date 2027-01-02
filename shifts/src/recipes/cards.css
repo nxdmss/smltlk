@@ -610,37 +610,30 @@ main.frame.library {
   @keyframes show-step {from {transform:translateY(.28em);opacity:.5} to {transform:none;opacity:1}}
 }
 
-/* Flat pixel map. Map coordinates and hit targets scale together. */
+/* Barista route. The number sits on the rail, 84% down the 80×100 button. */
 .school-program {max-width:70em;margin-inline:auto;font-variant-numeric:tabular-nums}
 .school-title {margin-bottom:1em}
 .school-title>span,.map-totals,.level-meta,.level-caption {font-weight:500;font-size:.95em;color:var(--quiet)}
 .school-title b,.map-totals b,.level-caption b {font-weight:650;color:var(--ink)}
 .school-map {display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(1.75em,4vw,4.2em);align-items:start}
 .map-field {position:sticky;top:.75em}
-.town-board {position:relative;width:100%;isolation:isolate;overflow:hidden;background:var(--soft)}
+.town-board {
+  position:relative;width:100%;isolation:isolate;background:var(--paper);
+  --gold:#ffbf35;
+}
 .town-board svg {pointer-events:none;display:block;width:100%;height:auto;overflow:visible}
-.town-scene {
-  position:absolute;inset:0;width:100%;height:100%;
-  image-rendering:crisp-edges;image-rendering:pixelated
+.map-rail {position:absolute;inset:0;fill:none;stroke:var(--mute);stroke-width:2.2}
+.map-rail path {opacity:.68;stroke-dasharray:5 5}
+.map-rail path[data-complete=true] {opacity:1;stroke:var(--aqua);stroke-width:3;stroke-dasharray:none}
+.map-level {
+  position:absolute;display:block;transform:translate(-50%,-84%);width:20%;
+  --tile:var(--paper);--number:var(--ink)
 }
-.map-level,.map-secret {
-  position:absolute;transform:translate(-50%,-50%);width:14.0625%;display:block;
-  --tile:#fffbed
-}
-.map-level[data-passed=true] {--tile:#71d9ea}
-.map-level[aria-current] {--tile:#ff541e}
-.map-level[aria-pressed=true]:not([aria-current]) rect {stroke-width:2.7px}
-.map-level[aria-pressed=true]::before {content:"";position:absolute;inset:-55% 25% 94%}
-.map-level text {font-size:11.5px;font-weight:840;letter-spacing:-.05em}
-.town-board button:focus-visible {outline:2px solid #fff;box-shadow:0 0 0 5px #17191c;outline-offset:1px}
-.map-secret[data-secret=sky] {width:12.5%}
-.map-secret[data-secret=duck] {width:15.625%}
-.town-marker {position:absolute;pointer-events:none;transform:translate(-50%,-136%);width:8%}
-.map-whisper {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.cat-love,.duckling {opacity:0}
-.cat-love {transform:translate(24%,-27%)}
-.town-board[data-play=cat] .cat-love,.town-board[data-play=duck] .duckling {opacity:1}
-.town-board[data-play=duck] .pond-duck {transform:translate(-16%,-14%)}
+.map-level[data-passed=true] {--tile:var(--aqua);--number:var(--aqua-ink)}
+.map-level[aria-current] {--tile:var(--orange-fill);--number:var(--fill-ink,var(--ink))}
+.map-level[aria-pressed=true]:not([aria-current]) {--tile:var(--ink);--number:var(--surface)}
+.map-level text {font-size:17px;font-weight:770;letter-spacing:-.03em}
+.map-level .map-object {transform-box:fill-box;transform-origin:50% 100%}
 .map-totals {display:flex;justify-content:space-between;background:var(--soft);padding:.8em 1em;gap:.45em}
 .map-totals b {margin-left:.22em}
 .level-meta,.level-caption {display:flex;align-items:center;justify-content:space-between;gap:.55em}
@@ -670,41 +663,29 @@ main.frame.library {
 .learn-node[aria-current] small {font-weight:565;color:var(--deeper)}
 .learn-node:disabled {color:var(--quiet);opacity:1}
 @media (hover:hover) {
-  .map-level:hover svg,.map-secret:hover svg {transform:translateY(-4%)}
   .map-home:hover {color:var(--ink)}
 }
-.map-level:active svg,.map-secret:active svg {transform:scale(.94)}
 @media(prefers-reduced-motion:no-preference) {
-  .town-smoke {position:absolute;width:3%;aspect-ratio:1;pointer-events:none}
-  .town-smoke::before,.town-smoke::after {
-    content:"";position:absolute;width:60%;height:45%;background:#fffaf0;
-    animation:chimney 3.2s steps(9) infinite
-  }
-  .town-smoke::after {animation-delay:-1.6s}
-  @keyframes chimney {
-    from {opacity:.85;transform:translate(-50%,-90%)}
-    to {opacity:0;transform:translate(-310%,-390%) scale(1.7)}
-  }
-  .map-level svg,.map-secret svg {transition:transform .15s ease-out}
+  .map-object {transition:transform .16s ease-out}
   .map-level rect {transition:fill .16s}
-  .map-cup {animation:cup-rest 2.2s steps(4) infinite}
-  .pond-duck {transition:transform .5s steps(6)}
-  .town-board:not([data-play=duck]) .pond-duck {animation:duck-swim 4s steps(6) infinite}
-  .town-board[data-play=duck] .duckling {animation:duck-arrive .7s steps(9) backwards}
-  .town-board[data-play=duck] .duckling:nth-child(3) {animation-delay:.15s}
-  .town-board[data-play=duck] .duckling:nth-child(4) {animation-delay:.3s}
-  .town-board[data-play=cat] .kitten {animation:cat-hop .5s steps(6) 2}
-  .town-board[data-play=cat] .cat-love {animation:heart-float 2.6s steps(12) both}
-  @keyframes cup-rest {50% {transform:translateY(-6%)}}
-  @keyframes cat-hop {50% {transform:translateY(-12%)}}
-  @keyframes heart-float {
-    0% {transform:translate(17%,-12%);opacity:0}
-    18% {transform:translate(24%,-23%);opacity:1}
-    86% {transform:translate(33%,-40%);opacity:1}
-    100% {transform:translate(37%,-46%);opacity:0}
-  }
-  @keyframes duck-swim {50% {transform:translate(-8%,4%)}}
-  @keyframes duck-arrive {from {translate:65% -10%;opacity:0} to {translate:0;opacity:1}}
+  .map-level:hover .map-object {transform:translateY(-3px)}
+  .map-level:active .map-object {transform:scale(.94)}
+  .map-level[aria-pressed=true] .map-print {animation:receipt .6s steps(6)}
+  .map-level[aria-pressed=true] .map-pop {animation:bar-pop .55s ease-out}
+  .map-level[aria-pressed=true] .map-shake {animation:grind .14s linear 4}
+  .map-level[aria-pressed=true] .map-pour {animation:espresso-flow .7s ease-out}
+  .map-level[aria-pressed=true] .map-steam {animation:steam .85s ease-in-out}
+  .map-level[aria-pressed=true] .map-scrub {animation:scrub .32s ease-in-out 2}
+  .map-level[aria-pressed=true] .map-drip {animation:pour-over .52s ease-in 2}
+  .map-level[aria-pressed=true] .map-shine {animation:crown-flash .5s ease-in-out 2}
+  @keyframes receipt {from {transform:translateY(17px)}}
+  @keyframes bar-pop {35% {transform:translateY(-6px)} 75% {transform:translateY(1px)}}
+  @keyframes grind {25% {transform:translateX(-1.6px)} 75% {transform:translateX(1.6px)}}
+  @keyframes espresso-flow {0% {stroke-dasharray:0 10} 100% {stroke-dasharray:10 0}}
+  @keyframes steam {from {opacity:0;transform:translateY(6px)} 70% {opacity:.6;transform:translateY(-5px)}}
+  @keyframes scrub {50% {transform:translateX(10px)}}
+  @keyframes pour-over {0% {opacity:0;transform:translateY(-2px)} 40% {opacity:1} 100% {opacity:0;transform:translateY(7px)}}
+  @keyframes crown-flash {50% {opacity:0;transform:translateY(-4px)}}
 }
 @media(max-width:820px) {
   .school-program {max-width:30em}

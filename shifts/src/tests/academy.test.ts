@@ -9,6 +9,42 @@ function course(id: string, ids: string[]): Course {
 }
 const courses = [course("cash",["register","display"]),course("barista",["milk"])];
 
+test("Register and display stops share the original cashier exam and practice", () => {
+  const ids = ["opening","order","payment","refund","display","handover"];
+  const progress:Progress = {completed:ids.slice(0,3),passed:[],practiced:[]};
+  const program = [course("cash",ids), courses[1]];
+  const route = (id?:string) => trainingRoute({courses:program,progress},id);
+  const preview = route("cash-display");
+  assert.equal(preview.lessonCount,7);
+  assert.equal(preview.finished,3);
+  assert.equal(preview.active?.id,"cash");
+  assert.equal(preview.active?.current?.id,"refund");
+  assert.equal(preview.level.unlocked,false);
+  assert.equal(preview.level.current,undefined);
+  assert.deepEqual(preview.level.nodes.map(n => n.id),["display","handover","exam-cash"]);
+  assert.deepEqual(preview.stops.filter(s => s.hasExam).map(s => s.course.id),["cash","barista"]);
+  assert.deepEqual(preview.stops.flatMap(s => s.nodes),preview.levels.flatMap(l => l.nodes));
+
+  progress.completed.push("refund");
+  assert.equal(route().level.id,"cash-display");
+  assert.equal(route().level.current?.id,"display");
+  assert.equal(route().level.unlocked,true);
+  assert.equal(route("cash").level.complete,true);
+  assert.equal(route().passed,0);
+  progress.completed.push("display","handover");
+  assert.equal(route().active?.current?.id,"exam-cash");
+  assert.equal(route("barista").level.unlocked,false);
+  progress.passed.push("cash");
+  assert.equal(route().passed,1);
+  assert.equal(route().active?.id,"barista");
+  progress.completed.push("milk");
+  progress.passed.push("barista");
+  assert.equal(route().active?.id,"cash-display");
+  progress.practiced.push("cash","barista");
+  assert.equal(route().practiced,2);
+  assert.equal(route().active,undefined);
+});
+
 test("The board previews a future level without changing the saved stop or unlocking its exam", () => {
   const progress = { completed:["register"], passed:[], practiced:[] };
   const preview = trainingRoute({courses,progress},"barista");
