@@ -1,5 +1,5 @@
 import { check } from "./events";
-import { type ImportItem, shiftFor, validateImport } from "./import-draft";
+import { type ImportItem, matchesImport, shiftFor, validateImport } from "./import-draft";
 import {
   type Change, type Data, type ImportTotals, type Shift, byDate, different, monday,
   shops, started, startOfMonth, validDay, parseTime, endTime,
@@ -9,7 +9,6 @@ import { hoursFor, patternChanges, sameHours } from "./weekly";
 type Replacement = Extract<Change, { type:"replaceImport" }>;
 const locked = (s:Shift) => !!(s.actual || s.absent);
 const slot = (a:Shift,b:Shift) => a.shop===b.shop && a.mark===b.mark && sameHours(a,b);
-const matches = (a:Shift,b:Shift) => slot(a,b) && a.who===b.who;
 const empty = ():ImportTotals => ({added:0,replaced:0,removed:0,historical:0});
 export const totalChanges = (t:ImportTotals) => t.added+t.replaced+t.removed;
 
@@ -100,7 +99,7 @@ export function replacementPlan(data:Data, days:string[], items:ImportItem[], no
   for (const [month,indices] of monthItems) {
     // Past dates are intentional here. The exact historical change count must
     // be confirmed again at commit time, including a shift just started.
-    const problems=validateImport(retained,month,indices.map(i=>items[i]),"");
+    const problems=validateImport(retained,month,indices.map(i=>items[i]),"","replace");
     indices.forEach((i,j)=>{
       const issue=problems[j];
       if (issue==="Уже в графике") same.add(i);
@@ -110,23 +109,29 @@ export function replacementPlan(data:Data, days:string[], items:ImportItem[], no
       else errors[i]=issue;
     });
   }
+  // Two people can have the same mark and hours. Reserve every unchanged
+  // assignment first so a new colleague cannot take its id or notes.
+  const incoming=new Map<number,Shift>();
   items.forEach((item,i)=>{
     if (errors[i] || same.has(i)) return;
     const s=shiftFor(data,item);
-    const w=monday(s.day), rows=existing.get(s.day)!;
-    const exact=rows.findIndex(old=>matches(old,s));
+    const rows=existing.get(s.day)!;
+    const exact=rows.findIndex(old=>matchesImport(old,s));
     if (exact>=0) {
       const [old]=rows.splice(exact,1);
-      weeks.get(w)!.push(old);
+      incoming.set(i,old);
       carried.add(old.id);
       same.add(i);
-      return;
-    }
+    } else incoming.set(i,s);
+  });
+  for (const [i,s] of incoming) {
+    weeks.get(monday(s.day))!.push(s);
+    if (same.has(i)) continue;
+    const rows=existing.get(s.day)!;
     const position=rows.findIndex(old=>slot(old,s));
     if (position>=0) previous.set(i,rows.splice(position,1)[0]);
     count(s,position>=0 ? "replaced" : "added");
-    weeks.get(w)!.push(s);
-  });
+  }
   const removed=[...existing.values()].flat().sort(byDate);
   for (const s of removed) count(s,"removed");
   for (const [w,next] of weeks) {
@@ -137,7 +142,7 @@ export function replacementPlan(data:Data, days:string[], items:ImportItem[], no
     for (let i=0;i<next.length;i++) {
       const s=next[i];
       if (s.id) continue;
-      const original=before.find(old=>!carried.has(old.id) && old.day===s.day && matches(old,s));
+      const original=before.find(old=>!carried.has(old.id) && matchesImport(old,s));
       if (original) {
         next[i]=original;
         carried.add(original.id);

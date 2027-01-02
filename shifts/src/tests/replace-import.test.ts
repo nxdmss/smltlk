@@ -6,6 +6,7 @@ import { sheetPeople } from "../lib/sheet-people";
 import { sheetPreview,type SheetEdit } from "../lib/sheet-preview";
 import { type SheetEntry } from "../lib/sheet-roster";
 import { totalChanges } from "../lib/replace-import";
+import { monthGrid } from "../lib/month-grid";
 import { testTeam } from "./people";
 
 type Replacement=Extract<Change,{type:"replaceImport"}>;
@@ -78,6 +79,87 @@ test("Corrected hours and absences cannot be overwritten by past imports",()=>{
   assert.equal(plan.totals.removed,0);
   applyChange(d,change,"",true,now);
   for (const s of d.live) assert.deepEqual(d.drafts[week].find(x=>x.id===s.id),s);
+});
+
+test("A coworker on the same station does not replace a listed time correction",()=>{
+  const locked=row(dec,"locked","p0",{actual:{start:"08:00",end:"14:30"}});
+  const d=roster(locked);
+  const p=preview(d,[entry(dec,1),entry(dec,0)]);
+  assert.equal(p.issues,0);
+  assert.deepEqual(p.plan.totals,{added:1,replaced:0,removed:0,historical:1});
+  applyChange(d,p.change,"",true,now);
+  assert.deepEqual(d.drafts[week].find(s=>s.id==="locked"),locked);
+  assert.equal(d.drafts[week].length,2);
+});
+
+test("Reordering identical positions preserves exact employee ids and notes before pairing replacements",()=>{
+  const d=roster();
+  const keep=row(jan,"keep","p0");
+  d.drafts[week]=[keep,row(jan,"other","p1")];
+  const rows=[entry(jan,2),entry(jan,0)];
+  const p=preview(d,rows);
+  assert.equal(p.issues,0);
+  assert.deepEqual(p.plan.totals,{added:0,replaced:1,removed:0,historical:1});
+  assert.equal(p.review[0].previous?.id,"other");
+  assert.equal(p.review[1].status,"same");
+  applyChange(d,p.change,"",true,now);
+  assert.deepEqual(d.drafts[week][1],keep);
+  assert.equal(totalChanges(preview(d,rows.reverse()).plan.totals),0);
+});
+
+test("A supplied morning and evening at different shops stay separate unless hours overlap",()=>{
+  const d=roster();
+  const rows=[entry(jan,0,{mark:"К"}),entry(jan,0,{ref:"evening",shop:1,period:1,mark:"К"})];
+  const p=preview(d,rows);
+  assert.equal(p.issues,0);
+  applyChange(d,p.change,"",true,now);
+  assert.deepEqual(d.drafts[week].map(s=>[s.who,s.shop,s.start,s.end]),[
+    ["p0",0,"07:30","15:00"],["p0",1,"15:00","23:00"],
+  ]);
+  assert.equal(totalChanges(preview(d,rows).plan.totals),0);
+  assert.equal(preview(d,[rows[0],{...rows[1],period:0}]).issues,2);
+  d.patterns={[week]:{1:[{start:"07:30",end:"14:30"},{start:"14:30",end:"22:00"}]}};
+  assert.equal(preview(d,rows).issues,2);
+});
+
+test("Islam names resolve independently of old trainee labels, other rows, fill or station",()=>{
+  const d=roster();
+  d.people[0].name=d.people[1].name="Ислам";
+  const directory=sheetPeople(d.people);
+  for (const name of ["Ислам","ислам 1","Ислам №1"]) assert.equal(directory.resolve(name,"#E69138").who,"p0");
+  for (const name of ["Ислам 2","Ислам № 2","Ислам стажёр","ИСЛАМ СТАЖЕР","Ислам новенький","Ислам  новенький стажёр"])
+    assert.equal(directory.resolve(name,"#FFFF00").who,"p1");
+  assert.equal(directory.resolve("Ислам 1 стажёр").who,"");
+  assert.equal(directory.resolve("Ислам 3").who,"");
+  d.people[1].archived=true;
+  assert.equal(sheetPeople(d.people).resolve("Ислам стажер").outside,"archived");
+  d.people.splice(1,1);
+  assert.equal(sheetPeople(d.people).resolve("Ислам стажёр").who,"");
+});
+
+test("Both Islam cards keep their sheet roles in drafts and published day columns, including a full shift",()=>{
+  const d=roster();
+  d.people[0].name=d.people[1].name="Ислам";
+  const day=add(jan,6);
+  const rows=[
+    entry(day,0,{name:"Ислам стажер",shop:1}),entry(day,1,{name:"Ислам",shop:2,period:1}),
+    entry(day,2,{mark:"К"}),entry(day,3,{mark:"К"}),
+    entry(add(day,2),0,{name:"Ислам",shop:2,period:1}),entry(add(day,2),1,{name:"Ислам новенький",shop:2,period:2}),
+  ];
+  const p=preview(d,rows);
+  assert.equal(p.issues,0);
+  applyChange(d,p.change,"",true,now);
+  const grid=monthGrid(project(d,true,"",true,1,now),jan);
+  assert.deepEqual(grid.groups[0].sections[6].am.map(s=>s.mark),["К","К"]);
+  assert.equal(grid.groups[1].sections[6].am[0].duty?.who,"p1");
+  assert.equal(grid.groups[2].sections[6].pm[0].duty?.who,"p0");
+  const ninth=grid.groups[2].sections[8];
+  assert.deepEqual([...ninth.full,...ninth.pm].map(s=>[s.duty?.who,s.mark]),[["p1","Э"],["p0","Э"]]);
+  assert.equal(totalChanges(preview(d,rows).plan.totals),0);
+  applyChange(d,{type:"publishMonth",month:jan},"",true,now);
+  assert.equal(d.live.length,rows.length);
+  const published=monthGrid(project(d,false,"p0",false,1,now),jan).groups[2].sections[8];
+  assert.deepEqual([...published.full,...published.pm].map(s=>[s.mine,s.mark]),[[false,"Э"],[true,"Э"]]);
 });
 
 test("A single faulty month, missing confirmation, conflict, or wrong role cancels the complete transaction",()=>{

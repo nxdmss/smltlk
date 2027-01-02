@@ -52,19 +52,36 @@ test("An administrator imports manual duties with the weekly hours without distu
   reject(d,c,/Уже в графике/);
 });
 
-test("Incoming positions and employee collisions flag all affected rows, in either order", () => {
+test("Employee collisions and overbooking flag affected rows, in either order", () => {
   const original = roster();
   const full: ImportItem = {...item,period:2};
-  for (const other of [item, {...item,period:1,who:"p1"}, {...item,shop:1}, {...item,mark:"К"}] as ImportItem[]) {
+  for (const other of [item, {...item,period:1}, {...item,shop:1}, {...item,mark:"К"}] as ImportItem[]) {
     for (const batch of [[full,other], [other,full]]) {
       assert.ok(validateImport(original,month,batch,now).every(Boolean));
     }
   }
   assert.ok(validateImport(original,month,[item,{...item,period:1,shop:1}],now).every(Boolean));
-  reject(original,draft(first,first),/несколько/);
-  reject(original,draft([1,0,1,"К",1],[1,0,2,"К",0]),/несколько/);
+  reject(original,draft(first,first),/несовместимые/);
+  const crowded:ImportItem[]=[full,{...item,period:1,who:"p1"},{...item,period:1,who:"p2",mark:"К"}];
+  assert.ok(validateImport(original,month,crowded,now).every(reason=>reason.includes("больше двух")));
+  reject(original,{...draft([1,0,1,"К",1],[1,0,2,"К",0],[1,0,1,"Э",2]),people:["p0","p1","p2"]},/больше двух/);
   reject(original,draft(first,[1,1,1,"Э",0]),/несовместимые/);
   assert.deepEqual(original,roster());
+});
+
+test("Additive import keeps both same-role workers and counts each full shift once per half", () => {
+  for (const mark of ["Э","К"] as const) {
+    const d = roster(shift({mark}));
+    if (mark==="К") d.people[1].skill="cashier";
+    const incoming:ImportItem[]=[{...item,mark,who:"p2"},{...item,mark,period:2},{...item,mark,period:1,who:"p1"}];
+    assert.deepEqual(validateImport(d,month,incoming,now),["Уже в графике","",""]);
+    applyChange(d,draft([1,0,1,mark,1],[1,0,2,mark,0]),"",true,now);
+    assert.deepEqual(d.drafts[week].map(s=>[s.who,s.mark,s.end]),[
+      ["p2",mark,"15:00"],["p0",mark,"23:00"],["p1",mark,"23:00"],
+    ]);
+    assert.equal(d.drafts[week][0].note,"Сохранить");
+    assert.deepEqual(validateImport(d,month,incoming,now),Array(3).fill("Уже в графике"));
+  }
 });
 
 test("A role change joins adjacent halves at one point, with no second insertion on retry", () => {
@@ -86,9 +103,11 @@ test("A role change joins adjacent halves at one point, with no second insertion
 });
 
 test("Neither live nor draft occupations or corrections are overwritten, including custom hours", () => {
-  const d = roster(shift());
+  const d = roster(shift(),shift({id:"also",who:"p3"}));
   d.drafts[week] = [shift({mark:"К"})];
   reject(d,draft(first),/занята/);
+  d.live.pop();
+  d.drafts[week].push(shift({id:"another",who:"p4",mark:"К"}));
   reject(d,draft([1,0,0,"К",1]),/занята/);
   reject(roster(shift({mark:"Э/К"})),draft([1,0,2,"К",0]),/занята/);
   reject(roster(shift({end:"16:00"})),draft([1,0,1,"Э",0]),/занята/);

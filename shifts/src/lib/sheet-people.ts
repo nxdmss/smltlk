@@ -17,6 +17,14 @@ type Match = {who:string;issue:string;matchedFill?:string;outside?:"unknown"|"ar
 const archived:Match={who:"",issue:"Сотрудник в архиве",outside:"archived"};
 const ambiguous:Match={who:"",issue:"Уточните, кто из тёзок"};
 
+// Workbook conventions are independent of today's position and of any
+// trainee suffix still stored on the employee card.
+const islamNumbers = new Map([
+  ["ислам",1],["ислам 1",1],["ислам 2",2],
+  ["ислам стажер",2],["ислам новенький",2],["ислам новенький стажер",2],
+  ["ислам стажер новенький",2],["ислам 2 стажер",2],["ислам стажер 2",2],
+]);
+
 export function sheetPeople(people: Person[]) {
   const groups = new Map<string,Person[]>();
   const matches = new Map<string,Set<string>>();
@@ -51,6 +59,14 @@ export function sheetPeople(people: Person[]) {
   })).sort((a,b) => a.label.localeCompare(b.label,"ru",{numeric:true}));
   function resolve(text:string,fill?:string,paired=false):Match {
     if (text.length>128) return {who:"", issue:"Уточните имя сотрудника"};
+    const k=key(text);
+    const number=islamNumbers.get(k);
+    const islams=groups.get("ислам");
+    if (number && islams) {
+      const employee=islams[number-1];
+      if (!employee) return {who:"",issue:"Проверьте номер сотрудника в команде."};
+      return employee.archived ? archived : {who:employee.id,issue:""};
+    }
     if (fill) {
       // Preserve a note such as «К опозд» for manual position review.
       const raw=normalizeSearch(text).replace(/\s+(?:э|к)\s+опозд\.?$/u,"").replace(/\s+стажер$/u,"");
@@ -69,7 +85,6 @@ export function sheetPeople(people: Person[]) {
         return {who:employee.id,issue:"",matchedFill:fill};
       }
     }
-    const k=key(text);
     const ids=matches.get(k);
     if (!ids?.size) {
       // Bad numbers, notes and entries containing multiple people still need
