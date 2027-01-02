@@ -5,9 +5,10 @@ import { Workspace } from "./workspace";
 import { Bell, Delete } from "lucide-react";
 import { navigationRole, suggestedPoint } from "./navigation";
 import { ThemeDialog, useTheme } from "./theme";
-import { usePwaInstall } from "./pwa";
+import { appWorkers, usePwaInstall } from "./pwa";
 import { PasswordDialog } from "./password-dialog";
 import { prettyDay, validDay, type View, type Change } from "@/lib/schedule";
+import { checkedView, sessionRecovery } from "@/lib/session-recovery";
 import { releasePush, useDevicePush } from "./schedule-push";
 import { Brand, Modal } from "./ui";
 import { Personal, SharedSchedule } from "./personal";
@@ -20,6 +21,11 @@ const msg = (e: unknown) =>
   e instanceof Error && e.name !== "TypeError"
     ? e.message
     : "Не удалось подключиться. Проверьте соединение.";
+
+async function restoreView(signal: AbortSignal) {
+  const data = await resume(signal);
+  return data === null ? null : checkedView(data);
+}
 
 function PasswordGate({ busy, error, unlock, onInput, changed, install }: {
   changed?: boolean;
@@ -243,49 +249,58 @@ export default function App() {
     setFocus(validDay(day) ? day : data.now.slice(0, 10));
     window.scrollTo(0, 0);
   }, []);
-  const restore = useCallback(async () => {
-    const id = ++seq.current;
-    setStarting(true);
-    setOffline(false);
-    try {
-      const data = await resume();
-      if (id !== seq.current) return;
+  const retrySession = useRef<() => void>(() => {});
+  useEffect(() => {
+    const recovery = sessionRecovery(restoreView, data => {
+      setOffline(false);
       if (data) enter(data);
       else lock();
       setStarting(false);
-    } catch {
-      if (id === seq.current) setOffline(true);
+    }, () => setOffline(true));
+    retrySession.current = () => void recovery.retry(true);
+    function restore() {
+      setStarting(true);
+      setOffline(false);
+      recovery.start();
     }
-  }, [enter, lock]);
-  useEffect(() => {
-    void restore();
+    restore();
     function sync(e: StorageEvent) {
       if (e.key !== accountEvent) return;
+      recovery.stop();
       lock();
-      if (e.newValue?.startsWith("in:")) void restore();
+      if (e.newValue?.startsWith("in:")) restore();
       else setStarting(false);
     }
     function shown(e: PageTransitionEvent) {
       if (e.persisted) {
+        // A history snapshot may belong to a session that was revoked.
         lock();
-        void restore();
+        restore();
       }
+    }
+    function visible() {
+      if (document.hidden) recovery.pause();
+      else void recovery.retry();
+    }
+    function online() {
+      if (!document.hidden) void recovery.retry(true);
     }
     window.addEventListener("storage", sync);
     window.addEventListener("pageshow", shown);
+    window.addEventListener("online", online);
+    window.addEventListener("focus", visible);
+    document.addEventListener("visibilitychange", visible);
     return () => {
       seq.current++;
+      recovery.stop();
       window.removeEventListener("storage", sync);
       window.removeEventListener("pageshow", shown);
+      window.removeEventListener("online", online);
+      window.removeEventListener("focus", visible);
+      document.removeEventListener("visibilitychange", visible);
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [restore, lock]);
-  useEffect(() => {
-    if (!starting || !offline) return;
-    const retry = () => void restore();
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [starting, offline, restore]);
+  }, [enter, lock]);
   async function exitAccount() {
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);
     lock();
@@ -315,7 +330,7 @@ export default function App() {
     try {
       const data = await signIn(code, password);
       if (id !== seq.current) return;
-      enter(data);
+      enter(checkedView(data));
     } catch (e) {
       if (id === seq.current) setError(msg(e));
     } finally {
@@ -337,7 +352,7 @@ export default function App() {
         () => seq.current === id && active.current,
       );
       if (seq.current !== id) return false;
-      setView(data);
+      setView(checkedView(data));
       setOffline(false);
       if (success) flash(success);
       return true;
@@ -351,7 +366,7 @@ export default function App() {
       if (status === 409) {
         try {
           const updated = await request();
-          if (seq.current === id) setView(updated);
+          if (seq.current === id) setView(checkedView(updated));
         } catch {
           if (seq.current === id) setOffline(true);
         }
@@ -378,6 +393,7 @@ export default function App() {
   }, [today]);
   const signedIn = !!view;
   const admin = view?.admin;
+  const profile = view?.profile;
   const openSchedule = useCallback((day?: string) => {
     setNotices(false);
     setInboxJump(false);
@@ -392,8 +408,9 @@ export default function App() {
       if (event.data?.type === "open-notices") setInboxJump(true);
       if (event.data?.type === "open-schedule") openSchedule(event.data.day);
     }
-    navigator.serviceWorker?.addEventListener("message", onPush);
-    return () => navigator.serviceWorker?.removeEventListener("message", onPush);
+    const workers = appWorkers();
+    workers?.addEventListener("message", onPush);
+    return () => workers?.removeEventListener("message", onPush);
   }, [openSchedule]);
   function openNotices() {
     setNotices(true);
@@ -410,21 +427,34 @@ export default function App() {
     let stopped = false;
     // Keep an admin's open edit tied to the version it was opened against.
     const editing = () => admin && document.querySelector("dialog[open]:not([data-live])");
+    function pause() {
+      pending?.abort();
+      pending = undefined;
+    }
+    function visible() {
+      if (document.hidden) pause();
+      else void refresh();
+    }
+    function online() {
+      pause();
+      void refresh();
+    }
     async function refresh() {
       if (pending || working.current || document.hidden || !active.current || editing()) return;
       const id = seq.current;
-      const current = () => !stopped && id === seq.current && active.current;
       const controller = new AbortController();
+      const current = () => !stopped && pending === controller && id === seq.current && active.current;
       pending = controller;
       const deadline = setTimeout(() => controller.abort(), 12000);
       try {
         // A PWA can stay open for months without another page load.
         // Renew its cookie once a day in place of a regular refresh.
         const renew = Date.now() - lastRenewed.current >= 86400000;
-        const data = renew ? await resume(controller.signal)
-          : await request(undefined, undefined, current, controller.signal);
-        if (!current() || editing()) return;
-        if (!data) return lock();
+        const data = renew ? await restoreView(controller.signal)
+          : checkedView(await request(undefined, undefined, current, controller.signal));
+        if (!current()) return;
+        if (!data || data.admin !== admin || data.profile !== profile) return lock();
+        if (editing()) return;
         if (renew) lastRenewed.current = Date.now();
         setOffline(false);
         setView((old) =>
@@ -441,7 +471,7 @@ export default function App() {
         }
       } finally {
         clearTimeout(deadline);
-        pending = undefined;
+        if (pending === controller) pending = undefined;
       }
     }
     function onScheduleChanged(event: MessageEvent) {
@@ -450,19 +480,20 @@ export default function App() {
     const interval = setInterval(refresh, 10000);
     if (notices || scheduleJump || inboxJump) void refresh();
     window.addEventListener("focus", refresh);
-    window.addEventListener("online", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    navigator.serviceWorker?.addEventListener("message", onScheduleChanged);
+    window.addEventListener("online", online);
+    document.addEventListener("visibilitychange", visible);
+    const workers = appWorkers();
+    workers?.addEventListener("message", onScheduleChanged);
     return () => {
       stopped = true;
-      pending?.abort();
+      pause();
       clearInterval(interval);
       window.removeEventListener("focus", refresh);
-      window.removeEventListener("online", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-      navigator.serviceWorker?.removeEventListener("message", onScheduleChanged);
+      window.removeEventListener("online", online);
+      document.removeEventListener("visibilitychange", visible);
+      workers?.removeEventListener("message", onScheduleChanged);
     };
-  }, [signedIn, admin, lock, notices, scheduleJump, inboxJump]);
+  }, [signedIn, admin, profile, lock, notices, scheduleJump, inboxJump]);
   if (starting)
     return (
       <main
@@ -470,16 +501,9 @@ export default function App() {
         role="status"
         aria-label="Открываем график"
       >
-        {offline ? (
-          <>
-            <p>Нет связи с сервером.</p>
-            <button className="secondary" onClick={() => void restore()}>
-              Повторить
-            </button>
-          </>
-        ) : (
-          <Brand />
-        )}
+        <Brand />
+        <p>{offline ? "Сервер не ответил. Проверим связь снова." : "Открываем график…"}</p>
+        {offline && <button className="secondary" onClick={() => retrySession.current()}>Повторить</button>}
       </main>
     );
   if (!view || !focus) {

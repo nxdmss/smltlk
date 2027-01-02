@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { X } from "lucide-react";
 import { pushApi } from "./api";
 import { Brand } from "./ui";
-import { appleMobile, isStandalone, registerAppWorker } from "./pwa";
+import { appleMobile, appWorkers, isStandalone, registerAppWorker } from "./pwa";
 
 type Device = {
   registration: ServiceWorkerRegistration;
@@ -40,7 +40,7 @@ function remember(account: string, value: "on" | "off" | "shown") {
   try { localStorage.setItem(preference + account, value); } catch {}
 }
 function supported() {
-  return window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window &&
+  return window.isSecureContext && !!appWorkers() && "PushManager" in window && "Notification" in window &&
     (!appleMobile() || isStandalone());
 }
 function decode(key: string) {

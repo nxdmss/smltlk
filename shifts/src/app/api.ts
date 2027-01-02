@@ -5,7 +5,7 @@ import type { RecipeBook } from "../recipes/catalog";
 import type { Change, View, SwapChoice, StaffLabel } from "@/lib/schedule";
 if (typeof location !== "undefined" && location.hash && !["#techcards", "#food", "#training", "#knowledge", "#regulations", "#requests", "#team", "#payroll", "#schedule", "#history", "#settings", "#notifications"].includes(location.hash))
   history.replaceState(null, "", location.pathname + location.search);
-async function post<T>(action: string, body: object, signal?: AbortSignal, batch = false): Promise<T> {
+async function sendJson<T>(action: string, body: object, signal: AbortSignal, batch: boolean): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   let payload: string | Blob = JSON.stringify(body);
   if (batch) {
@@ -21,6 +21,7 @@ async function post<T>(action: string, body: object, signal?: AbortSignal, batch
       headers["Content-Encoding"] = "gzip";
     }
   }
+  if (signal.aborted) throw new DOMException("Запрос отменён.", "AbortError");
   const response = await fetch("/api/" + action, {
     method: "POST",
     cache: "no-store",
@@ -39,17 +40,28 @@ async function post<T>(action: string, body: object, signal?: AbortSignal, batch
     });
   return data as T;
 }
-async function postWithTimeout<T>(action: string, body: object) {
+// A suspended browser can leave fetch or response.json() pending even after
+// abort. Bound the entire read and ignore late results, including on logout.
+async function post<T>(action: string, body: object, signal?: AbortSignal, batch = false): Promise<T> {
+  if (signal?.aborted) throw new DOMException("Запрос отменён.", "AbortError");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const cancel = () => controller.abort();
+  const stopped = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener("abort", () => {
+      if (signal?.aborted) return reject(new DOMException("Запрос отменён.", "AbortError"));
+      const message = action === "change"
+        ? "Сервер не ответил. Перед повтором проверьте, сохранились ли изменения."
+        : "Сервер Small Talk долго не отвечает. Повторите попытку.";
+      reject(Object.assign(new Error(message), { status: 408 }));
+    }, { once: true });
+  });
+  const timeout = setTimeout(cancel, action === "resume" ? 9000 : action === "view" ? 12000 : 15000);
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
-    return await post<T>(action, body, controller.signal);
-  } catch (error) {
-    if (controller.signal.aborted)
-      throw Object.assign(new Error("Сервер Small Talk долго не отвечает. Повторите попытку."), { status: 408 });
-    throw error;
+    return await Promise.race([stopped, sendJson<T>(action, body, controller.signal, batch)]);
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
   }
 }
 // The session itself is an HttpOnly cookie. This marker only synchronizes
@@ -65,7 +77,7 @@ export async function signOut() {
   await post("logout", {});
 }
 export async function signIn(pin: string, password?: string) {
-  const { view } = await postWithTimeout<{ view: View }>("login", { pin, password });
+  const { view } = await post<{ view: View }>("login", { pin, password });
   notify("in");
   return view;
 }
@@ -74,7 +86,7 @@ export async function resume(signal?: AbortSignal) {
     if (localStorage.getItem(accountEvent)?.startsWith("out:")) return null;
   } catch {}
   try {
-    return await (signal ? post<View | null>("resume", {}, signal) : postWithTimeout<View | null>("resume", {}));
+    return await post<View | null>("resume", {}, signal);
   } catch (error) {
     if ([401, 403].includes((error as { status: number }).status)) return null;
     throw error;
@@ -134,27 +146,27 @@ export const swapChoices = (give: string, version: number) =>
 export const transferChoices = (give: string, version: number) =>
   post<StaffLabel[]>("options", { give, version, mode: "recipients" });
 
-export const getRecipes = () => postWithTimeout<RecipeBook>("recipes", {});
+export const getRecipes = () => post<RecipeBook>("recipes", {});
 export const academyApi = {
-  load: (account: string) => postWithTimeout<Academy>("academy", { action: "load", account }),
+  load: (account: string) => post<Academy>("academy", { action: "load", account }),
   submit: (account: string, work: TrainingSubmission) =>
-    postWithTimeout<Assessment>("academy", { ...work, account }),
+    post<Assessment>("academy", { ...work, account }),
   practice: (account: string, id: string, checks: boolean[]) =>
-    postWithTimeout<Progress>("academy", { action: "practice", account, id, checks }),
-  food: (account: string) => postWithTimeout<FoodBook>("academy", { action: "food", account }),
-  regulations: (account: string) => postWithTimeout<RegulationBook>("academy", { action: "regulations", account }),
+    post<Progress>("academy", { action: "practice", account, id, checks }),
+  food: (account: string) => post<FoodBook>("academy", { action: "food", account }),
+  regulations: (account: string) => post<RegulationBook>("academy", { action: "regulations", account }),
   edit: (account: string, changes: FoodEdit) =>
-    postWithTimeout<FoodBook>("academy", { action: "edit-food", account, ...changes }),
+    post<FoodBook>("academy", { action: "edit-food", account, ...changes }),
 };
 
 type PushState = { enabled: boolean; online: boolean };
 export const pushApi = {
   status: (account: string, endpoint?: string) =>
-    postWithTimeout<PushState & { publicKey: string }>("push", { action: "status", account, endpoint }),
+    post<PushState & { publicKey: string }>("push", { action: "status", account, endpoint }),
   enable: (account: string, publicKey: string, subscription: PushSubscription) =>
-    postWithTimeout<PushState>("push", { action: "enable", account, publicKey, subscription: subscription.toJSON() }),
-  disable: (account: string) => postWithTimeout<PushState>("push", { action: "disable", account }),
-  test: (account: string, endpoint: string) => postWithTimeout<{ ok: boolean }>("push", { action: "test", account, endpoint }),
+    post<PushState>("push", { action: "enable", account, publicKey, subscription: subscription.toJSON() }),
+  disable: (account: string) => post<PushState>("push", { action: "disable", account }),
+  test: (account: string, endpoint: string) => post<{ ok: boolean }>("push", { action: "test", account, endpoint }),
 };
 
 // Keep individual staff codes out of the roster and background refreshes.
@@ -180,11 +192,11 @@ export const suppliesApi = {
   confirm: ({ day, token }: Daily, id: string, undo: boolean) =>
     post<Daily>("supplies", { action: "confirm-order", day, token, id, undo }),
   correct: (correction: Correction) => post<Receipt>("supplies", { ...correction, action: "correct" }),
-  catalog: () => postWithTimeout<Catalog>("supplies", { action: "catalog" }),
+  catalog: () => post<Catalog>("supplies", { action: "catalog" }),
   edit: (version: number, change: ChangeProduct) =>
     post<Catalog>("supplies", { action: "edit", version, change }),
   submit: (account: string, version: number, data: Submission) =>
-    postWithTimeout<Receipt>("supplies", { action: "submit", account, version, ...data }),
+    post<Receipt>("supplies", { action: "submit", account, version, ...data }),
   list: (shop?: number, day?: string, before?: number) =>
     post<HistoryPage>("supplies", { action: "list", shop, day, before }),
   open: (id: number) => post<Receipt>("supplies", { action: "open", id }),

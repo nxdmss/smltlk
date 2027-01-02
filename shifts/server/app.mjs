@@ -16,7 +16,7 @@ import { Invalid } from "./domain.mjs";
 import { relayReady } from "./web-push.mjs";
 import { serveBuy } from "./buy.mjs";
 import { reloadHash, workerSource } from "./navigation.mjs";
-import { encoded, pageHtml, sendEncoded } from "./pages.mjs";
+import { encoded, pageHtml, sendEncoded, sendView } from "./pages.mjs";
 
 const cookieName = (secure, buy) => {
   const app = buy ? "buy" : "shifts";
@@ -79,10 +79,6 @@ files.set("/manifest.webmanifest", {
     background_color: "#ffffff", theme_color: "#ffffff",
     icons: [192, 512].map(size => ({ src: "/icon-" + size + ".png", sizes: size + "x" + size, type: "image/png" })),
   })),
-});
-files.set("/push-worker.js", {
-  mime: "text/javascript; charset=utf-8",
-  bytes: workerSource("push-worker.mjs"),
 });
 for (const path of ["/app.js", "/app.css"]) {
   const file = files.get(path);
@@ -165,9 +161,17 @@ export function application(db, pushReady = () => false) {
   const secure = db.secure();
   if ((secure || process.env.ST_REQUIRE_SECURE === "1") && !db.ready())
     throw Error("Сначала настройте защищённый вход через консоль.");
-  const html = pageHtml(files.get("/").bytes.toString());
+  const script = files.get("/app.js").bytes;
+  const entry = "/app.js?v=71-" + digest(script).slice(0, 16);
+  const html = pageHtml(files.get("/").bytes.toString().replace('src="/app.js"', 'src="' + entry + '"'));
   const home = encoded(Buffer.from(secure
     ? html.replace('<html lang="ru">', '<html lang="ru" data-access="password">') : html));
+  // The account-independent HTML differs between local PIN and hosted login.
+  // A change to either asset also changes the worker update check.
+  const worker = {
+    mime: "text/javascript; charset=utf-8",
+    bytes: workerSource("push-worker.mjs", { home: home.bytes, entry, script }),
+  };
   const guard = loginGuard();
   const passwordGuard = loginGuard();
   return http.createServer(
@@ -215,7 +219,7 @@ export function application(db, pushReady = () => false) {
             res.setHeader("Cache-Control", "public, max-age=60");
             return json(res, 200, db.guestMenu());
           }
-          const file = files.get(path);
+          const file = path === "/push-worker.js" ? worker : files.get(path);
           if (!file) throw new Refused(404, "Страница не найдена.");
           res.setHeader("content-type", file.mime);
           if (path === "/") return sendEncoded(req, res, home);
@@ -272,7 +276,7 @@ export function application(db, pushReady = () => false) {
             secure ? db.passwordLogin(body, origin, session) : db.login(body, origin, session),
           );
           setSession(res, isPublic, signed.session);
-          return json(res, 200, { view: signed.view });
+          return await sendView(req, res, { view: signed.view });
         }
         if (op === "logout") {
           if (session) db.perform({ session, origin }, op, body);
@@ -294,6 +298,7 @@ export function application(db, pushReady = () => false) {
           result.online = pushReady();
         }
         if (op === "resume") setSession(res, isPublic, session);
+        if (op === "resume" || op === "view") return await sendView(req, res, result);
         return json(res, 200, result);
       } catch (error) {
         if (res.destroyed || res.headersSent) return;

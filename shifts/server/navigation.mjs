@@ -1,45 +1,186 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-// Reload the original URL (including a drink or schedule fragment).
-export const reload = 'document.querySelector("a[data-retry]").onclick = e => { e.preventDefault(); location.reload(); };';
+// Runs before the large stylesheet and the app. It must also work on the
+// worker's error page, with no external resources or storage available.
+function openingRecovery() {
+  const link = document.querySelector("a[data-retry]");
+  link.onclick = event => {
+    event.preventDefault();
+    location.reload();
+  };
+  if (link.id === "buy-retry") return; // Never reload a form being filled in.
+
+  const root = document.getElementById("root");
+  const waiting = () => !root || !root.hasChildNodes();
+  const opening = document.getElementById("opening");
+  function slow() {
+    if (!opening || !waiting()) return;
+    opening.dataset.slow = "";
+    opening.querySelector("span").textContent = "Загрузка задерживается";
+  }
+  if (opening) {
+    setTimeout(slow, 7000);
+    // Retry a failed *download* once, with a different module URL. Never
+    // start a second copy if a module is still executing or the UI mounted.
+    document.addEventListener("error", event => {
+      if (!event.target.matches?.("script[data-entry]") || !waiting()) return;
+      slow();
+      setTimeout(() => {
+        if (!waiting()) return;
+        const script = document.createElement("script");
+        script.type = "module";
+        script.src = event.target.src + "&retry=1";
+        document.head.append(script);
+      }, 1000);
+    }, true);
+  }
+  window.addEventListener("online", () => {
+    if (waiting()) location.reload();
+  });
+}
+
+export const reload = "(" + openingRecovery.toString() + ")();";
 export const reloadHash = createHash("sha256").update(reload).digest("base64");
 
-// Ship each worker in a single response. The fallback runs without an app
-// bundle, fonts, cached account data or a second trip to the server.
-export function workerSource(file) {
+export function workerSource(file, assets) {
+  const integrity = bytes => "sha256-" + createHash("sha256").update(bytes).digest("base64");
+  const shell = assets ? {
+    revision: createHash("sha256").update(assets.home).digest("hex"),
+    entry: assets.entry,
+    integrity: [integrity(assets.home), integrity(assets.script)],
+  } : null;
   return Buffer.from([
-    `const reload = ${JSON.stringify(reload)}, reloadHash = "${reloadHash}";`,
+    "const shell = " + JSON.stringify(shell) + ";",
+    "const reload = " + JSON.stringify(reload) + ", reloadHash = " + JSON.stringify(reloadHash) + ";",
     installNavigation.toString(),
     readFileSync(new URL(file, import.meta.url), "utf8"),
   ].join("\n"));
 }
 
 function installNavigation(path, name) {
-  self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
-  self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+  // Buy is access-controlled even for navigations. Only the two public
+  // schedule assets are eligible, never an actual user's request or URL.
+  const prefix = "st-shifts-shell-";
+  const version = shell && prefix + shell.revision;
+  let saving;
+  function save() {
+    if (!saving) saving = download().finally(() => { saving = undefined; });
+    return saving;
+  }
+  async function download() {
+    const cache = await self.caches.open(version);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45000);
+    try {
+      // addAll commits atomically. A truncated file, deployment in progress
+      // or a redirect must not replace a working pair of files.
+      await cache.addAll([path, shell.entry].map((url, i) =>
+        new Request(new URL(url, self.location.origin), {
+          credentials: "omit", cache: "no-store", redirect: "error",
+          integrity: shell.integrity[i], signal: controller.signal,
+        })
+      ));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async function install() {
+    if (shell) {
+      try {
+        await save();
+      } catch (error) {
+        // Keep the previous working build on failed update. A first install
+        // without storage can still handle push and bounded network reads.
+        let names = [];
+        try { names = await self.caches.keys(); } catch { /* No storage. */ }
+        if (self.registration.active && names.some(key => key.startsWith(prefix) && key !== version))
+          throw error;
+      }
+    }
+    await self.skipWaiting();
+  }
+  async function activate() {
+    await self.clients.claim();
+    if (!shell) return;
+    try {
+      const names = await self.caches.keys();
+      await Promise.all(names.filter(key => key.startsWith(prefix) && key !== version)
+        .map(key => self.caches.delete(key)));
+    } catch { /* Storage may be disabled or evicted. */ }
+  }
+  self.addEventListener("install", event => event.waitUntil(install()));
+  self.addEventListener("activate", event => event.waitUntil(activate()));
+
+  async function cached(url) {
+    let timer;
+    try {
+      return await Promise.race([
+        self.caches.match(url, { cacheName: version }),
+        new Promise(resolve => { timer = setTimeout(resolve, 1200); }),
+      ]);
+    } catch {
+      return undefined;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   self.addEventListener("fetch", event => {
     const { request } = event;
-    if (request.method !== "GET" || request.mode !== "navigate") return;
+    if (request.method !== "GET") return;
     const url = new URL(request.url);
-    if (url.origin === self.location.origin && url.pathname === path)
-      event.respondWith(open(request));
+    if (url.origin !== self.location.origin) return;
+    if (request.mode === "navigate" && url.pathname === path) {
+      if (!shell) return event.respondWith(open(request));
+      const page = cached(path);
+      event.respondWith(page.then(response => response || open(request)));
+      // Repopulate after iOS storage eviction without delaying navigation.
+      event.waitUntil(page.then(response => response || save()).catch(() => {}));
+    } else if (shell && request.destination === "script" && url.pathname + url.search === shell.entry) {
+      event.respondWith(cached(shell.entry).then(response => response || fetch(request)));
+    }
   });
+
+  // Even a 200 response may end partway through the head or stall after
+  // headers. Read up to a usable opening screen before handing off to the
+  // browser. Buy's large private menu can keep streaming after that point.
+  async function readable(response) {
+    if ([204, 206, 408, 500, 502, 503, 504].includes(response.status)) throw Error("Unavailable");
+    if (response.status !== 200 || !response.headers.get("content-type")?.includes("text/html"))
+      return response;
+    const reader = response.clone().body.getReader();
+    const decoder = new TextDecoder();
+    let prefix = "";
+    try {
+      while (prefix.length < 32768) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        prefix += decoder.decode(value, { stream: true });
+        if (prefix.includes("data-retry") && prefix.includes("</script>", prefix.indexOf("data-retry")))
+          return response;
+      }
+      throw Error("Incomplete start page");
+    } finally {
+      void reader.cancel().catch(() => {});
+    }
+  }
 
   async function open(request) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt) await new Promise(resolve => setTimeout(resolve, 750));
+      if (attempt) await new Promise(resolve => setTimeout(resolve, 450));
       if (request.signal?.aborted) break;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6500);
+      let timer;
       try {
-        const response = await fetch(request, { cache: "no-store", signal: controller.signal });
-        if (![502, 503, 504].includes(response.status)) return response;
-        void response.body?.cancel().catch(() => {});
+        return await Promise.race([
+          fetch(request, { cache: "no-store", signal: controller.signal }).then(readable),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(Error("Start timeout")), 4000);
+          }),
+        ]);
       } catch {
-        // A dropped connection or a timeout is safe to retry for this GET.
+        controller.abort();
       } finally {
-        // Limit the wait for headers only. A large menu can stream slowly.
         clearTimeout(timer);
       }
     }

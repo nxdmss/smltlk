@@ -3,7 +3,10 @@ import { useEffect, useState } from "react";
 type InstallPrompt = Event & { prompt(): Promise<unknown> };
 
 let worker: Promise<ServiceWorkerRegistration> | undefined;
-export function registerAppWorker() {
+export function appWorkers() {
+  try { return navigator.serviceWorker; } catch { return undefined; }
+}
+export async function registerAppWorker() {
   return worker ??= navigator.serviceWorker.register("/push-worker.js", {
     scope: "/", updateViaCache: "none",
   }).catch(error => {
@@ -76,9 +79,26 @@ export function usePwaInstall() {
       window.addEventListener("beforeinstallprompt", offer);
       window.addEventListener("appinstalled", done);
     }
-    if (window.isSecureContext && "serviceWorker" in navigator)
-      void registerAppWorker().catch(() => {});
+    let lastCheck = 0;
+    function connect() {
+      if (!window.isSecureContext || !appWorkers()) return;
+      lastCheck = Date.now();
+      // Some installed browsers reuse an active registration for hours.
+      // Check in the background without reloading over an open form.
+      void registerAppWorker().then(registration => {
+        if (registration.active && !registration.installing && !registration.waiting)
+          return registration.update();
+      }).catch(() => {});
+    }
+    function foreground() {
+      if (!document.hidden && Date.now() - lastCheck > 3600000) connect();
+    }
+    connect();
+    window.addEventListener("online", connect);
+    document.addEventListener("visibilitychange", foreground);
     return () => {
+      window.removeEventListener("online", connect);
+      document.removeEventListener("visibilitychange", foreground);
       if (canPrompt) {
         window.removeEventListener("beforeinstallprompt", offer);
         window.removeEventListener("appinstalled", done);

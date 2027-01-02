@@ -2205,8 +2205,13 @@ input[type="time"]::-webkit-date-and-time-value {
   justify-items: center;
   min-height: 100vh;
   min-height: 100dvh;
-  gap: 12px;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  line-height: 1.4;
 }
+.restore-account p { max-width: 22rem; }
+.restore-account .secondary { min-width: 168px; min-height: 48px; }
 
 .schedule-push {
   padding: 16px;

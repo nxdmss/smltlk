@@ -7,10 +7,11 @@
   }
   #opening svg { margin: 0 auto 18px; fill: #fa4713 }
   #opening a {
-    animation: show-retry 6s step-end;
+    animation: show-retry 2s step-end;
     margin-top: 20px; padding: 13px 30px; background: #fa4713;
     color: #0b0c0d; text-decoration: none;
   }
+  #opening[data-slow] a { animation: none }
   @keyframes show-retry { from { visibility: hidden } to { visibility: visible } }
   @media (prefers-color-scheme: dark) {
     #opening { background: #101113; color: #e9eaec }
