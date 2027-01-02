@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowRight } from "lucide-react";
 import { courseMap, trainingRoute, type Academy } from "./academy";
+import { alongTrail, station, locationOnMap, extraHeight, mapHeight, mapWidth } from "./map-path";
 import { CoffeeTown, Cup } from "./coffee-town";
 
 type Level = ReturnType<typeof courseMap>[number];
@@ -13,19 +14,28 @@ type Props = {
 };
 
 const twoDigits = (n: number) => String(n).padStart(2, "0");
-const width = 444;
-const height = 460;
-const station = (i: number) => ({x: 98 + (3 - Math.abs(3 - i%6))*80, y: 415 - i*40});
-
 function Board({levels,active,selected,choose,markerPosition}: Pick<Props,"markerPosition"> & {
   levels:Level[]; active?:Level; selected:Level; choose:(level:Level)=>void;
 }) {
-  const extra = Math.max(0,levels.length - 10)*40;
+  const extra = extraHeight(levels.length);
+  const [night,setNight] = useState(() => document.documentElement.dataset.theme === "dark");
+  const [play,setPlay] = useState<"cat"|"duck">();
+  const timer = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const sync = new MutationObserver(() => setNight(root.dataset.theme === "dark"));
+    sync.observe(root,{attributes:true,attributeFilter:["data-theme"]});
+    return () => {sync.disconnect();window.clearTimeout(timer.current);};
+  },[]);
+  function greet(who:"cat"|"duck") {
+    window.clearTimeout(timer.current);
+    setPlay(who);
+    timer.current=window.setTimeout(() => setPlay(undefined),2600);
+  }
   const marker = useRef<HTMLDivElement>(null);
   const buttons = useRef<HTMLDivElement>(null);
   function point(i:number) {
-    const {x,y} = station(i);
-    return {left:x/width*100+"%", top:(y+extra)/(height+extra)*100+"%"};
+    return locationOnMap(station(i),extra);
   }
 
   useLayoutEffect(() => {
@@ -36,33 +46,22 @@ function Board({levels,active,selected,choose,markerPosition}: Pick<Props,"marke
     const frames:Keyframe[] = [];
     const direction = Math.sign(to-from);
     for (let i=from; i!==to; i+=direction) {
-      const a = station(i), b = station(i+direction);
-      frames.push(point(i), {
-        left:(a.x+b.x)/2/width*100+"%",
-        top:((a.y+b.y)/2+extra-17)/(height+extra)*100+"%",
-      });
+      for(let step=0;step<8;step++){
+        const t=step/8;
+        const pos=direction>0 ? alongTrail(i,t) : alongTrail(i-1,1-t);
+        frames.push(locationOnMap({...pos,y:pos.y-3*Math.abs(Math.sin(t*Math.PI*2))},extra));
+      }
     }
     const jump = pawn.animate([...frames,point(to)], {
-      duration:Math.min(720,160+Math.abs(to-from)*85), easing:"ease-in-out",
+      duration:Math.min(1050,200+Math.abs(to-from)*115), easing:"ease-in-out",
     });
     return () => jump.cancel();
   },[selected.index,extra,markerPosition]);
 
   return <div className="town-board" role="group" aria-label="Карта уровней" ref={buttons}
-    style={{aspectRatio:width+" / "+(height+extra)}}>
-    <svg className="town-scene" viewBox={`0 ${-extra} ${width} ${height+extra}`} aria-hidden="true">
-      <CoffeeTown/>
-      {levels.slice(1).map((level,i) => {
-        const a = station(i), b = station(i+1);
-        return <g key={level.course.id} transform={`translate(${a.x} ${a.y}) scale(${Math.sign(b.x-a.x)} 1)`}>
-          {[46,35,24].map(offset =>
-            <g key={offset} transform={`translate(${offset} ${3-offset/2})`}>
-              <path d="M-9 -4.5L9 4.5 18 0v5L9 9.5 -9 .5Z" fill={levels[i].passed ? "#33899b" : "var(--curb)"}/>
-              <path d="M-9 -4.5L9 4.5 18 0 0 -9Z" fill={levels[i].passed ? "var(--aqua)" : "var(--track)"}/>
-            </g>)}
-        </g>;
-      })}
-    </svg>
+    data-play={play} data-night={night} style={{aspectRatio:mapWidth+" / "+(mapHeight+extra)}}>
+    <CoffeeTown count={levels.length} passed={levels.filter(l=>l.passed).length}
+      night={night} toggle={()=>setNight(n=>!n)} play={greet}/>
     {levels.map(level => {
       const i=level.index;
       const title=twoDigits(i+1)+" · "+level.course.title;
@@ -81,17 +80,13 @@ function Board({levels,active,selected,choose,markerPosition}: Pick<Props,"marke
           choose(target);
           buttons.current?.querySelectorAll<HTMLButtonElement>(".map-level")[i+delta]?.focus();
         }}>
-        <svg viewBox="-54 -36 108 72" aria-hidden="true">
-          <path d="M-45 14L0 -9 52 15 7 36Z" fill="var(--map-shadow)"/>
-          <g className="town-tile">
-            <path d="M-48 0L0 24V34L-48 10Z" fill="var(--tile-w)"/>
-            <path d="M48 0L0 24V34L48 10Z" fill="var(--tile-e)"/>
-            <path className="tile-top" d="M-48 0L0 -24 48 0 0 24Z" fill="var(--tile)"/>
-            <text x={here ? 14 : 0} y={here ? 9 : 6.5} textAnchor="middle" fill="var(--tile-text)">{twoDigits(i+1)}</text>
-          </g>
+        <svg viewBox="0 0 36 32" aria-hidden="true">
+          <rect x="4" y="6" width="28" height="20" fill="var(--tile)" stroke="#212227" strokeWidth="1.7"/>
+          <text x="18" y="20" textAnchor="middle" fill="#141921">{twoDigits(i+1)}</text>
         </svg>
       </button>;
     })}
+    <span role="status" className="map-whisper">{play==="cat" ? "Кот мурлычет" : play==="duck" ? "За уткой поплыли три утёнка" : ""}</span>
     <div className="town-marker" ref={marker} style={point(selected.index)}><Cup/></div>
   </div>;
 }
